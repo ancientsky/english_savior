@@ -1,1 +1,174 @@
-/* 秘境遠征 expansion — placeholder */
+/* ===== 秘境遠征 expansion: regions 4-6 =====
+   Pushes into the tables of js/data/relic.js (same shapes, same rules).
+     peaks   block and patience: guardians hide behind guard, then hit hard
+     aegean  tides of many small hits with weak and vulnerable
+     fjord   berserkers that grow stronger, and fire
+   look.kind adds 'ram' (horned beast), 'knight' (armoured guard), 'squid'.
+   Enemy names and boss questions follow the same rules as the first three. */
+
+RELIC_REGIONS.push(
+  { id: 'peaks', no: 4, name: '雪嶺古寺', en: 'Monastery of the Snow Peaks',
+    intro: '黎明的雪嶺上，經幡獵獵作響，古寺的鐘聲久久不散。',
+    tiers: [3, 4], accent: '#e0574a',
+    enemies: ['snow_yak', 'prayer_wraith', 'frost_eagle', 'butter_lamp_spirit', 'cliff_leopard'],
+    elites: ['temple_guard', 'bronze_bell_golem'], boss: 'mountain_abbot',
+    music: { explore: 'relic_peaks', battle: 'relic_peaks_battle', boss: 'relic_boss' } },
+  { id: 'aegean', no: 5, name: '碧海神殿', en: 'The Sunken Temple of the Blue Sea',
+    intro: '正午的海面閃著碎光，白色的神殿一半沉在浪裡。',
+    tiers: [4, 5], accent: '#2fa8d8',
+    enemies: ['reef_crab', 'tide_siren', 'bronze_hoplite', 'sea_snake', 'storm_gull'],
+    elites: ['deep_kraken', 'marble_champion'], boss: 'tide_titan',
+    music: { explore: 'relic_aegean', battle: 'relic_aegean_battle', boss: 'relic_boss' } },
+  { id: 'fjord', no: 6, name: '極光峽灣', en: 'The Fjord of the Northern Lights',
+    intro: '極光之下，峽灣深處的符文大廳燃著不滅的爐火。',
+    tiers: [5, 6], accent: '#5fe0b0',
+    enemies: ['ember_wolf', 'rune_raven', 'frost_raider', 'barrow_wraith', 'ice_ox'],
+    elites: ['shield_jarl', 'fjord_kraken'], boss: 'aurora_king' ,
+    music: { explore: 'relic_fjord', battle: 'relic_fjord_battle', boss: 'relic_boss' } },
+);
+
+Object.assign(RELIC_ENEMIES, {
+  /* ---------- 雪嶺古寺 ---------- */
+  snow_yak: { id: 'snow_yak', name: '雪嶺犛牛', en: 'Snow Yak', hp: [50, 56],
+    look: { kind: 'ram', scale: 1.1, c1: '#e9edf2', c2: '#4a3b34', glow: '#ffb04a', crest: true },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 12 }, { t: 'atk', v: 11 }, { t: 'atk', v: 13 }] },
+  prayer_wraith: { id: 'prayer_wraith', name: '經幡幽影', en: 'Prayer Flag Wraith', hp: [42, 47],
+    look: { kind: 'wraith', scale: 1, c1: '#b8323a', c2: '#e8b23c', glow: '#fff1c4', crest: false },
+    ai: 'cycle', pattern: [{ t: 'debuff', weak: 2 }, { t: 'atk', v: 9 }, { t: 'blk', v: 10 }, { t: 'atk', v: 12 }] },
+  frost_eagle: { id: 'frost_eagle', name: '霜翼雪鷲', en: 'Frost Vulture', hp: [40, 45],
+    look: { kind: 'bird', scale: 1.15, c1: '#cfd9e6', c2: '#5c6470', glow: '#8fd8ff', crest: true },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 8 }, { t: 'buff', str: 2 }, { t: 'atk', v: 5, hits: 2 }, { t: 'atk', v: 12 }] },
+  butter_lamp_spirit: { id: 'butter_lamp_spirit', name: '酥油燈靈', en: 'Butter Lamp Spirit', hp: [41, 46],
+    look: { kind: 'idol', scale: 0.9, c1: '#c89b3c', c2: '#7a1f27', glow: '#ffd36b', crest: false },
+    ai: 'cycle', pattern: [{ t: 'burn', v: 4 }, { t: 'blk', v: 11 }, { t: 'atk', v: 10 }] },
+  cliff_leopard: { id: 'cliff_leopard', name: '斷崖雪豹', en: 'Cliff Snow Leopard', hp: [46, 52],
+    look: { kind: 'feline', scale: 1.05, c1: '#d8dbe0', c2: '#3d4452', glow: '#9be7ff', crest: false },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 9 }, { t: 'debuff', vuln: 1 }, { t: 'atk', v: 14 }, { t: 'atk', v: 9 }] },
+  temple_guard: { id: 'temple_guard', name: '護寺金甲', en: 'Temple Guard', hp: [95, 102], elite: true,
+    look: { kind: 'knight', scale: 1.3, c1: '#8f1f2b', c2: '#d9a53a', glow: '#ffcf5a', crest: true },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 16 }, { t: 'atk', v: 13 }, { t: 'buff', str: 2 }, { t: 'blk', v: 12 }, { t: 'atk', v: 18 }] },
+  bronze_bell_golem: { id: 'bronze_bell_golem', name: '銅鐘力士', en: 'Bell Bronze Colossus', hp: [104, 112], elite: true,
+    look: { kind: 'golem', scale: 1.4, c1: '#7f6236', c2: '#3f6b62', glow: '#ffe3a0', crest: false },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 18 }, { t: 'debuff', weak: 2 }, { t: 'atk', v: 16 }, { t: 'atk', v: 8, hits: 2 }] },
+  mountain_abbot: { id: 'mountain_abbot', name: '雪山大住持', en: 'The Abbot of the Mountain', hp: [180, 180], boss: true,
+    look: { kind: 'idol', scale: 2, c1: '#a3212e', c2: '#e3b14a', glow: '#fff0b8', crest: true },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 18 }, { t: 'atk', v: 13 }, { t: 'debuff', weak: 2 }, { t: 'buff', str: 2 }, { t: 'atk', v: 22 }],
+    asks: [
+      { q: 'What do you call a place high up between two mountains that people walk through?', opts: ['a pass', 'a port', 'a pond'], a: 0, zh: '兩座高山之間讓人通行的地方叫什麼？' },
+      { q: 'If you run out of water, how much water do you have?', opts: ['a lot', 'none', 'just enough'], a: 1, zh: '如果你的水用完了，你還有多少水？' },
+      { q: 'What do people usually do in a library?', opts: ['shout', 'swim', 'read'], a: 2, zh: '人們通常在圖書館做什麼？' },
+      { q: 'Which word describes a person who never gives up?', opts: ['determined', 'careless', 'lazy'], a: 0, zh: '哪個詞形容永不放棄的人？' },
+      { q: 'When something takes place, what does it do?', opts: ['disappears', 'happens', 'breaks'], a: 1, zh: '某事 take place 是指它怎麼了？' },
+      { q: 'You are very high on a snowy mountain. What should you wear?', opts: ['a swimsuit', 'sandals', 'a warm coat'], a: 2, zh: '你在高聳的雪山上，應該穿什麼？' },
+      { q: 'Which animal gives milk to many families in the high mountains?', opts: ['the yak', 'the shark', 'the eagle'], a: 0, zh: '高山上很多家庭喝哪種動物的奶？' },
+    ] },
+
+  /* ---------- 碧海神殿 ---------- */
+  reef_crab: { id: 'reef_crab', name: '礁岩巨蟹', en: 'Reef Crab', hp: [48, 54],
+    look: { kind: 'beetle', scale: 1.05, c1: '#b5543a', c2: '#e8e1d0', glow: '#5fe6ff', crest: false },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 10 }, { t: 'atk', v: 5, hits: 2 }, { t: 'debuff', vuln: 1 }, { t: 'atk', v: 12 }] },
+  tide_siren: { id: 'tide_siren', name: '潮聲海妖', en: 'Tide Siren', hp: [42, 47],
+    look: { kind: 'wraith', scale: 1.05, c1: '#1f7f9c', c2: '#d9f4f2', glow: '#7fffe4', crest: true },
+    ai: 'cycle', pattern: [{ t: 'debuff', weak: 2 }, { t: 'atk', v: 3, hits: 4 }, { t: 'debuff', vuln: 1 }, { t: 'atk', v: 10 }] },
+  bronze_hoplite: { id: 'bronze_hoplite', name: '青銅重裝兵', en: 'Bronze Hoplite', hp: [52, 58],
+    look: { kind: 'knight', scale: 1.05, c1: '#a8763a', c2: '#1d4f91', glow: '#ffdf8a', crest: true },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 12 }, { t: 'atk', v: 4, hits: 3 }, { t: 'atk', v: 13 }] },
+  sea_snake: { id: 'sea_snake', name: '環紋海蛇', en: 'Banded Sea Snake', hp: [43, 49],
+    look: { kind: 'serpent', scale: 1.1, c1: '#e8ead8', c2: '#14304f', glow: '#43d9c4', crest: false },
+    ai: 'random', pattern: [{ t: 'atk', v: 4, hits: 3 }, { t: 'debuff', vuln: 1 }, { t: 'atk', v: 10 }, { t: 'burn', v: 3 }] },
+  storm_gull: { id: 'storm_gull', name: '風暴海鷗', en: 'Storm Gull', hp: [40, 45],
+    look: { kind: 'bird', scale: 1, c1: '#f2f4f5', c2: '#38506b', glow: '#ffe27a', crest: false },
+    ai: 'random', pattern: [{ t: 'atk', v: 3, hits: 3 }, { t: 'atk', v: 5, hits: 2 }, { t: 'debuff', weak: 1 }] },
+  deep_kraken: { id: 'deep_kraken', name: '深海幼魔', en: 'Kraken Spawn', hp: [100, 108], elite: true,
+    look: { kind: 'squid', scale: 1.3, c1: '#4b2f6e', c2: '#2aa6a0', glow: '#c9ff6a', crest: false },
+    ai: 'cycle', pattern: [{ t: 'atk', v: 4, hits: 4 }, { t: 'debuff', weak: 2 }, { t: 'blk', v: 14 }, { t: 'atk', v: 6, hits: 3 }, { t: 'debuff', vuln: 2 }] },
+  marble_champion: { id: 'marble_champion', name: '白石鬥士', en: 'Marble Champion', hp: [95, 104], elite: true,
+    look: { kind: 'golem', scale: 1.35, c1: '#ede8dc', c2: '#2457a6', glow: '#7fd4ff', crest: true },
+    ai: 'cycle', pattern: [{ t: 'debuff', vuln: 2 }, { t: 'atk', v: 14 }, { t: 'blk', v: 14 }, { t: 'atk', v: 7, hits: 3 }] },
+  tide_titan: { id: 'tide_titan', name: '怒潮海王', en: 'The Titan of the Tides', hp: [210, 210], boss: true,
+    look: { kind: 'squid', scale: 2.1, c1: '#123a73', c2: '#3fd0c0', glow: '#b8fff2', crest: true },
+    ai: 'cycle', pattern: [{ t: 'debuff', weak: 2 }, { t: 'atk', v: 5, hits: 4 }, { t: 'blk', v: 18 }, { t: 'debuff', vuln: 2 }, { t: 'atk', v: 24 }],
+    asks: [
+      { q: 'What do you call land that has sea all around it?', opts: ['a valley', 'an island', 'a desert'], a: 1, zh: '四周都是海的陸地叫什麼？' },
+      { q: 'If you meet a deadline, when do you finish the work?', opts: ['too late', 'never', 'in time'], a: 2, zh: '如果你 meet a deadline，你是什麼時候完成工作的？' },
+      { q: 'Which animal breathes air but lives in the sea?', opts: ['a dolphin', 'a shark', 'an octopus'], a: 0, zh: '哪種動物呼吸空氣卻住在海裡？' },
+      { q: 'What helps sailors find their way at night?', opts: ['the waves', 'the stars', 'the fish'], a: 1, zh: '什麼能幫水手在夜裡找到方向？' },
+      { q: 'If you bear something in mind, what do you do?', opts: ['throw it away', 'sell it', 'remember it'], a: 2, zh: '如果你 bear something in mind，你會怎麼做？' },
+      { q: 'Which person studies very old things that are found under the ground?', opts: ['an archaeologist', 'a dentist', 'a chef'], a: 0, zh: '誰研究地底下發現的古老物品？' },
+      { q: 'The tide is going out. What is the sea doing?', opts: ['freezing', 'moving away from the shore', 'getting higher'], a: 1, zh: '正在退潮，海水在做什麼？' },
+    ] },
+
+  /* ---------- 極光峽灣 ---------- */
+  ember_wolf: { id: 'ember_wolf', name: '餘燼狼', en: 'Ember Wolf', hp: [46, 52],
+    look: { kind: 'ram', scale: 1, c1: '#2b2f36', c2: '#8a2f1c', glow: '#ff7a2f', crest: false },
+    ai: 'cycle', pattern: [{ t: 'atk', v: 10 }, { t: 'buff', str: 2 }, { t: 'atk', v: 5, hits: 2 }, { t: 'burn', v: 4 }] },
+  rune_raven: { id: 'rune_raven', name: '符文渡鴉', en: 'Rune Raven', hp: [40, 46],
+    look: { kind: 'bird', scale: 1.05, c1: '#151a26', c2: '#3d4f6b', glow: '#8a7bff', crest: true },
+    ai: 'cycle', pattern: [{ t: 'debuff', vuln: 1 }, { t: 'atk', v: 9 }, { t: 'burn', v: 4 }, { t: 'atk', v: 4, hits: 3 }] },
+  frost_raider: { id: 'frost_raider', name: '霜原戰士', en: 'Frost Raider', hp: [52, 60],
+    look: { kind: 'knight', scale: 1.1, c1: '#4a3526', c2: '#9fc6dd', glow: '#6ff2b4', crest: true },
+    ai: 'cycle', pattern: [{ t: 'atk', v: 11 }, { t: 'buff', str: 3 }, { t: 'atk', v: 11 }, { t: 'blk', v: 10 }] },
+  barrow_wraith: { id: 'barrow_wraith', name: '古墳怨靈', en: 'Barrow Wraith', hp: [44, 50],
+    look: { kind: 'wraith', scale: 1.1, c1: '#2e4a52', c2: '#101820', glow: '#55ffb0', crest: false },
+    ai: 'random', pattern: [{ t: 'burn', v: 5 }, { t: 'atk', v: 10 }, { t: 'debuff', weak: 2 }, { t: 'atk', v: 13 }] },
+  ice_ox: { id: 'ice_ox', name: '冰角公牛', en: 'Ice-Horned Ox', hp: [55, 60],
+    look: { kind: 'ram', scale: 1.2, c1: '#5b6b7c', c2: '#dcecf5', glow: '#7fd8ff', crest: true },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 10 }, { t: 'buff', str: 2 }, { t: 'atk', v: 14 }] },
+  shield_jarl: { id: 'shield_jarl', name: '盾牆領主', en: 'The Shield Jarl', hp: [108, 118], elite: true,
+    look: { kind: 'knight', scale: 1.35, c1: '#3a2a22', c2: '#b9433a', glow: '#ffb05c', crest: true },
+    ai: 'cycle', pattern: [{ t: 'buff', str: 3 }, { t: 'atk', v: 12 }, { t: 'blk', v: 16 }, { t: 'atk', v: 6, hits: 3 }, { t: 'burn', v: 5 }] },
+  fjord_kraken: { id: 'fjord_kraken', name: '峽灣海怪', en: 'Fjord Kraken', hp: [112, 120], elite: true,
+    look: { kind: 'squid', scale: 1.4, c1: '#1c2c3a', c2: '#4d7f8c', glow: '#a78bff', crest: true },
+    ai: 'cycle', pattern: [{ t: 'atk', v: 5, hits: 3 }, { t: 'buff', str: 2 }, { t: 'burn', v: 5 }, { t: 'atk', v: 18 }] },
+  aurora_king: { id: 'aurora_king', name: '極光王者', en: 'The King of the Northern Lights', hp: [240, 240], boss: true,
+    look: { kind: 'knight', scale: 2, c1: '#1a2340', c2: '#c9b068', glow: '#66ffc2', crest: true },
+    ai: 'cycle', pattern: [{ t: 'buff', str: 3 }, { t: 'burn', v: 6 }, { t: 'atk', v: 6, hits: 3 }, { t: 'blk', v: 20 }, { t: 'atk', v: 26 }],
+    asks: [
+      { q: 'What do you call the long, narrow arm of the sea between high cliffs?', opts: ['a fjord', 'a dune', 'a meadow'], a: 0, zh: '高聳峭壁之間狹長的海灣叫什麼？' },
+      { q: 'If you take something for granted, what do you forget to do?', opts: ['eat it', 'be thankful for it', 'lock it'], a: 1, zh: '把某事視為理所當然，你忘了做什麼？' },
+      { q: 'Where can people often see the northern lights?', opts: ['deep in the ocean', 'in a tropical jungle', 'near the North Pole'], a: 2, zh: '人們常在哪裡看到北極光？' },
+      { q: 'If something happens once in a blue moon, how often is it?', opts: ['very rarely', 'every night', 'twice a week'], a: 0, zh: '「once in a blue moon」的事多久發生一次？' },
+      { q: 'Which word means to leave a place in order to stay safe from danger?', opts: ['celebrate', 'escape', 'decorate'], a: 1, zh: '哪個詞表示為了安全而逃離？' },
+      { q: 'Someone says the test was a piece of cake. How was the test?', opts: ['delicious', 'very long', 'very easy'], a: 2, zh: '有人說考試是 a piece of cake，考試怎麼樣？' },
+      { q: 'Which word describes someone you can always trust to help you?', opts: ['reliable', 'selfish', 'fragile'], a: 0, zh: '哪個詞形容你總能信賴的幫手？' },
+    ] },
+});
+
+Object.assign(RELIC_REWARDS, {
+  phraseXp: [8, 10, 12, 14, 16, 18],
+  battleGems: [2, 3, 4, 4, 5, 5],
+  eliteGems: [4, 6, 8, 8, 10, 10],
+  puzzleXp: [15, 20, 25, 30, 35, 40],
+  bossXp: [60, 90, 120, 150, 180, 210],
+  bossGems: [12, 16, 20, 24, 28, 32],
+});
+
+Object.assign(RELIC_CINE, {
+  peaks: {
+    intro: [
+      { en: 'Above the clouds, the old monastery greets the first light.', zh: '雲海之上，古老的寺院迎來第一道曙光。' },
+      { en: 'The flags carry every word the wind has ever heard.', zh: '經幡帶著風聽過的每一句話。' },
+    ],
+    short: { en: 'The snow is falling. Climb one step at a time.', zh: '下雪了。一步一步往上走。' },
+    boss: { en: 'Be still. The mountain will test your patience.', zh: '靜下心來。這座山要考驗你的耐性。' },
+    win: { en: 'The bell rings softly. A path leads down to the sea.', zh: '鐘聲輕響。一條小徑通往大海。' },
+  },
+  aegean: {
+    intro: [
+      { en: 'White columns rise from water as blue as a dream.', zh: '白色石柱從夢一般湛藍的海水中升起。' },
+      { en: 'The sailors left their maps here, and the sea kept them.', zh: '水手把地圖留在這裡，大海替他們收著。' },
+    ],
+    short: { en: 'The tide is turning. Watch your step on the marble.', zh: '潮水轉向了。小心腳下的大理石。' },
+    boss: { en: 'The sea does not give back what it takes.', zh: '大海拿走的，從不歸還。' },
+    win: { en: 'The waves grow calm. Far north, green lights are dancing.', zh: '浪平靜了。遙遠的北方，綠色的光在舞動。' },
+  },
+  fjord: {
+    intro: [
+      { en: 'Under the dancing sky, a long ship waits in the dark.', zh: '舞動的天幕下，一艘長船在黑暗中等候。' },
+      { en: 'This is the end of the road, or perhaps its beginning.', zh: '這是道路的盡頭，又或許是起點。' },
+    ],
+    short: { en: 'The fire still burns in the hall. Come in.', zh: '大廳的爐火還燃著。進來吧。' },
+    boss: { en: 'Many came for the last word. None took it home.', zh: '許多人為最後的話語而來，沒有人帶得回去。' },
+    win: { en: "The last rune glows. The caravan's story is yours now.", zh: '最後的符文亮起。商隊的故事，如今屬於你了。' },
+  },
+});
