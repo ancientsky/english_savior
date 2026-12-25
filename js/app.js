@@ -41,6 +41,17 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  // Deep links: index.html#relic (or ?zone=relic) opens a zone directly, by
+  // clicking its nav tab so the zone's own onShow hook runs exactly as for a tap.
+  const openFromUrl = () => {
+    const want = (location.hash || '').replace(/^#\/?/, '') || new URLSearchParams(location.search).get('zone');
+    if (!want || !/^[a-z]+$/.test(want)) return;
+    const tab = document.querySelector(`.nav-tab[data-zone="${want}"]`);
+    if (tab && !tab.classList.contains('active')) tab.click();
+  };
+  window.addEventListener('hashchange', openFromUrl);
+  openFromUrl();
+
   // Modal close buttons
   document.querySelectorAll('[data-close]').forEach(btn => {
     btn.addEventListener('click', () => {

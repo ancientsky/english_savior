@@ -1,4 +1,4 @@
-/* ===== RelicPuzzles — the six puzzle chambers of 秘境遠征 =====
+/* ===== RelicPuzzles — the twelve puzzle chambers of 秘境遠征 =====
 
    Three layers, top to bottom:
      1. content   sentence templates, generators, solvers. Pure functions of (tier, rng); no DOM
@@ -12,7 +12,7 @@
    resumes once the session is over, so stop() is safe at any moment. */
 
 const RelicPuzzles = (() => {
-  const TYPES = ['lanterns', 'statues', 'riddle', 'plates', 'beam', 'cipher'];
+  const TYPES = ['lanterns', 'statues', 'riddle', 'plates', 'beam', 'cipher', 'scales', 'route', 'sundial', 'bridge', 'masks', 'bells'];
 
   // ================================================================ 1. content
   const KEEPER = {
@@ -23,12 +23,18 @@ const RelicPuzzles = (() => {
       plates: 'Step only on the stone that matches my words.',
       beam: 'Turn the mirrors, and guide the light.',
       cipher: 'Listen well. My story hides a number.',
+      scales: 'Read my words, and put the treasures in order.',
+      route: 'Follow my directions, and show me where the road ends.',
+      sundial: 'Listen to the time, and turn the hands of the dial.',
+      bridge: 'Put my words in the right order, and the bridge will hold.',
+      masks: 'Only one of these masks tells the truth. Find it.',
+      bells: 'Listen to the word, and ring the right bell.',
     },
     win: ['Well done. The way is open.', 'Yes. You have understood my words.', 'You have a sharp mind, explorer. Go on.'],
     wrong: ['That is not right. Try again.', 'No. Think about my words once more.'],
     fail: 'The old machine opens by itself. Remember the answer, and walk on.',
   };
-  const FIXED = [...Object.values(KEEPER.intro), ...KEEPER.win, ...KEEPER.wrong, KEEPER.fail];
+  const FIXED = [...Object.values(KEEPER.intro), 'One of these masks is lying. Find it.', ...KEEPER.win, ...KEEPER.wrong, KEEPER.fail];
 
   const shuffle = (list, rng) => {
     const a = list.slice();
@@ -296,10 +302,211 @@ const RelicPuzzles = (() => {
     '3:10': ['每片地圖十五枚硬幣。你有一百枚，能買幾片就買幾片。', '你還剩幾枚？'], '3:63': ['舊橋有七十二塊木板，每八塊就有一塊壞掉。', '有幾塊沒有壞？'],
   };
 
+  // ---------------------------------------------------------------- scales
+  const ITEM_ZH = { mask: '面具', cup: '杯子', scroll: '卷軸', lamp: '油燈', coin: '錢幣', dagger: '匕首', vase: '花瓶', crown: '王冠', key: '鑰匙', bell: '鈴鐺', horn: '號角', gem: '寶石' };
+  const ADJ_ZH = { heavy: ['重', '輕'], big: ['大', '小'], old: ['古老', '新'], tall: ['高', '矮'], long: ['長', '短'], bright: ['亮', '暗'], expensive: ['貴', '便宜'], valuable: ['有價值', ''] };
+  const adjZh = (t, i) => (ADJ_ZH[t.as] || [t.as, ''])[i];
+  // p = the row from least to most. All five are shown on stone, never spoken: the pre-rendered voice does not cover them.
+  const SCALE = {
+    more: { n: 2, en: (t, a, b) => `The ${a} is ${t.more} than the ${b}.`, zh: (t, a, b) => `${ITEM_ZH[a]}比${ITEM_ZH[b]}${adjZh(t, 0)}。`, ok: (p, a, b) => p.indexOf(a) > p.indexOf(b) },
+    less: { n: 2, en: (t, a, b) => `The ${a} is ${t.less} than the ${b}.`, zh: (t, a, b) => (adjZh(t, 1) ? `${ITEM_ZH[a]}比${ITEM_ZH[b]}${adjZh(t, 1)}。` : `${ITEM_ZH[a]}的價值比${ITEM_ZH[b]}低。`), ok: (p, a, b) => p.indexOf(a) < p.indexOf(b) },
+    notas: { n: 2, en: (t, a, b) => `The ${a} is not as ${t.as} as the ${b}.`, zh: (t, a, b) => `${ITEM_ZH[a]}沒有${ITEM_ZH[b]}那麼${adjZh(t, 0)}。`, ok: (p, a, b) => p.indexOf(a) < p.indexOf(b) },
+    most: { n: 1, en: (t, a) => `The ${a} is ${t.most} of all.`, zh: (t, a) => `最${adjZh(t, 0)}的是${ITEM_ZH[a]}。`, ok: (p, a) => p.indexOf(a) === p.length - 1 },
+    least: { n: 1, en: (t, a) => `The ${a} is ${t.least} of all.`, zh: (t, a) => (adjZh(t, 1) ? `最${adjZh(t, 1)}的是${ITEM_ZH[a]}。` : `價值最低的是${ITEM_ZH[a]}。`), ok: (p, a) => p.indexOf(a) === 0 },
+  };
+  const weighs = (c, p) => SCALE[c.k].ok(p, ...c.w);
+  const scaleSolutions = (clues, names) => [...perms(names)].filter(p => clues.every(c => weighs(c, p)));
+  function genScales(tier, rng) {
+    const set = pick(ofTier('scales', tier), rng), n = tier > 2 ? 5 : 4, t = set.attr;
+    for (;;) {
+      const row = shuffle(set.items, rng).slice(0, n), names = shuffle(row, rng), pool = [];
+      for (const k of tier === 1 ? ['more', 'more', 'less', 'less', 'most', 'least'] : ['more', 'less', 'notas', 'notas', 'most', 'least']) {
+        if (SCALE[k].n === 1) pool.push({ k, w: [k === 'most' ? row[n - 1] : row[0]] });
+        else for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j && SCALE[k].ok(row, row[i], row[j])) pool.push({ k, w: [row[i], row[j]] });
+      }
+      let left = [...perms(names)], clues = [];
+      for (const c of shuffle(pool, rng)) {
+        if (left.length === 1) break;
+        if (clues.some(x => x.k === c.k && (SCALE[c.k].n === 1 || clues.filter(y => y.k === c.k).length > 1))) continue;
+        if (SCALE[c.k].n === 1 && clues.some(x => SCALE[x.k].n === 1)) continue;
+        const l2 = left.filter(p => weighs(c, p));
+        if (l2.length < left.length) { clues.push(c); left = l2; }
+      }
+      if (left.length !== 1) continue;
+      for (const c of clues.slice()) { const rest = clues.filter(x => x !== c); if (scaleSolutions(rest, names).length === 1) clues = rest; }
+      if (clues.length > n - 1 || new Set(clues.map(c => c.k)).size < 2 || (tier > 1 && !clues.some(c => c.k === 'notas'))) continue;
+      if (names.join() === row.join() || names.join() === row.slice().reverse().join()) continue;   // the bench must not show the answer
+      return { attr: t, row, names, clues, lines: clues.map(c => ({ en: SCALE[c.k].en(t, ...c.w), zh: SCALE[c.k].zh(t, ...c.w) })), note: `${row.join(' → ')}（${t.order}）` };
+    }
+  }
+
+  // ---------------------------------------------------------------- route
+  const GW = 6, GH = 5, NUM = ['', 'one', 'two', 'three', 'four'], NUM_ZH = ['', '一', '兩', '三', '四'];
+  const COMPASS = ['north', 'east', 'south', 'west'], COMPASS_ZH = ['北', '東', '南', '西'], STEP = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  const LANDMARKS = ['well', 'tree', 'statue', 'gate', 'tent', 'fire', 'rock', 'boat'], LAND_ZH = { well: '水井', tree: '樹', statue: '雕像', gate: '石門', tent: '帳篷', fire: '營火', rock: '岩石', boat: '小船' };
+  const squares = n => `${NUM[n]} square${n > 1 ? 's' : ''}`, HAND = { left: 3, right: 1 }, HAND_ZH = { left: '左', right: '右' };
+  /* A leg has a = the turn or compass point, and n squares or l = a landmark. You stop ON the landmark's
+     square with "until you reach", and one square further on with "past". */
+  const LEG = {
+    go: { en: q => `Go ${COMPASS[q.a]} ${squares(q.n)}.`, zh: q => `往${COMPASS_ZH[q.a]}走${NUM_ZH[q.n]}格。` },
+    then: { en: q => `Then go ${COMPASS[q.a]} ${squares(q.n)}.`, zh: q => `然後往${COMPASS_ZH[q.a]}走${NUM_ZH[q.n]}格。` },
+    turn: { en: q => `Turn ${q.a} and go ${squares(q.n)}.`, zh: q => `向${HAND_ZH[q.a]}轉，走${NUM_ZH[q.n]}格。` },
+    back: { en: q => `Turn around and go ${squares(q.n)}.`, zh: q => `向後轉，走${NUM_ZH[q.n]}格。` },
+    until: { en: q => `Go ${COMPASS[q.a]} until you reach the ${q.l}.`, zh: q => `往${COMPASS_ZH[q.a]}走，直到抵達${LAND_ZH[q.l]}。` },
+    turnUntil: { en: q => `Turn ${q.a} and walk until you reach the ${q.l}.`, zh: q => `向${HAND_ZH[q.a]}轉，一直走到${LAND_ZH[q.l]}。` },
+    past: { en: q => `Go straight past the ${q.l} and stop on the next square.`, zh: q => `直直走過${LAND_ZH[q.l]}，停在它的下一格。` },
+  };
+  const inGrid = (x, y) => x >= 0 && y >= 0 && x < GW && y < GH;
+  // Walk one leg from { x, y, h }. Returns the squares stepped on, or null when it cannot be walked.
+  function walkLeg(land, at, q) {
+    const h = q.k === 'turn' || q.k === 'turnUntil' ? (at.h + HAND[q.a]) % 4 : q.k === 'back' ? (at.h + 2) % 4 : q.k === 'past' ? at.h : q.a, out = [];
+    let { x, y } = at, stop = q.n || 99;
+    for (let i = 0; i < stop; i++) {
+      x += STEP[h][0]; y += STEP[h][1]; if (!inGrid(x, y)) return null;
+      out.push({ x, y, h }); if (q.l && land[q.l] && land[q.l].x === x && land[q.l].y === y) stop = i + (q.k === 'past' ? 2 : 1);
+    }
+    return out;
+  }
+  function genRoute(tier, rng) {
+    const int = (a, b) => a + Math.floor(rng() * (b - a + 1)), want = tier === 1 ? 2 : tier === 2 ? 3 : int(3, 4);
+    for (;;) {
+      const cells = shuffle(Array.from({ length: GW * GH }, (_, i) => ({ x: i % GW, y: Math.floor(i / GW) })), rng), start = cells.pop(), land = {};
+      shuffle(LANDMARKS, rng).slice(0, tier > 2 ? 6 : 4).forEach((l, i) => { land[l] = cells[i]; });
+      const legs = [], path = []; let at = { ...start, h: 0 }, bad = false;
+      for (let i = 0; i < want && !bad; i++) {
+        const opts = [], add = q => { const w = walkLeg(land, at, q); if (w && !(i && (q.k === 'then' || q.k === 'until') && q.a % 2 === at.h % 2)) opts.push({ q, w }); };
+        const num = f => { for (let n = 1; n <= 4; n++) f(n); };
+        if (!i) { for (let a = 0; a < 4; a++) { num(n => add({ k: 'go', a, n })); if (tier > 2) Object.keys(land).forEach(l => add({ k: 'until', a, l })); } }
+        else if (tier === 1) for (let a = 0; a < 4; a++) num(n => add({ k: 'then', a, n }));
+        else {
+          for (const a of ['left', 'right']) { num(n => add({ k: 'turn', a, n })); if (tier > 2) Object.keys(land).forEach(l => add({ k: 'turnUntil', a, l })); }
+          if (tier > 2) { num(n => { if (legs[i - 1].k !== 'back') add({ k: 'back', n }); }); if (!legs[i - 1].l) Object.keys(land).forEach(l => add({ k: 'past', l })); }
+        }
+        const kinds = [...new Set(opts.map(o => o.q.k))]; if (!kinds.length) { bad = true; break; }
+        const kind = pick(kinds, rng), o = pick(opts.filter(x => x.q.k === kind), rng);
+        legs.push(o.q); path.push(o.w); at = o.w[o.w.length - 1];
+      }
+      if (bad || (tier > 2 && legs.filter(q => q.l).length < 2) || (at.x === start.x && at.y === start.y)) continue;
+      const all = path.flat(); if (tier < 3 && all.some(c => Object.values(land).some(l => l.x === c.x && l.y === c.y))) continue;
+      if (new Set(all.map(c => c.x + ',' + c.y)).size < all.length && tier < 3) continue;
+      return { start, land, legs, path, goal: { x: at.x, y: at.y }, lines: legs.map(q => ({ en: LEG[q.k].en(q), zh: LEG[q.k].zh(q) })) };
+    }
+  }
+  function routeLines() {
+    const out = [], num = f => { for (let n = 1; n <= 4; n++) f(n); };
+    for (let a = 0; a < 4; a++) { num(n => { out.push(LEG.go.en({ a, n }), LEG.then.en({ a, n })); }); LANDMARKS.forEach(l => out.push(LEG.until.en({ a, l }))); }
+    for (const a of ['left', 'right']) { num(n => out.push(LEG.turn.en({ a, n }))); LANDMARKS.forEach(l => out.push(LEG.turnUntil.en({ a, l }))); }
+    num(n => out.push(LEG.back.en({ n }))); LANDMARKS.forEach(l => out.push(LEG.past.en({ l })));
+    return out;
+  }
+  // The proof: follow the ENGLISH alone, knowing nothing of how the route was made.
+  function readRoute(p) {
+    let { x, y } = p.start, h = 0;
+    for (const { en } of p.lines) {
+      const turn = /^Turn (left|right|around)/.exec(en), dir = /(north|east|south|west)/.exec(en), n = NUM.findIndex(w => w && en.includes(` ${w} square`)), l = /(?:reach|past) the (\w+)/.exec(en);
+      if (turn) h = (h + { left: 3, right: 1, around: 2 }[turn[1]]) % 4; if (dir) h = COMPASS.indexOf(dir[1]);
+      const go = () => { x += STEP[h][0]; y += STEP[h][1]; if (!inGrid(x, y)) throw new Error('off the grid: ' + en); };
+      if (l) { const t = p.land[l[1]]; if (!t) throw new Error('no such landmark: ' + en); do go(); while (x !== t.x || y !== t.y); if (/ past /.test(en)) go(); } else if (n > 0) for (let i = 0; i < n; i++) go(); else throw new Error('cannot read: ' + en);
+    }
+    return { x, y };
+  }
+
+  // ---------------------------------------------------------------- masks
+  const THING = { jar: ['jar', 'jars', '罐子'], miniLantern: ['lantern', 'lanterns', '燈籠'], scroll: ['scroll', 'scrolls', '卷軸'], shield: ['shield', 'shields', '盾牌'] };
+  const PLACE = { left: ['on the left shelf', '左邊的架子上'], right: ['on the right shelf', '右邊的架子上'], table: ['on the table', '桌子上'], rug: ['on the rug', '地毯上'] };
+  const one = k => THING[k][0], many = k => THING[k][1], thZh = k => THING[k][2], colZh = c => COLOR_ZH[c] + '色';
+  const MASK_ASK = { truth: { en: 'Only one of these masks tells the truth. Find it.', zh: '只有一張面具說真話，把它找出來。' }, lie: { en: 'One of these masks is lying. Find it.', zh: '有一張面具在說謊，把它找出來。' } };
+  // Things a region already has standing or hanging about. Never count them: a wall full of shields
+  // would make "more jars than shields" a matter of opinion.
+  const DECOR = { dunes: 'jar', bazaar: 'jar', peaks: 'jar', aegean: 'jar', fjord: 'shield' };
+  function genRoom(tier, rng, region) {
+    for (;;) {
+      const colors = shuffle(COLORS, rng).filter((c, i, a) => !a.slice(0, i).some(x => clash(x, c))).slice(0, 3), kinds = shuffle(Object.keys(THING).filter(k => k !== DECOR[region]), rng).slice(0, tier === 1 ? 3 : 4);
+      const cap = { left: 6, right: 6, table: 3, rug: tier > 1 ? 4 : 0 }, place = Object.keys(cap).filter(k => cap[k]), got = { left: [], right: [], table: [], rug: [] };
+      for (let g = 0, seen = new Set(); g < [0, 5, 7, 8][tier]; g++) {
+        const kind = pick(kinds, rng), color = pick(colors, rng), home = pick(place, rng); if (seen.has(kind + color)) continue; seen.add(kind + color);
+        for (let i = 1 + Math.floor(rng() * 3); i > 0; i--) { const free = place.filter(q => got[q].length < cap[q]); if (!free.length) break; const q = free.includes(home) && rng() < .75 ? home : pick(free, rng); got[q].push({ kind, color }); }
+      }
+      const items = [];
+      place.forEach(q => { const l = shuffle(got[q], rng), top = q === 'left' || q === 'right' ? Math.ceil(l.length / 2) : l.length; l.forEach((o, j) => { const row = j < top ? 0 : 1; items.push({ ...o, place: q, row, i: row ? j - top : j, n: row ? l.length - top : top }); }); });
+      if (got.left.length > 1 && got.right.length > 1 && got.table.length && items.length >= [0, 7, 9, 10][tier] && kinds.every(k => items.some(o => o.kind === k))) return items;
+    }
+  }
+  /* Everything that can be said about the room, each with its truth. A sentence whose truth a careful
+     reader could argue about is left out: "there are three" is never claimed when there are more than
+     three, and "next to" is only ever false when the two things are in different places. */
+  function roomTalk(items, tier) {
+    const out = [], N = f => items.filter(f).length, say = (form, ok, en, zh, about) => out.push({ form, ok, en, zh, about: about || form });
+    const kinds = [...new Set(items.map(o => o.kind))], colors = [...new Set(items.map(o => o.color))], places = [...new Set(items.map(o => o.place))];
+    for (const k of kinds) for (const c of colors) {
+      const all = items.filter(o => o.kind === k && o.color === c); if (!all.length) continue;
+      for (const q of places) {
+        const n = all.filter(o => o.place === q).length;
+        for (let m = Math.max(1, n); m <= Math.min(4, n + 2); m++) say('count', m === n, `There ${m === 1 ? 'is' : 'are'} ${NUM[m]} ${c} ${m === 1 ? one(k) : many(k)} ${PLACE[q][0]}.`, `${PLACE[q][1]}有${NUM_ZH[m]}個${colZh(c)}的${thZh(k)}。`, k + c + q);
+        if (all.length > 1) say('no', n === 0, `There are no ${c} ${many(k)} ${PLACE[q][0]}.`, `${PLACE[q][1]}沒有${colZh(c)}的${thZh(k)}。`, k + c + q);
+        if (tier > 2 && all.length === 2) { say('both', n === 2, `Both ${c} ${many(k)} are ${PLACE[q][0]}.`, `兩個${colZh(c)}的${thZh(k)}都在${PLACE[q][1]}。`); say('neither', n === 0, `Neither of the ${c} ${many(k)} is ${PLACE[q][0]}.`, `兩個${colZh(c)}的${thZh(k)}都不在${PLACE[q][1]}。`); }
+      }
+      if (tier > 1 && all.length === 1) for (const o of items) {
+        const same = items.filter(x => x.kind === o.kind && x.color === o.color).length === 1, a = all[0]; if (!same || o === a) continue;
+        const near = o.place === a.place && o.row === a.row && Math.abs(o.i - a.i) === 1; if (!near && o.place === a.place) continue;
+        say('next', near, `The ${c} ${one(k)} is next to the ${o.color} ${one(o.kind)}.`, `${colZh(c)}的${thZh(k)}在${colZh(o.color)}的${thZh(o.kind)}旁邊。`);
+      }
+    }
+    if (tier > 1) for (const k of kinds) {
+      const mine = items.filter(o => o.kind === k), n = mine.length;
+      for (const j of kinds) if (j !== k && N(o => o.kind === j) !== n) { const m = N(o => o.kind === j); say('more', n > m, `There are more ${many(k)} than ${many(j)}.`, `${thZh(k)}比${thZh(j)}多。`); if (tier > 2) say('fewer', n < m, `There are fewer ${many(k)} than ${many(j)}.`, `${thZh(k)}比${thZh(j)}少。`); }
+      if (n > 2) for (const q of places) { const m = mine.filter(o => o.place === q).length; say('all', m === n, `All the ${many(k)} are ${PLACE[q][0]}.`, `所有的${thZh(k)}都在${PLACE[q][1]}。`); if (tier > 2) say('none', m === 0, `None of the ${many(k)} are ${PLACE[q][0]}.`, `沒有任何${thZh(k)}在${PLACE[q][1]}。`); }
+      if (tier > 2) for (let m = 3; m <= 4; m++) say('least', n >= m, `There are at least ${NUM[m]} ${many(k)}.`, `至少有${NUM_ZH[m]}個${thZh(k)}。`);
+      if (tier > 2 && n > 1) for (const c of colors) if (mine.some(o => o.color === c)) say('every', mine.every(o => o.color === c), `Every ${one(k)} is ${c}.`, `每個${thZh(k)}都是${colZh(c)}的。`);
+    }
+    return out;
+  }
+  // The proof again: judge the English sentence against the room with a second, separate reader.
+  function judge(en, items) {
+    const kindOf = w => Object.keys(THING).find(k => THING[k].includes(w)), placeOf = t => Object.keys(PLACE).find(q => en.endsWith(PLACE[q][0] + '.')), C = '(red|blue|green|gold|white|purple)', W = '(\\w+)', q = placeOf(), at = l => l.filter(o => o.place === q).length;
+    const of = (c, w) => items.filter(o => (!c || o.color === c) && o.kind === kindOf(w)); let m;
+    if ((m = new RegExp(`^There (?:is|are) (one|two|three|four) ${C} ${W} on`).exec(en))) return at(of(m[2], m[3])) === NUM.indexOf(m[1]);
+    if ((m = new RegExp(`^There are no ${C} ${W} on`).exec(en))) return at(of(m[1], m[2])) === 0;
+    if ((m = new RegExp(`^Both ${C} ${W} are`).exec(en))) return of(m[1], m[2]).length === 2 && at(of(m[1], m[2])) === 2;
+    if ((m = new RegExp(`^Neither of the ${C} ${W} is`).exec(en))) return of(m[1], m[2]).length === 2 && at(of(m[1], m[2])) === 0;
+    if ((m = new RegExp(`^The ${C} ${W} is next to the ${C} ${W}\\.`).exec(en))) { const a = of(m[1], m[2]), b = of(m[3], m[4]); if (a.length !== 1 || b.length !== 1) return null; if (a[0].place !== b[0].place) return false; return a[0].row === b[0].row && Math.abs(a[0].i - b[0].i) === 1 ? true : null; }
+    if ((m = /^There are (more|fewer) (\w+) than (\w+)\.$/.exec(en))) { const d = of('', m[2]).length - of('', m[3]).length; return m[1] === 'more' ? d > 0 : d < 0; }
+    if ((m = /^All the (\w+) are/.exec(en))) return at(of('', m[1])) === of('', m[1]).length;
+    if ((m = /^None of the (\w+) are/.exec(en))) return at(of('', m[1])) === 0;
+    if ((m = /^There are at least (\w+) (\w+)\.$/.exec(en))) return of('', m[2]).length >= NUM.indexOf(m[1]);
+    if ((m = new RegExp(`^Every ${W} is ${C}\\.`).exec(en))) return of('', m[1]).every(o => o.color === m[2]);
+    return null;
+  }
+  /* Three deals about the same room: after a wrong guess the masks say something new, so nobody gets
+     there by crossing masks off. */
+  function genMasks(tier, rng, region) {
+    for (;;) {
+      const items = genRoom(tier, rng, region), mode = tier === 1 ? 'truth' : tier === 2 ? 'lie' : pick(['truth', 'lie'], rng), talk = roomTalk(items, tier), used = new Set(), rounds = [];
+      const draw = (ok, not) => { const l = talk.filter(x => x.ok === ok && !used.has(x.en) && !not.includes(x.form)), forms = [...new Set(l.map(x => x.form))]; if (!forms.length) return null; const f = pick(forms, rng), t = pick(l.filter(x => x.form === f), rng); used.add(t.en); return t; };
+      for (let r = 0; r < 3; r++) {
+        const odd = mode === 'truth', a = draw(odd, []); if (!a) break;
+        const b = draw(!odd, tier > 1 ? [a.form] : []), c = b && draw(!odd, tier > 1 ? [a.form, b.form] : []); if (!c) break;
+        const says = shuffle([a, b, c], rng); if (new Set(says.map(x => x.about)).size < 3) break; rounds.push({ says, answer: says.indexOf(a) });
+      }
+      if (rounds.length < 3) continue;
+      return { items, mode, rounds, lines: [MASK_ASK[mode], ...rounds.flatMap(r => r.says)].map(l => ({ en: l.en, zh: l.zh })), intro: MASK_ASK[mode].en };
+    }
+  }
+
+  // ---------------------------------------------------------------- sundial, bridge, bells
+  const dialLine = d => `Set the dial to ${d.say}.`;
+  const bridgeText = b => b.chunks.join(' ');
+  function genBells(tier, rng) {
+    const set = pick(ofTier('bells', tier), rng), order = shuffle(set.words.map((_, i) => i), rng), words = order.map(i => set.words[i]), zh = order.map(i => set.zh[i]);
+    const calls = shuffle(words, rng); while (calls.length < 5) { const w = pick(words, rng); if (w !== calls[calls.length - 1]) calls.push(w); }
+    return { words, zh, calls, guide: words.slice(), lines: words.map((w, i) => ({ en: w, zh: zh[i] })) };
+  }
+
   // ---------------------------------------------------------------- one session's content
   /* plan = { type, tier, lines:[{en, zh}] the inscription, speech:[…] everything this session can
      say aloud, …type-specific }. The runtime speaks nothing that is not in plan.speech. */
-  function makePlan(type, tier, rng) {
+  const READ_ONLY = { scales: 1, masks: 1, bells: 1 };
+  function makePlan(type, tier, rng, region) {
     let p;
     if (type === 'lanterns') p = genLanterns(tier, rng);
     else if (type === 'statues') p = genStatues(tier, rng);
@@ -316,17 +523,31 @@ const RelicPuzzles = (() => {
       const words = shuffle([b.a, ...b.no], rng), letter = 'ABC'[words.indexOf(b.a)];
       let turn; do turn = L.mirrors.map(() => Math.floor(rng() * 4)); while (traceBeam(L, turn).hit || beamRoutes(L, turn).best[letter].cost < 2);
       p = { layout: L, words, answer: b.a, letter, turn, lines: [{ en: beamLine(b), zh: beamZh(b) }], note: b.zh };
-    } else {
+    } else if (type === 'scales') p = genScales(tier, rng);
+    else if (type === 'route') p = genRoute(tier, rng);
+    else if (type === 'sundial') {
+      const dials = shuffle(ofTier('sundial', tier), rng).slice(0, 3);
+      p = { dials, from: dials.map(d => { let h, m; do { h = Math.floor(rng() * 12); m = Math.floor(rng() * 12) * 5; } while (h === d.h % 12 || m === d.m); return { h, m }; }), lines: dials.map(d => ({ en: dialLine(d), zh: `把日晷轉到${d.zh}。` })) };
+    } else if (type === 'bridge') {
+      const b = pick(ofTier('bridge', tier), rng), n = b.chunks.length; let pool;
+      do pool = shuffle(b.chunks.map((_, i) => i), rng); while (pool.every((v, i) => v === i) || pool.every((v, i) => v === n - 1 - i));
+      p = { chunks: b.chunks, pool, lines: [{ en: bridgeText(b), zh: b.zh }] };
+    } else if (type === 'masks') p = genMasks(tier, rng, region);
+    else if (type === 'bells') p = genBells(tier, rng);
+    else {
       const c = pick(ofTier('cipher', tier), rng), z = ZH_CIPHER[c.tier + ':' + c.code] || [];
       p = { code: c.code, lines: [{ en: c.text, zh: z[0] }, { en: c.ask, zh: z[1] }], note: c.zh };
     }
     p.type = type; p.tier = tier;
-    p.speech = [KEEPER.intro[type], ...p.lines.map(l => l.en), ...KEEPER.win, ...KEEPER.wrong, KEEPER.fail];
+    p.intro = p.intro || KEEPER.intro[type];
+    // reading chambers (scales, masks) never speak their inscriptions; bells speak bare words, in the guide's voice
+    p.guide = p.guide || [];
+    p.speech = [p.intro, ...(READ_ONLY[type] ? [] : p.lines.map(l => l.en)), ...KEEPER.win, ...KEEPER.wrong, KEEPER.fail];
     return p;
   }
 
   function linesByType() {
-    const out = { fixed: FIXED.slice(), lanterns: [], statues: [], riddle: [], plates: [], beam: [], cipher: [] };
+    const out = { fixed: FIXED.slice(), lanterns: [], statues: [], riddle: [], plates: [], beam: [], cipher: [], scales: [], route: routeLines(), sundial: data('sundial').map(dialLine), bridge: data('bridge').map(bridgeText), masks: [], bells: data('bells').flatMap(b => b.words) };
     for (const k in LANTERN) for (const a of COLORS) {
       if (!LANTERN[k].two) out.lanterns.push(LANTERN[k].en(a));
       else for (const b of COLORS) if (b !== a && !clash(a, b)) out.lanterns.push(LANTERN[k].en(a, b));
@@ -340,7 +561,8 @@ const RelicPuzzles = (() => {
   }
   function voiceLines() {
     const seen = new Set(), out = [];
-    Object.values(linesByType()).forEach(l => l.forEach(text => { if (!seen.has(text)) { seen.add(text); out.push({ text, voice: 'keeper' }); } }));
+    const by = linesByType();
+    for (const k in by) { const voice = k === 'bells' ? 'guide' : 'keeper'; by[k].forEach(text => { if (!seen.has(voice + text)) { seen.add(voice + text); out.push({ text, voice }); } }); }
     return out;
   }
 
@@ -349,15 +571,17 @@ const RelicPuzzles = (() => {
   }
   function selfTest() {
     const problems = [], bad = (w, m) => { if (problems.length < 40) problems.push(w + ': ' + m); };
-    const voiced = new Set(voiceLines().map(l => l.text)), counts = {}, by = linesByType();
+    const all = voiceLines(), voiced = new Set(all.filter(l => l.voice === 'keeper').map(l => l.text)), words = new Set(all.filter(l => l.voice === 'guide').map(l => l.text)), counts = {}, by = linesByType();
     for (const k in by) counts[k] = new Set(by[k]).size;
     voiced.forEach(t => { if (!/^[A-Z][^<>]*[.?!]$/.test(t)) bad('line', 'not a clean sentence: ' + t); });
+    words.forEach(t => { if (!/^[a-z']+$/.test(t)) bad('line', 'not a bare word: ' + t); });
     const used = new Set(), noZh = new Set(); let sessions = 0;
     for (const type of TYPES) for (const tier of [1, 2, 3]) for (let seed = 1; seed <= 500; seed++) {
       const w = `${type} t${tier} #${seed}`; let p;
-      try { p = makePlan(type, tier, mulberry(seed * 7919 + tier)); } catch (e) { bad(w, 'threw ' + e.message); continue; }
+      try { p = makePlan(type, tier, mulberry(seed * 7919 + tier), ["", "dunes", "jungle", "bazaar", "peaks", "aegean", "fjord"][seed % 7]); } catch (e) { bad(w, 'threw ' + e.message); continue; }
       sessions++;
       p.speech.forEach(t => { used.add(t); if (!voiced.has(t)) bad(w, 'not in voiceLines(): ' + t); });
+      p.guide.forEach(t => { used.add('guide ' + t); if (!words.has(t)) bad(w, 'not in voiceLines(): ' + t); });
       p.lines.forEach(l => { if (!l.zh) noZh.add(l.en); });
       if (type === 'lanterns') {
         const sol = lanternSolutions(p.clues);
@@ -382,6 +606,28 @@ const RelicPuzzles = (() => {
         const best = beamRoutes(p.layout, p.turn).best[p.letter];
         if (!best || traceBeam(p.layout, best.turn).hit !== p.letter) bad(w, 'no route to the answer');
         if (traceBeam(p.layout, p.turn).hit) bad(w, 'starts on a crystal');
+      } else if (type === 'scales') {
+        const sol = scaleSolutions(p.clues, p.names);
+        if (sol.length !== 1 || sol[0].join() !== p.row.join()) bad(w, sol.length + ' orders fit');
+        if (p.row.length !== (tier > 2 ? 5 : 4) || p.clues.length > 4) bad(w, 'size');
+        p.clues.forEach((c, i) => { if (scaleSolutions(p.clues.filter((_, j) => j !== i), p.names).length < 2) bad(w, 'redundant clue: ' + p.lines[i].en); });
+      } else if (type === 'route') {
+        try { const g = readRoute(p); if (g.x !== p.goal.x || g.y !== p.goal.y) bad(w, 'the words lead somewhere else'); } catch (e) { bad(w, e.message); }
+        if (p.goal.x === p.start.x && p.goal.y === p.start.y) bad(w, 'ends where it starts');
+        if (p.legs.length < [0, 2, 3, 3][tier] || p.legs.length > [0, 2, 3, 4][tier]) bad(w, p.legs.length + ' legs');
+        if (new Set([p.start, ...Object.values(p.land)].map(c => c.x + ',' + c.y)).size !== 1 + Object.keys(p.land).length) bad(w, 'two things on one square');
+      } else if (type === 'sundial') {
+        if (new Set(p.dials.map(d => d.say)).size !== 3 || p.dials.some((d, i) => d.m % 5 || (p.from[i].h === d.h % 12 && p.from[i].m === d.m))) bad(w, 'bad dials');
+      } else if (type === 'bridge') {
+        if (new Set(p.chunks).size !== p.chunks.length || p.pool.slice().sort().join() !== p.chunks.map((_, i) => i).join()) bad(w, 'bad stones');
+        for (const q of perms(p.pool)) if (q.every((v, i) => p.chunks[v] === p.chunks[i]) !== (q.map(v => p.chunks[v]).join(' ') === p.lines[0].en)) bad(w, 'accepts another order');
+      } else if (type === 'masks') {
+        const odd = p.mode === 'truth';
+        if ((tier === 1 && !odd) || (tier === 2 && odd) || p.rounds.length !== 3) bad(w, 'mode');
+        p.rounds.forEach(r => { const t = r.says.map(x => judge(x.en, p.items)); if (t.some((v, i) => v === null || v !== r.says[i].ok)) bad(w, 'truth is not certain: ' + r.says.map((x, i) => x.en + t[i]).join(' ')); if (t.filter(v => v === odd).length !== 1 || t[r.answer] !== odd) bad(w, 'not exactly one'); if (new Set(r.says.map(x => x.en)).size !== 3) bad(w, 'said twice'); });
+        for (const q in PLACE) { const l = p.items.filter(o => o.place === q); if (l.length > { left: 6, right: 6, table: 3, rug: 4 }[q]) bad(w, 'crowded'); }
+      } else if (type === 'bells') {
+        if (p.words.length !== (tier === 1 ? 3 : 4) || new Set(p.words).size !== p.words.length || p.calls.length !== 5 || !p.calls.every((c, i) => p.words.includes(c) && c !== p.calls[i - 1])) bad(w, 'bad bells');
       } else if (!/^\d{2,3}$/.test(p.code)) bad(w, 'code ' + p.code);
     }
     BEAM_LAYOUTS.forEach((l, i) => {
@@ -391,20 +637,38 @@ const RelicPuzzles = (() => {
       if (r.useful.size !== L.mirrors.length) bad(w, 'a mirror is never needed');
     });
     if (BEAM_LAYOUTS.length < 8) bad('layouts', 'fewer than 8');
-    return { ok: !problems.length, report: { sessions, voiceLines: voiced.size, perType: counts, linesHeard: used.size, layouts: BEAM_LAYOUTS.length, withoutZh: [...noZh], problems } };
+    return { ok: !problems.length, report: { sessions, voiceLines: all.length, perType: counts, linesHeard: used.size, layouts: BEAM_LAYOUTS.length, withoutZh: [...noZh], problems } };
   }
 
   // ================================================================ 2. session
   const TITLES = {
     lanterns: ['順序燈籠', 'Lanterns in Order'], statues: ['方位石像', 'The Row of Statues'], riddle: ['祭壇謎語', 'The Riddle Altar'],
     plates: ['踏板之路', 'The Stepping Stones'], beam: ['光之鏡', 'Mirrors of Light'], cipher: ['密碼轉輪', 'The Number Lock'],
+    scales: ['比較天平', 'The Scales of Order'], route: ['星圖航線', 'The Explorer\'s Road'], sundial: ['時光日晷', 'The Three Sundials'],
+    bridge: ['語序石橋', 'The Bridge of Words'], masks: ['真言面具', 'The Talking Masks'], bells: ['回音古鐘', 'The Echoing Bells'],
   };
   const HOWTO = {
     lanterns: '依照銘文的順序點燈籠。沒有提到的燈不要點。', statues: '點一座石像，再點另一個位置交換。左右以你面對石像的方向為準。',
     riddle: '選出謎底石板，再放上祭壇。', plates: '踩上符合描述的石板，一排一排走過深淵。',
     beam: '點鏡子轉方向，讓光照到正確的水晶，再釋放光芒。', cipher: '拖動轉輪（或直接點數字），由外圈到內圈排出密碼。',
+    scales: '點寶物，再點秤盤。以銘文為準，別看外表。', route: '從探險家站的地方出發，點選終點那一格。',
+    sundial: '拖動指針（短針是時、長針是分），對準時間再鎖定。', bridge: '照著中文的意思，依順序點石塊，鋪成一句英文。',
+    masks: '面具只談架子、桌子和地毯上的東西。左右以你看到的方向為準。', bells: '聽清楚，敲響刻著那個字的鐘。可以重聽，不扣星。',
   };
-  const ACTION = { statues: '拉下把手', riddle: '放上祭壇', beam: '釋放光芒', cipher: '拉下把手' };
+  const howTo = s => HOWTO[s.type] + (s.type === 'route' && s.tier > 2 ? '走到地標＝站上地標那一格。' : '');
+  const ACTION = { statues: '拉下把手', riddle: '放上祭壇', beam: '釋放光芒', cipher: '拉下把手', scales: '啟動天平', route: '就是這裡', sundial: '鎖定時間', masks: '就是這張' };
+  /* What the inscription panel shows, for chambers where it is not simply plan.lines. An entry is
+     { en, zh, sub?, tag?, ghost?, main? }: sub = a small line that is always visible, main = zh as the text. */
+  const SHOWN = {
+    plates: s => (s.over ? s.plan.rows.map(r => ({ en: r.ok, zh: r.zh })) : [s.plan.lines[s.row]]),
+    sundial: s => (s.over ? s.plan.lines : [s.plan.lines[s.row]]),
+    bridge: s => (s.over ? s.plan.lines : [{ en: s.plan.lines[0].zh, main: 1, sub: (s.built() || '') + ' …' }]),
+    masks: s => { const r = s.plan.rounds[s.row]; return [s.plan.lines[0], ...r.says.map((x, i) => ({ en: x.en, zh: x.zh, tag: 'ABC'[i] }))]; },
+    bells: s => (s.over ? s.plan.lines : [{ en: `Listen… (${s.row + 1} of ${s.plan.calls.length})`, ghost: 1, sub: [s.mute ? `找出「${s.plan.lines.find(l => l.en === s.word()).zh}」` : '', s.zhOn ? s.plan.lines.map(l => `${l.en} ${l.zh}`).join('　 ') : ''].filter(Boolean).join('　') }]),
+  };
+  const RECAP = { plates: 1, bells: 1 }, ALL_ZH = { plates: 1, bells: 1, sundial: 1 };
+  // What is read aloud, when that is not the panel's own lines: [text, voice].
+  const ALOUD = { scales: () => [], masks: () => [], bridge: s => (s.over ? [[s.plan.lines[0].en]] : []), bells: s => (s.over ? [] : [[s.word(), 'guide']]) };
 
   const CSS = `
 .rl-pz-root{position:absolute;inset:0;pointer-events:none;overflow:hidden;color:#f4ead6;font-family:var(--ui-font,system-ui,sans-serif);-webkit-user-select:none;user-select:none;
@@ -438,6 +702,12 @@ const RelicPuzzles = (() => {
 .rl-pz-line.is-broken{color:#ff9e86}
 .rl-pz-line.is-broken::before{background:#e2553a;border-color:#ff9e86}
 .rl-pz-lines.is-recap{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px}
+.rl-pz-line.is-main{font-family:'Noto Serif TC','Songti TC',var(--pz-serif)}
+.rl-pz-line.is-main small{font-family:var(--pz-serif);font-size:18px;line-height:1.35;color:#f7e2ae}
+.rl-pz-line.is-ghost small{font-style:normal}
+.rl-pz-line.is-tag{padding-left:27px;cursor:pointer;pointer-events:auto}
+.rl-pz-line.is-tag b{position:absolute;left:0;top:.28em;width:19px;height:19px;display:grid;place-items:center;font:700 12px/1 var(--pz-serif);color:#2a1708;background:var(--pz-gold);border-radius:2px}
+.rl-pz-root.is-port .rl-pz-line.is-tag{padding-left:25px}
 .rl-pz-line.is-ghost{color:#cdb991;font-style:italic}
 .rl-pz-tools{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;min-height:32px}
 .rl-pz-tool{position:relative;height:32px;display:inline-flex;align-items:center;gap:6px;font-size:13.5px!important;color:#e6cf9c!important}
@@ -523,7 +793,7 @@ const RelicPuzzles = (() => {
     if (!TYPES.includes(type) || !o || !o.kit || !o.kit.stage || !o.hostEl) throw new Error('RelicPuzzles.start: bad arguments');
     const rng = o.rng || Math.random, tier = clamp(Math.round(o.tier) || 1, 1, 3), kit = o.kit;
     const s = S = {
-      type, tier, rng, kit, o, plan: makePlan(type, tier, rng), T: kit.THREE, pal: kit.palette(), mistakes: 0, hints: 0, over: false, live: false, busy: true,
+      type, tier, rng, kit, o, plan: makePlan(type, tier, rng, o.regionId), T: kit.THREE, pal: kit.palette(), mistakes: 0, hints: 0, over: false, live: false, busy: true,
       quick: media('(prefers-reduced-motion: reduce)'), port: o.hostEl.clientWidth < o.hostEl.clientHeight * .9, offs: [], owned: [], objs: [], at: {}, talk: 0, main: false,
     };
     const never = new Promise(() => {}), alive = () => S === s;
@@ -542,7 +812,7 @@ const RelicPuzzles = (() => {
     s.ctl = BUILD[type](s);
     if (typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) exposeForTests(s);
     if (typeof ResizeObserver !== 'undefined') { const r = new ResizeObserver(() => { if (s.main) s.reframe(250); }); r.observe(o.hostEl); s.offs.push(() => r.disconnect()); }
-    if (typeof RelicAudio !== 'undefined' && RelicAudio.preload) RelicAudio.preload(s.plan.speech.map(text => ({ text, voice: 'keeper' })));
+    if (typeof RelicAudio !== 'undefined' && RelicAudio.preload) RelicAudio.preload([...s.plan.speech.map(text => ({ text, voice: 'keeper' })), ...s.plan.guide.map(text => ({ text, voice: 'guide' }))]);
     enter(s);
   }
 
@@ -562,19 +832,19 @@ const RelicPuzzles = (() => {
   // ---------------------------------------------------------------- the inscription
   function buildPanel(s) {
     if (!document.getElementById('rl-pz-css')) { const st = document.createElement('style'); st.id = 'rl-pz-css'; st.textContent = CSS; document.head.append(st); }
-    const p = s.plan, t = TITLES[s.type], e = s.el = {};
+    const p = s.plan, type0 = s.type, t = TITLES[s.type], e = s.el = {};
     e.stars = h('div', 'rl-pz-stars', ...[1, 2, 3].map(() => icon('star')));
     e.lines = h('ul', 'rl-pz-lines');
     e.say = button('rl-pz-say', '再聽一次', () => { s.sfx('ui_tap'); s.recite(false); }, icon('voice'));
     const cost = () => h('i', '', '−1', icon('star'));
     e.text = s.type === 'cipher' ? button('rl-pz-tool', '', () => showText(true), icon('text'), h('span', '', '看英文原文'), s.tier > 1 ? cost() : null) : null;
-    e.zh = button('rl-pz-tool', '', showZh, icon('zh'), h('span', '', '看中文'), cost());
+    e.zh = button('rl-pz-tool', '', showZh, icon('zh'), h('span', '', type0 === 'bridge' ? '提示下一塊' : '看中文'), cost());
     e.skip = button('rl-pz-tool is-skip', '', askSkip, icon('skip'), h('span', '', '略過'));
     e.tools = h('div', 'rl-pz-tools', e.text, e.zh, e.skip);
     e.note = h('div', 'rl-pz-note');
     e.panel = h('section', 'rl-pz-panel', h('div', 'rl-pz-head', h('strong', '', t[0]), h('em', '', p.title ? `${t[1]} · ${p.title}` : t[1]), e.stars), h('div', 'rl-pz-body', e.say, e.lines), e.tools, e.note);
     e.panel.setAttribute('aria-label', '銘文');
-    e.tip = h('p', 'rl-pz-tip', HOWTO[s.type]); e.tip.style.margin = '0'; e.tip.setAttribute('aria-live', 'polite');
+    e.tip = h('p', 'rl-pz-tip', howTo(s)); e.tip.style.margin = '0'; e.tip.setAttribute('aria-live', 'polite');
     e.act = ACTION[s.type] ? button('rl-pz-btn', '', () => { if (s.live && !s.busy && s.ctl.act) s.ctl.act(); }, ACTION[s.type]) : null;
     e.foot = h('div', 'rl-pz-foot', e.tip, e.act);
     s.root = h('div', 'rl-pz-root' + (s.port ? ' is-port' : ''), e.panel, e.foot);
@@ -583,21 +853,25 @@ const RelicPuzzles = (() => {
     s.o.hostEl.append(s.root);
     s.zhOn = false; s.textOn = s.type !== 'cipher'; s.row = 0;
 
-    s.shown = () => (s.type !== 'plates' ? p.lines : s.over ? p.rows.map(r => ({ en: r.ok, zh: r.zh })) : [p.lines[s.row]]);
+    s.shown = () => (SHOWN[s.type] ? SHOWN[s.type](s) : p.lines);
+    s.built = s.word = () => '';
+    if (ALOUD[s.type] && s.type !== 'bells') e.say.style.display = 'none';   // reading and writing chambers
     s.draw = () => {
       const list = s.shown();
-      e.lines.className = 'rl-pz-lines' + (list.length > 3 ? ' is-long' : '') + (s.over && s.type === 'plates' ? ' is-recap' : '');
+      e.lines.className = 'rl-pz-lines' + (list.length > 3 ? ' is-long' : '') + (s.over && RECAP[s.type] ? ' is-recap' : '');
       e.lines.replaceChildren(...list.map((l, i) => {
         const hide = !s.textOn && !s.over;
-        return h('li', 'rl-pz-line' + (list.length > 2 ? ' is-many' : '') + (hide ? ' is-ghost' : ''), hide ? (i ? 'Then answer the question.' : 'Listen to the story…') : l.en, (s.zhOn || (s.over && (list.length < 3 || s.type === 'plates' || !s.stars))) && l.zh ? h('small', '', l.zh) : null);
+        const li = h('li', 'rl-pz-line' + (l.tag ? ' is-tag' : list.length > 2 && !(s.type === 'masks' && !i) ? ' is-many' : '') + (l.main ? ' is-main' : '') + (hide || l.ghost ? ' is-ghost' : ''), l.tag ? h('b', '', l.tag) : null, hide ? (i ? 'Then answer the question.' : 'Listen to the story…') : l.en, (s.zhOn || (s.over && (list.length < 3 || ALL_ZH[s.type] || !s.stars))) && l.zh ? h('small', '', l.zh) : null, l.sub ? h('small', '', l.sub) : null);
+        if (l.tag) li.addEventListener('click', () => { if (s.pickMask) s.pickMask(i - 1); });
+        return li;
       }));
-      e.zh.style.display = s.zhOn || !list.some(l => l.zh) ? 'none' : '';
+      e.zh.style.display = s.zhOn || (s.type !== 'bridge' && s.type !== 'bells' && !list.some(l => l.zh)) ? 'none' : '';
       if (e.text) e.text.style.display = s.textOn ? 'none' : '';
       drawStars();
     };
     const drawStars = () => [...e.stars.children].forEach((x, i) => x.classList.toggle('is-lost', i >= s.score()));
     s.score = () => (s.mistakes > 2 ? 0 : Math.max(1, 3 - s.mistakes - s.hints));
-    function showZh() { if (!s.live || s.zhOn) return; s.zhOn = true; s.hints++; s.sfx('rune_right', { pitch: -5, vol: .5 }); s.draw(); s.reframe(500); }
+    function showZh() { if (!s.live || s.zhOn) return; s.zhOn = true; s.hints++; s.sfx('rune_right', { pitch: -5, vol: .5 }); if (s.hintStone) s.hintStone(); s.draw(); s.reframe(500); }
     function showText(paid) { if (s.textOn || s.over) return; s.textOn = true; if (paid && s.tier > 1) s.hints++; if (paid) s.sfx('ui_tap'); s.draw(); s.reframe(500); }
     s.showText = showText;
     let sure = 0;
@@ -610,7 +884,7 @@ const RelicPuzzles = (() => {
     let tipOff = null;
     s.tip = (text, tone, ms) => {
       if (tipOff) tipOff();
-      e.tip.textContent = text || HOWTO[s.type]; e.tip.className = 'rl-pz-tip' + (tone ? ' is-' + tone : ''); tipOff = null;
+      e.tip.textContent = text || howTo(s); e.tip.className = 'rl-pz-tip' + (tone ? ' is-' + tone : ''); tipOff = null;
       if (text && ms !== 0) { tipOff = s.kit.later(ms || 4200, () => { if (S === s && !s.over) s.tip(''); }); s.offs.push(tipOff); }
     };
     s.free = () => {
@@ -623,23 +897,24 @@ const RelicPuzzles = (() => {
     s.draw();
 
     // the only way this module ever speaks
-    s.speak = (text, first) => {
+    s.speak = (text, first, voice) => {
       if (S !== s) return Promise.resolve();
-      if (!p.speech.includes(text)) console.error('RelicPuzzles: line missing from voiceLines(): ' + text);
-      return Promise.resolve(s.o.say(text, { voice: 'keeper', interrupt: first !== false })).catch(() => {});
+      if (!(voice === 'guide' ? p.guide : p.speech).includes(text)) console.error('RelicPuzzles: line missing from voiceLines(): ' + text);
+      return (s.lastSay = Promise.resolve(s.o.say(text, { voice: voice || 'keeper', interrupt: first !== false })).catch(() => {}));
     };
     // read the inscription aloud, lighting up the line being read
     s.recite = async intro => {
-      const id = ++s.talk, list = s.shown().slice(), same = () => S === s && s.talk === id;
+      const id = ++s.talk, own = ALOUD[s.type], list = own ? own(s) : s.shown().map(l => [l.en]), same = () => S === s && s.talk === id;
       e.say.classList.add('is-on');
-      if (intro) { await s.w(s.speak(KEEPER.intro[s.type])); if (!same()) return; await s.wait(260); }
+      if (intro) { await s.w(s.speak(p.intro)); if (!same()) return; await s.wait(260); }
       for (let i = 0; i < list.length && same(); i++) {
-        const li = e.lines.children[i]; e.lines.classList.add('is-talking'); if (li) li.classList.add('is-now');
-        const t0 = performance.now(); await s.w(s.speak(list[i].en, i === 0));
+        const li = own ? null : e.lines.children[i]; if (li) e.lines.classList.add('is-talking'); if (li) li.classList.add('is-now');
+        const t0 = performance.now(); await s.w(s.speak(list[i][0], i === 0, list[i][1]));
         if (!same()) return;
         if (li) li.classList.remove('is-now');
         // no sound on this device: a listening task would be impossible, so show the words for free
         if (s.type === 'cipher' && performance.now() - t0 < 350) { showText(false); break; }
+        if (s.type === 'bells' && performance.now() - t0 < 120 && !s.mute) { s.mute = true; s.draw(); }   // no voice at all: ask in Chinese instead
         await s.wait(220);
       }
       if (same()) { e.lines.classList.remove('is-talking'); e.say.classList.remove('is-on'); }
@@ -681,7 +956,7 @@ const RelicPuzzles = (() => {
     s.sfx(ok ? 'puzzle_solved' : 'door_open');
     if (ok) s.speak(pick(KEEPER.win, s.rng));
     const e = s.el, note = s.plan.note;
-    e.note.replaceChildren(h('b', '', ok ? '機關解開了' : '答案是'), s.type === 'plates' ? '' : note || '');
+    e.note.replaceChildren(h('b', '', ok ? '機關解開了' : '答案是'), RECAP[s.type] ? '' : note || '');
     if (!note && ok) e.note.textContent = '機關解開了';
     if (!note && !ok) e.note.replaceChildren(h('b', '', '機關自行開啟'), s.ctl.answer || '');
     s.root.classList.add('is-done');
@@ -703,7 +978,7 @@ const RelicPuzzles = (() => {
     window.__relicPuz = {
       type: s.type, plan: s.plan, names: () => Object.keys(s.at),
       state: () => ({ live: s.live, busy: s.busy, over: s.over, mistakes: s.mistakes, hints: s.hints, row: s.row, ...(s.ctl.state ? s.ctl.state() : {}) }),
-      at: name => { const p = s.kit.toScreen(s.at[name]()), r = s.o.hostEl.getBoundingClientRect(); return { x: r.left + p.x, y: r.top + p.y }; },
+      at: name => { const p = s.kit.toScreen(s.at[name] ? s.at[name]() : s.ctl.point(name)), r = s.o.hostEl.getBoundingClientRect(); return { x: r.left + p.x, y: r.top + p.y }; },
     };
   }
 
@@ -718,6 +993,11 @@ const RelicPuzzles = (() => {
     return me;
   }
   const hover = (obj, on, off) => { obj.userData.onHover = v => obj.userData.glow(v ? on : off === undefined ? 1 : typeof off === 'function' ? off() : off, 160); };
+  // let the red of a mistake drain away before the state changes, or it turns into the colour of success on its way out
+  function calm(s, o, ms) {
+    const mats = new Set(); o.traverse(m => { const u = m.material && m.material.userData.u; if (u && u.uFlash) mats.add(u); });
+    s.w(Promise.all([...mats].map(u => s.kit.tween(u, { 'uFlash.value': 0 }, ms)))).then(() => { if (o.userData.state === 'bad') o.userData.set('idle', 0); });
+  }
   // an unseen touch target around a thin prop, so a finger never slips past it to the one behind
   function touchBox(s, obj, w, hh, d) {
     const g = new s.T.BoxGeometry(w, hh, d), m = new s.T.MeshBasicMaterial({ visible: false }), me = new s.T.Mesh(g, m);
@@ -1109,6 +1389,315 @@ const RelicPuzzles = (() => {
           for (let i = 0; i < n; i++) { rings[i].userData.glow(2.8, 250); s.sfx('stone_lock', { pitch: i * 3 }); s.burst([0, DY + rings[i].userData.r, zF + .2], s.pal.glow, 24); await s.wait(300); }
           read.userData.glow(2.4, 300);
           await openDoor(s, door, 2700);
+        },
+      };
+    },
+    // ------------------------------------------------------------ 比較天平
+    scales(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, n = p.row.length, gap = port ? (n > 4 ? 1.12 : 1.36) : 1.66, k = port ? (n > 4 ? .92 : 1.08) : 1.2, zP = -.7, zB = port ? 2 : 1.9, HB = .42, X = i => (i - (n - 1) / 2) * gap;
+      const door = gemDoor(s, -3.6, n), pans = [], T = {}, slot = Array(n).fill(null), half = X(n - 1) + .62 * k;
+      for (let i = 0; i < n; i++) { const o = s.add(kit.prop.pan({}), X(i), 0, zP); o.scale.setScalar(k); s.rise(o, 80 + i * 90, -1.8); hover(o, 1.9); kit.onPick(o, () => tapPan(i)); touchBox(s, o, 1.05, 1.5, .8); s.center('pan:' + i, o, .7 * k); pans.push(o); }
+      s.rise(s.add(kit.prop.tile({ w: half * 2 + .3, d: 1.05, h: HB }), 0, 0, zB), 60, -1.2);
+      // a hanging sign says which end is which, in English
+      const bar = kit.mat('gold'), rod = (w, hh, x, y) => { const g = new s.T.BoxGeometry(w, hh, .07), m = new s.T.Mesh(g, bar); g.userData = {}; m.userData.shared = true; s.owned.push(g); s.add(m, x, y, zP - .85); return m; }, YS = 2.42 * (port ? 1.02 : 1.1);
+      rod(half * 2 + .5, .07, 0, YS + .3); for (const q of [-1, 1]) rod(.08, YS + .3, q * (half + .2), (YS + .3) / 2);
+      const wS = Math.min(half * .96, 2.3); s.add(kit.plaque(p.attr.least.replace(/ /g, '\u00a0'), wS, .46), -half + wS / 2 - .05, YS, zP - .82); s.add(kit.plaque(p.attr.most.replace(/ /g, '\u00a0'),   /* one line: never wrap */ wS, .46), half - wS / 2 + .05, YS, zP - .82);
+      for (const q of [-1, 1]) s.rise(s.add(kit.prop.brazier({ s: .8 }), q * (half + (port ? .35 : 1.3)), 0, port ? -2.4 : -1.4), 100, -1.8);
+      let sel = null;
+      p.names.forEach((w, i) => {
+        const o = kit.prop.relicItem({ kind: w }), q = kit.plaque(w, .94, .27); q.position.set(0, -.15, .6); q.rotation.x = -.2; o.add(q);
+        s.add(o, X(i), HB, zB); o.scale.setScalar(k); T[w] = { o, home: i, at: -1 }; s.rise(o, 300 + i * 110, -2, 1000);
+        touchBox(s, o, .95, .85, .6); hover(o, 1.9, () => (sel === w ? 2.2 : 1)); s.center('item:' + w, o, .3 * k); kit.onPick(o, () => tapItem(w));
+        let from = null, held = false;
+        kit.onDrag(o, {
+          raw: 1, start: v => { from = v ? v.clone() : null; held = false; },
+          move: v => {
+            if (!s.live || s.busy || !from || !v) return;
+            if (!held && v.distanceTo(from) > .4) { held = true; if (sel !== w) choose(w); kit.stage.attach(o); o.userData.lift(0, 80); }
+            if (held) { o.position.x += (clamp(v.x, -5, 5) - o.position.x) * .5; o.position.z += (clamp(v.z, zP, zB + .8) - o.position.z) * .5; o.position.y = 1.15; }
+          },
+          end: () => { if (!held) return; held = false; if (!s.live || s.busy) return; const i2 = Math.round(o.position.x / gap + (n - 1) / 2); if (o.position.z < zB - 1 && i2 >= 0 && i2 < n) put(w, i2); else back(w); },
+        });
+      });
+      const full = () => slot.every(Boolean), sync = () => { s.el.act.disabled = !full(); };
+      sync();
+      function choose(w) { if (sel) T[sel].o.userData.lift(0, 160), T[sel].o.userData.glow(1, 200); sel = w; s.sfx('ui_tap'); T[w].o.userData.lift(.2, 200); T[w].o.userData.glow(2.2, 200); }
+      function drop() { if (sel) { T[sel].o.userData.lift(0, 160); T[sel].o.userData.glow(1, 200); sel = null; } }
+      function tapItem(w) {
+        if (!s.live || s.busy) return;
+        if (sel === w) { drop(); return; }
+        if (sel && T[w].at >= 0) { put(sel, T[w].at); return; }
+        choose(w);
+      }
+      function tapPan(i) { if (!s.live || s.busy) return; if (sel) { if (slot[i] === sel) drop(); else put(sel, i); } else if (slot[i]) choose(slot[i]); else { s.sfx('ui_tap'); s.tip('先點一件寶物，再點秤盤。'); } }
+      async function fly(w, i) {   // i < 0: back to its place on the bench
+        const t = T[w], o = t.o; kit.stage.attach(o); t.at = i; const x = i < 0 ? X(t.home) : X(i), y = i < 0 ? HB : .645 * k, z = i < 0 ? zB : zP;
+        await s.w(kit.tween(o, { 'position.y': 1.75 }, 170, 'out')); await s.w(kit.tween(o, { 'position.x': x, 'position.z': z }, 300, 'inOut')); await s.w(kit.tween(o, { 'position.y': y }, 170, 'in')); o.rotation.set(0, 0, 0);
+        if (i < 0) { s.sfx('stone_lock', { vol: .3 }); return; }
+        pans[i].userData.slot.attach(o); s.sfx('scale_tip', { pitch: i * 2 - n + 1 }); pans[i].userData.settle(1); s.burst([x, y + .05, z + .2], s.pal.gold, 10, { speed: .8, gain: .6 });
+      }
+      async function put(w, i) {
+        s.busy = true; drop(); const was = T[w].at, other = slot[i]; if (was >= 0) slot[was] = null; slot[i] = w; if (other && other !== w) { if (was >= 0) slot[was] = other; } s.sfx('whoosh', { vol: .4 });
+        await Promise.all([fly(w, i), other && other !== w ? fly(other, was) : null]);
+        s.busy = false; sync(); s.el.lines.querySelectorAll('.is-broken').forEach(e => e.classList.remove('is-broken'));
+      }
+      async function back(w) { s.busy = true; drop(); if (T[w].at >= 0) slot[T[w].at] = null; await fly(w, -1); s.busy = false; sync(); }
+      async function act() {
+        if (!s.live || s.busy) return; if (!full()) { s.tip('每個秤盤都要放一件寶物。'); return; } s.busy = true; drop(); s.el.act.disabled = true;
+        s.sfx('scale_settle'); pans.forEach(o => o.userData.settle(.7)); await s.wait(650);
+        const i = p.clues.findIndex(c => !weighs(c, slot));
+        if (i < 0) { s.solve(); return; }
+        s.sfx('rune_wrong'); kit.shake(.4); pans.forEach(o => { o.userData.set('bad', 120); o.userData.settle(1.4); });
+        const li = s.el.lines.children[i]; if (li) li.classList.add('is-broken');
+        await s.wait(480); pans.forEach(o => calm(s, o, 500));
+        if (!await s.slip('有一句還不成立（標紅的那句）。再調整看看。')) sync();
+      }
+      return {
+        act,
+        view: { dir: [0, port ? .52 : .44, 1], look: [0, 1.1, .3], fov: 36, pts: [...box(-half - .1, half + .1, port ? HB - .3 : -.25, HB + .7 * k, zB + .6), ...box(-half - .2, half + .2, .2, YS + .4, zP - .85)] },
+        est: { dir: [-.7, .22, 1], look: [0, .9, .3], fov: 38, pts: box(-1.6, 1.6, .2, 1.9, .4) },
+        state: () => ({ slot: slot.slice(), sel }),
+        async finale(ok) {
+          if (!ok) { p.names.forEach(w => { if (T[w].at < 0) T[w].at = -1; }); await Promise.all(p.row.map((w, i) => (T[w].at === i ? null : fly(w, i)))); }
+          // the pans climb into a staircase, least to most
+          for (let i = 0; i < n; i++) { pans[i].userData.set('ok', 260); T[p.row[i]].o.userData.glow(2.4, 260); door.userData.gem(i, 1); kit.tween(pans[i], { 'position.y': i * .3 }, 900, 'back'); s.sfx('crystal_ring', { pitch: [0, 2, 4, 7, 9][i], vol: .8 }); s.burst([X(i), 1.5 + i * .3, zP], s.pal.glow, 20); await s.wait(260); }
+          await s.wait(1000); s.sfx('stone_slide', { vol: .6 }); [...kit.stage.children].forEach(o => { if (o !== door && o.isObject3D && !o.isSprite && o.userData.kind !== 'brazier') kit.tween(o, { 'position.y': o.position.y - 4.6 }, 1500, 'inOut'); }); await s.wait(500); await openDoor(s, door);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 星圖航線
+    route(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, Z0 = port ? -.5 : -.4, W = (x, y) => [x - (GW - 1) / 2, y - (GH - 1) / 2 + Z0], tiles = {}, key = (x, y) => x + ',' + y, [sx, sz] = W(p.start.x, p.start.y);
+      for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+        const [a, b] = W(x, y), isStart = x === p.start.x && y === p.start.y, o = s.add(kit.prop.gridTile({ state: isStart ? 'start' : 'idle', alt: (x + y) % 2 }), a, 0, b); tiles[key(x, y)] = o; s.rise(o, 60 + (x + (GH - y)) * 55, -1.4, 900); s.center('tile:' + key(x, y), o, .1);
+        if (isStart) continue;
+        kit.onPick(o, () => tap(x, y)); o.userData.onHover = v => { if (sel !== key(x, y) && s.live && !s.busy) o.userData.set(v ? 'hover' : 'idle', 120); };
+      }
+      const TOP = .11;
+      for (const l in p.land) { const c = p.land[l], [a, b] = W(c.x, c.y), o = s.add(kit.prop.landmark({ kind: l }), a - .06, TOP, b - .12); o.scale.setScalar(.7); s.rise(o, 700, -2, 900); kit.onPick(o, () => tap(c.x, c.y)); }
+      const rose = s.add(kit.prop.compassRose({ r: port ? .95 : 1.05 }), port ? -1.55 : -4.35, 0, port ? 3.15 : 1); s.rise(rose, 300, -1);
+      const hero = s.add(kit.prop.explorer({}), sx, TOP, sz); hero.rotation.y = Math.PI; hero.scale.setScalar(.62); s.rise(hero, 900, 3.4, 900);
+      s.el.act.disabled = true;
+      let sel = null;
+      function tap(x, y) {
+        if (!s.live || s.busy) return; const q = key(x, y); if (sel === q) return;
+        if (sel) tiles[sel].userData.set('idle', 150); sel = q; tiles[q].userData.set('goal', 160); tiles[q].userData.press && tiles[q].userData.press(); s.sfx('tile_step'); s.el.act.disabled = false;
+      }
+      async function act() {
+        if (!s.live || s.busy || !sel) return; s.busy = true; s.el.act.disabled = true; const o = tiles[sel];
+        if (sel === key(p.goal.x, p.goal.y)) { s.solve(); return; }
+        sel = null; o.userData.set('bad', 120); s.sfx('tile_wrong'); kit.shake(.35); hero.userData.glow(.2, 100); await s.wait(700); calm(s, o, 400); hero.userData.glow(1, 400);
+        await s.slip('終點不是這一格。從起點開始，一句一句走走看。');
+      }
+      const X1 = GW / 2, zA = Z0 - GH / 2, zB = Z0 + GH / 2;
+      return {
+        act,
+        view: { dir: [0, port ? 1.7 : 1.5, 1], look: [port ? 0 : -.8, 0, port ? .5 : -.2], fov: port ? 46 : 36, pts: [...box(-X1, X1, 0, .6, zA), ...box(-X1, X1, 0, 0, zB), ...(port ? box(-2.5, 0, 0, 0, 4.1) : [[-5.45, 0, 1.2]])] },
+        est: { dir: [.7, .4, 1], look: [sx * .6, .3, sz * .6], fov: 40, pts: box(sx * .6 - 1.7, sx * .6 + 1.7, 0, 1.2, sz * .6) },
+        state: () => ({ sel }),
+        async finale() {
+          if (sel) tiles[sel].userData.set('idle', 200);
+          for (let i = 0; i < p.path.length; i++) {
+            [...s.el.lines.children].forEach((li, j) => { li.classList.toggle('is-now', j === i); }); s.el.lines.classList.add('is-talking');
+            for (const c of p.path[i]) { const [a, b] = W(c.x, c.y), o = tiles[key(c.x, c.y)]; const ms = s.quick ? 90 : 330; hero.userData.walk(a, b, ms); await s.wait(ms * .6); o.userData.set('path', 200); s.sfx('tile_step', { pitch: i * 2 }); await s.wait(ms * .4); }
+            await s.wait(220);
+          }
+          s.el.lines.classList.remove('is-talking'); [...s.el.lines.children].forEach(li => li.classList.remove('is-now'));
+          const [a, b] = W(p.goal.x, p.goal.y); tiles[key(p.goal.x, p.goal.y)].userData.set('ok', 200); kit.tween(hero, { 'rotation.y': 0 }, 400); s.sfx('stone_lock'); kit.shake(.2);
+          s.shoot({ dir: [a > 0 ? -.45 : .45, .55, 1], look: [a * .8, .7, b], pts: box(a * .8 - 1.7, a * .8 + 1.7, 0, 2, b), fov: 38 }, 1700, { t: .36, b: .92 });
+          await s.wait(250); s.sfx('beam_on'); s.burst([a, .4, b], s.pal.glow, 80, { speed: 2.6, up: 1.6 }); await pillar(s, a, b - .1, s.pal.glow, 1000, .15); s.burst([a, 1.6, b], s.pal.gold, 70, { speed: 2.6, life: 1.6 }); await s.wait(500);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 時光日晷
+    sundial(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, gap = port ? 2.75 : 2.85, X = i => (i - 1) * gap, R = 1.02, z = .3, D = [], door = gemDoor(s, -3.4, 3);
+      p.from.forEach((t, i) => {
+        const o = s.add(kit.prop.sundial({ r: R }), X(i), 0, z + Math.abs(i - 1) * (port ? 0 : .35), port ? 0 : -(i - 1) * .16); o.userData.setHands(t.h, t.m, 0); o.userData.glow(i ? .35 : 1, 0); s.rise(o, 120 + i * 180, -3.6, 1300); D.push(o); s.objs.push(o.userData.dial);
+      });
+      if (!port) for (const q of [-1, 1]) s.rise(s.add(kit.prop.brazier({ s: .9 }), q * 4.9, 0, -.8), 100, -1.8);
+      const arm = i => { let was = -1; D[i].userData.drag({ snap: 5, start: () => s.hush && D[i].userData.glow(1.3, 150), change: ({ h: hh, m }) => { if (hh * 60 + m === was) return; was = hh * 60 + m; s.sfx('dial_tick', { pitch: Math.round(m / 5) % 12 - 4, vol: .7 }); }, end: () => D[i].userData.glow(1.1, 250) }); };
+      const viewOf = i => (port ? { dir: [0, .16, 1], look: [X(i), 1.55, z], fov: 38, pts: box(X(i) - 1.32, X(i) + 1.32, .1, 2.85, z) } : { dir: [(i - 1) * -.05, .16, 1], look: [X(i) * .2, 1.45, z], fov: 36, pts: box(-gap - 1.35, gap + 1.35, .1, 2.85, .5) });
+      const clock = t => `${t.h}:${String(t.m).padStart(2, '0')}`;
+      async function act() {
+        if (!s.live || s.busy) return; s.busy = true; s.hush(); const i = s.row, d = p.dials[i], o = D[i], t = o.userData.time(); s.sfx('dial_lock'); await s.wait(280);
+        if (t.h % 12 === d.h % 12 && t.m === d.m) {
+          o.userData.lock(); o.userData.set('ok'); door.userData.gem(i, 1); s.sfx('rune_right', { pitch: i * 3 }); s.burst([X(i), 1.7, z + .4], s.pal.glow, 50, { speed: 2 });
+          if (i === 2) { await s.wait(600); s.solve(); return; }
+          await s.wait(500); s.tip(`${d.say}：${d.zh}`, 'good', 5200); s.row = i + 1; s.ctl.view = viewOf(s.row); s.draw(); D[s.row].userData.glow(1.1, 500); arm(s.row); s.reframe(900); s.recite(false); await s.wait(350); s.busy = false; return;
+        }
+        o.userData.set('bad', 120); s.sfx('rune_wrong'); kit.shake(.4); const r0 = o.rotation.z; kit.tween(o, { 'rotation.z': r0 + .03 }, 80).then(() => kit.tween(o, { 'rotation.z': r0 }, 260, 'back')); await s.wait(520); calm(s, o, 400);
+        await s.slip(`你轉到的是 ${clock(t)}，不對。再聽一次。`);
+      }
+      return {
+        act, ready: () => arm(0), view: viewOf(0),
+        est: { dir: [.8, .1, 1], look: [0, 1.6, z], fov: 38, pts: box(-1.7, 1.7, .7, 2.7, z) },
+        state: () => ({ time: D[s.row].userData.time() }),
+        // u = turns clockwise from 12, d = distance from the hub in radii
+        point: name => { const [, i, u, d] = name.split(':'); return D[i].userData.dial.localToWorld(new s.T.Vector3(Math.sin(u * Math.PI * 2) * d * R, Math.cos(u * Math.PI * 2) * d * R, .1)); },
+        async finale(ok) {
+          D.forEach(o => o.userData.lock());
+          s.shoot({ dir: [0, .16, 1], look: [0, 1.7, 0], fov: 38, pts: box(-gap - 1, gap + 1, .1, 3, z) }, 1200, { t: .3, b: .92 });
+          if (!ok) for (let i = s.row; i < 3; i++) { await s.w(D[i].userData.setHands(p.dials[i].h % 12, p.dials[i].m, 700)); D[i].userData.set('ok'); door.userData.gem(i, 1); s.sfx('dial_lock', { pitch: i * 2 }); }
+          D.forEach(o => o.userData.glow(2.4, 500)); for (let i = 0; i < 3; i++) { s.sfx('crystal_ring', { pitch: i * 4 }); s.burst([X(i), 1.7, z + .3], s.pal.glow, 40, { speed: 2.4 }); await s.wait(260); }
+          D.forEach((o, i) => kit.tween(o, { 'position.y': -3.4 }, 1700 + i * 90, 'inOut')); s.sfx('stone_slide'); await s.wait(500);
+          await openDoor(s, door);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 語序石橋
+    bridge(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, n = p.chunks.length, TOP = 1.05, st = {}, GAP = .1, D1 = 1.05;
+      const pit = canvasPlane(s, 15.4, 13, 24, (x, W, H) => { const g = x.createRadialGradient(W / 2, H / 2, H * .12, W / 2, H / 2, W * .52); g.addColorStop(0, 'rgba(2,2,5,1)'); g.addColorStop(.72, 'rgba(3,3,6,1)'); g.addColorStop(1, 'rgba(4,3,5,.55)'); x.fillStyle = g; x.fillRect(0, 0, W, H); });
+      s.add(pit, 0, .08, .6); const deep = kit.glow(s.pal.fog, 9); deep.material.opacity = .18; s.add(deep, 0, .4, -.8);
+      p.chunks.forEach((text, i) => { st[i] = { o: kit.prop.stone({ text, d: D1 }), text, done: false }; });
+      const wide = p.chunks.reduce((a, _, i) => a + st[i].o.userData.w + GAP, -GAP), k = port ? .9 : Math.min(1, 8.2 / wide), zB = -1.5, PITCH = (D1 + .07) * k, zTop = -3.4;
+      // where the stone laid i-th comes to rest: a row read from left to right, or on a phone from top to bottom
+      const spot = (i, w) => (port ? [0, zTop + PITCH * (i + .5)] : [-wide * k / 2 + laid.reduce((a, j) => a + (st[j].o.userData.w + GAP) * k, 0) + w * k / 2, zB]);
+      const endA = port ? [0, zTop - 1.1] : [-wide * k / 2 - 1.3, zB], endB = port ? [0, zTop + PITCH * n + .8] : [wide * k / 2 + 1.3, zB];
+      if (port) { s.add(kit.prop.tile({ w: 6.4, d: 2.1, h: TOP }), 0, 0, zTop - 1.1); s.add(kit.prop.tile({ w: 6.4, d: 5.6, h: TOP - .2 }), 0, 0, zTop + PITCH * n + 2.95); }
+      else { for (const e of [endA, endB]) s.add(kit.prop.tile({ w: 2.4, d: 2.2, h: TOP }), e[0], 0, zB); s.add(kit.prop.tile({ w: 13, d: 3.4, h: .4 }), 0, 0, 3.1); }
+      const hero = s.add(kit.prop.explorer({}), endA[0] + (port ? 0 : .5), TOP, endA[1] + (port ? .5 : 0)); hero.rotation.y = port ? 0 : Math.PI / 2; hero.scale.setScalar(port ? .8 : .95); s.center('hero', hero);
+      for (const q of [-1, 1]) s.add(kit.prop.brazier({ s: .7 }), port ? q * 2.2 : q * (wide * k / 2 + 2.05), TOP, port ? endA[1] - .2 : zB - .7);
+      // the loose stones wait on the near bank, packed into as few rows as fit
+      const room = port ? 4.9 : 9.4, rows = [[]]; let used = 0;
+      p.pool.forEach(i => { const w = st[i].o.userData.w * k + .14; if (used + w > room) { rows.push([]); used = 0; } rows[rows.length - 1].push(i); used += w; });
+      const zPool = port ? zTop + PITCH * n + 1.15 : 2.5, yPool = port ? TOP + .3 : 1.1;
+      rows.forEach((l, r) => { let x = -l.reduce((a, i) => a + st[i].o.userData.w * k + .14, -.14) / 2; l.forEach(i => { const w = st[i].o.userData.w * k; st[i].home = [x + w / 2, zPool + r * 1.14]; x += w + .14; }); });
+      p.pool.forEach((i, j) => {
+        const q = st[i], o = q.o; s.add(o, q.home[0], yPool, q.home[1]); o.scale.setScalar(k); o.rotation.x = port ? .12 : .3; hover(o, 1.8); s.center('stone:' + i, o, .02); kit.onPick(o, () => tap(i));
+        if (!s.quick) { o.position.y = yPool + 5; s.offs.push(kit.later(250 + j * 150, () => { if (S === s) kit.tween(o, { 'position.y': yPool }, 1000, 'out'); })); }
+      });
+      const laid = [];
+      s.built = () => laid.map(i => p.chunks[i]).join(' ');
+      s.hintStone = () => { const o = st[laid.length].o; o.userData.set('goal', 200); s.sfx('stone_rise', { vol: .5 }); s.burst([o.position.x, yPool + .1, o.position.z], s.pal.gold, 24, { speed: 1 }); s.offs.push(kit.later(2600, () => { if (S === s && !s.over && o.userData.state === 'goal') o.userData.set('idle', 400); })); };
+      async function lay(i, quick) {
+        const q = st[i], [x, z] = spot(laid.length, q.o.userData.w); kit.offPick(q.o); s.sfx('stone_rise', { vol: .6 }); kit.tween(q.o, { 'rotation.x': 0 }, 300);
+        await s.w(q.o.userData.place(x, z, s.quick ? 120 : quick ? 420 : 620, TOP)); return [x, z];
+      }
+      async function tap(i) {
+        if (!s.live || s.busy || st[i].done) return; s.busy = true; const q = st[i]; q.o.userData.glow(2, 120);
+        const [x, z] = await lay(i);
+        if (p.chunks[i] === p.chunks[laid.length]) {
+          q.done = true; laid.push(i); q.o.userData.float = 0; q.o.userData.set('path', 200); s.sfx('stone_lock', { pitch: laid.length }); s.sfx('rune_right', { pitch: laid.length * 2, vol: .5 }); kit.shake(.12); s.draw();
+          if (laid.length === n) { await s.wait(450); s.solve(); return; }
+          s.busy = false; return;
+        }
+        q.o.userData.set('bad', 100); await s.wait(260); s.sfx('stone_sink'); await s.w(q.o.userData.sink(700)); q.o.userData.set('idle', 0); q.o.position.set(q.home[0], yPool + 5, q.home[1]); q.o.rotation.x = port ? .12 : .3; q.o.visible = true; kit.tween(q.o, { 'position.y': yPool }, 900, 'out'); kit.onPick(q.o, () => tap(i));
+        await s.slip(laid.length ? `「${p.chunks[laid[laid.length - 1]]}」後面接這塊不對。` : '第一塊不是這個。想想句子怎麼開頭。');
+      }
+      const xs = wide * k / 2 + 1.6;
+      return {
+        view: port ? { dir: [0, 1.15, 1], look: [0, TOP, zTop + PITCH * n * .5 + 1.4], fov: 48, pts: [...box(-2.5, 2.5, TOP, TOP, zTop - .9), [0, TOP + 1, zTop - .7], ...box(-2.5, 2.5, TOP, TOP, zPool + (rows.length - 1) * 1.14 + .6)] }
+          : { dir: [0, .62, 1], look: [0, TOP, .4], fov: 36, pts: [...box(-xs, xs, TOP, TOP + .9, zB), ...box(-4.4, 4.4, 1, 1, zPool + (rows.length - 1) * 1.14 + .6)] },
+        est: { dir: port ? [.7, .4, 1] : [-.3, .3, 1], look: [endA[0], TOP + .5, endA[1]], fov: 40, pts: box(endA[0] - 1.5, endA[0] + 1.5, TOP - .5, TOP + 1.4, endA[1]) },
+        state: () => ({ laid: laid.slice() }),
+        async finale(ok) {
+          s.shoot(port ? { dir: [0, 1, 1], look: [0, TOP, zTop + PITCH * n / 2], fov: 44, pts: [...box(-1.9, 1.9, TOP, TOP + .6, zTop - .4), ...box(-1.9, 1.9, TOP, TOP, endB[1])] } : { dir: [.08, .5, 1], look: [0, TOP, zB], fov: 36, pts: box(-xs, xs, TOP - .2, TOP + 1.3, zB) }, 1300, { t: .33, b: .92 });
+          if (!ok) while (laid.length < n) { const i = laid.length; await lay(i, true); laid.push(i); st[i].o.userData.set('path', 150); st[i].o.userData.float = 0; s.sfx('stone_lock'); }
+          for (const i of laid) { st[i].o.userData.set('ok', 160); s.sfx('crystal_ring', { pitch: i * 2, vol: .5 }); await s.wait(130); }
+          const chest = s.add(kit.prop.chest(), endB[0] + (port ? .85 : .35), port ? TOP - .2 : TOP, endB[1] + (port ? .75 : 0), port ? 0 : -.5); s.rise(chest, 0, -2, 900);
+          if (s.lastSay) await Promise.race([s.w(s.lastSay), s.wait(5000)]);
+          const said = s.speak(p.lines[0].en), go = s.quick ? 60 : 420;
+          for (const i of laid) { const o = st[i].o; hero.userData.walk(o.position.x, o.position.z, go); await s.wait(go * .7); s.sfx('plate_step'); o.userData.glow(2.6, 120); await s.wait(go * .3); }
+          await s.wait(1); hero.userData.walk(endB[0] - (port ? .6 : .75), endB[1] - (port ? .15 : 0), go * 1.4); await s.wait(go * 1.5);
+          s.sfx('chest_open'); await s.w(chest.userData.open(900)); s.burst([chest.position.x, TOP + .9, chest.position.z], s.pal.gold, 110, { speed: 3, up: 2, life: 1.6 });
+          await Promise.race([s.w(said), s.wait(6000)]); await s.wait(200);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 真言面具
+    masks(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, SW = port ? 2.34 : 2.6, sx = port ? 1.24 : 3.5, zS = -1.1, zM = -1.75, MY = port ? 3.62 : 2.75, mg = port ? 1.5 : 1.58, mk = port ? .98 : 1.08, M = [], SZ = { jar: 1.08, miniLantern: 1.08, scroll: port ? .84 : .92, shield: .8 };
+      const wall = s.add(kit.prop.tile({ w: port ? 4.9 : 5, d: .4, h: port ? 4.75 : 4.1 }), 0, 0, zM - .35); s.rise(wall, 0, -5, 1100);
+      const moods = shuffle(['calm', 'stern', 'laugh', 'sly'], s.rng);
+      for (let i = 0; i < 3; i++) {
+        const o = s.add(kit.prop.mask({ mood: moods[i] }), (i - 1) * mg, MY, zM + .1), q = kit.plaque('ABC'[i], .44, .36); q.position.set(0, -.98, .3); o.add(q); o.scale.setScalar(mk); s.rise(o, 500 + i * 160, 4, 1100);
+        touchBox(s, o, 1.4, 1.9, .5); o.children[o.children.length - 1].position.y = 0; hover(o, 1.8, () => (sel === i ? 2 : 1)); kit.onPick(o, () => choose(i)); s.center('mask:' + i, o, 0); M.push(o);
+      }
+      const seat = {}, tw = port ? 1.7 : 2.2, zT = port ? 1.5 : 1.2;
+      for (const [q, x] of [['left', -sx], ['right', sx]]) { const o = s.add(kit.prop.shelf({ w: SW, rows: 2 }), x, 0, zS); s.rise(o, 100, -2.8, 1000); seat[q] = (r, i, n) => { const v = o.userData.slot(1 - r, i, n); return [x + v.x, v.y, zS + v.z]; }; }
+      const table = s.add(kit.prop.table({ w: tw, d: .85 }), 0, 0, zT); s.rise(table, 160, -1.4); seat.table = (r, i, n) => { const v = table.userData.slot(i, n); return [v.x, v.y, zT + v.z]; };
+      // two on each side of the table, near the front
+      s.add(kit.prop.rug({ w: port ? 4.7 : 6, d: 1.9 }), 0, .03, zT + .2);
+      seat.rug = (r, i, n) => { const a = Math.ceil(n / 2), l = i < a, j = l ? i : i - a, m = l ? a : n - a, x0 = tw / 2 + (port ? .42 : .55), step = port ? .72 : .85; return [(l ? -1 : 1) * (x0 + (l ? m - 1 - j : j) * step), .06, zT + .5]; };
+      p.items.forEach((t, j) => { const o = s.add(kit.prop[t.kind]({ color: t.color, s: SZ[t.kind] }), ...seat[t.place](t.row, t.i, t.n)); s.rise(o, 380 + j * 45, 4.5, 900); });
+      if (!port) for (const q of [-1, 1]) s.rise(s.add(kit.prop.brazier({ s: .85 }), q * 5.1, 0, .4), 100, -1.8);
+      let sel = -1; s.el.act.disabled = true; const line = i => s.el.lines.children[i + 1];
+      const quiet = () => M.forEach(o => { o.userData.speak(false); o.userData.glow(1, 200); });
+      function choose(i) {
+        if (!s.live || s.busy) return; quiet(); sel = i; s.el.act.disabled = false; M[i].userData.speak(true); M[i].userData.glow(2, 200); s.sfx('mask_speak', { pitch: [0, -4, 4][i] });
+        [...s.el.lines.children].forEach((li, j) => li.classList.toggle('is-now', j === i + 1)); s.el.lines.classList.add('is-talking'); s.offs.push(kit.later(1500, () => { if (S === s && sel === i) M[i].userData.speak(false); }));
+      }
+      s.pickMask = choose;
+      async function act() {
+        if (!s.live || s.busy || sel < 0) return; s.busy = true; s.el.act.disabled = true; const i = sel, r = p.rounds[s.row], o = M[i]; sel = -1; quiet(); s.el.lines.classList.remove('is-talking');
+        const z0 = o.position.z; kit.tween(o, { 'position.z': z0 + .55 }, 260, 'out'); await s.wait(420);
+        if (i === r.answer) { s.solve(); return; }
+        s.sfx('mask_false'); o.userData.set('bad', 120); kit.shake(.4); if (line(i)) line(i).classList.add('is-broken'); await s.wait(700); kit.tween(o, { 'position.z': z0 }, 300, 'in'); calm(s, o, 400);
+        const last = await s.slip(`${'ABC'[i]} 說的其實是${p.mode === 'truth' ? '假' : '真'}話。面具換了新的說法，再看一次房間。`);
+        if (last) return; s.row = Math.min(s.row + 1, 2); s.draw(); s.reframe(400); M.forEach((m, j) => s.offs.push(kit.later(j * 160, () => { if (S !== s || s.over) return; m.userData.speak(true); s.sfx('mask_speak', { pitch: [0, -4, 4][j], vol: .5 }); s.offs.push(kit.later(500, () => { if (S === s) m.userData.speak(false); })); })));
+      }
+      const xw = port ? 2.42 : sx + SW / 2;
+      return {
+        act, get answer() { return `${'ABC'[p.rounds[s.row].answer]} ${p.mode === 'truth' ? '說的是真話' : '在說謊'}`; },
+        view: { dir: [0, port ? .3 : .22, 1], look: [0, 2, -.4], fov: 38, pts: [...box(-xw, xw, .1, port ? 2.6 : 2.5, zS), ...box(-mg - .7, mg + .7, MY - 1.1, MY + 1.22, zM), ...box(-(port ? 2.2 : 3), port ? 2.2 : 3, 0, .3, zT + .75)] },
+        est: { dir: [.5, -.05, 1], look: [0, MY - .1, zM], fov: 38, pts: box(-1.9, 1.9, MY - 1.1, MY + 1, zM) },
+        state: () => ({ sel, answer: p.rounds[s.row].answer }),
+        async finale(ok) {
+          const r = p.rounds[s.row], o = M[r.answer]; quiet(); if (line(r.answer)) line(r.answer).classList.add('is-now'); s.el.lines.classList.add('is-talking');
+          s.shoot({ dir: [(r.answer - 1) * -.2, .02, 1], look: [(r.answer - 1) * mg, MY - .1, zM], pts: box((r.answer - 1) * mg - 1.2, (r.answer - 1) * mg + 1.2, MY - 1.3, MY + 1.2, zM), fov: 38 }, 1100, { t: .36, b: .9 });
+          kit.tween(o, { 'position.z': zM + .6 }, 400, 'out'); await s.wait(500); o.userData.speak(true); o.userData.set('ok', 200); s.sfx('mask_true'); kit.shake(.25); s.burst([o.position.x, MY, zM + .9], s.pal.glow, 90, { speed: 3 }); await s.wait(1100); o.userData.speak(false);
+          M.forEach((m, i) => { if (i !== r.answer) m.userData.glow(0, 500); });
+          s.sfx('stone_slide'); s.shoot({ dir: [0, .14, 1], look: [0, 2.1, -1.4], fov: 38, pts: box(-2.6, 2.6, .2, 4.4, zM) }, 1700, { t: .3, b: .92 }); const lightUp = pillar(s, 0, zM - .9, s.pal.glow, 1800, .1);
+          kit.shake(.35); [wall, ...M].forEach(m => kit.tween(m, { 'position.y': m.position.y - 5.4 }, 1900, 'inOut')); await lightUp; s.burst([0, 2, zM - .4], s.pal.gold, 100, { speed: 3.2, life: 1.7 }); await s.wait(500);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 回音古鐘
+    bells(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, n = p.words.length, k = port ? .94 : 1, H2 = 2.35, B = {}, door = gemDoor(s, port ? -4.2 : -3.8, 5), TONE = ['bell_low', 'bell_mid', 'bell_high'];
+      const pos = i => (port ? (i < n - 2 ? [n > 3 ? (i - .5) * 2.36 : 0, H2, -1.35] : [(i - (n - 2) - .5) * 2.36, 0, .9]) : [(i - (n - 1) / 2) * 2.5, 0, .2 + Math.abs(i - (n - 1) / 2) * .16]);
+      if (port) s.rise(s.add(kit.prop.tile({ w: 5, d: 1.6, h: H2 }), 0, 0, -1.4), 40, -2.6);
+      p.words.forEach((w, i) => {
+        const o = s.add(kit.prop.bell({ text: w }), ...pos(i)); o.scale.setScalar(k); if (!port) o.rotation.y = -(i - (n - 1) / 2) * .07; s.rise(o, 160 + i * 160, -5.4, 1300); touchBox(s, o, 2.1, 2.5, .7); hover(o, 1.9); s.center('bell:' + w, o, 1.3 * k); kit.onPick(o, () => tap(w)); B[w] = { o, tone: TONE[Math.round(i / Math.max(1, n - 1) * 2)], pitch: n > 3 ? [0, -2, 2, 0][i] : 0 };
+      });
+      if (!port) for (const q of [-1, 1]) s.rise(s.add(kit.prop.brazier({ s: .9 }), q * (n * 1.25 + .7), 0, -.9), 100, -1.8);
+      s.word = () => p.calls[s.row];
+      const zhOf = w => p.lines.find(l => l.en === w).zh;
+      async function tap(w) {
+        if (!s.live || s.busy) return; s.busy = true; s.hush(); const q = B[w], want = p.calls[s.row], good = w === want; q.o.userData.ring(good ? 1 : .6); s.sfx(good ? q.tone : 'bell_wrong', { pitch: q.pitch });
+        if (good) {
+          q.o.userData.set('ok', 160); door.userData.gem(s.row, 1); s.burst([q.o.position.x, q.o.position.y + 1.4, q.o.position.z + .5], s.pal.glow, 40, { speed: 2.2 }); s.tip(`${w}：${zhOf(w)}`, 'good', 5200); await s.wait(1150); q.o.userData.set('idle', 400);
+          if (s.row === 4) { s.solve(); return; }
+          s.row++; s.draw(); s.busy = false; s.recite(false); return;
+        }
+        q.o.userData.set('bad', 120); kit.shake(.35); await s.wait(700); calm(s, q.o, 400);
+        if (await s.slip(`你敲的是 ${w}（${zhOf(w)}）。再聽一次，仔細分辨。`)) return;
+        await Promise.race([s.w(s.lastSay), s.wait(4000)]); if (!s.busy && s.live) s.recite(false);
+      }
+      const ex = port ? 2.36 : (n - 1) / 2 * 2.5 + 1.2;
+      return {
+        view: { dir: [0, port ? .16 : .13, 1], look: [0, port ? 2.4 : 1.4, 0], fov: 38, pts: port ? [...box(-ex, ex, H2, H2 + 2.75 * k, -1.35), ...box(-ex, ex, .05, 2.6, .9)] : box(-ex, ex, .05, 2.85, .4) },
+        est: { dir: [-.6, -.02, 1], look: [0, 1.6, .3], fov: 38, pts: box(-1.7, 1.7, .5, 2.9, .3) },
+        state: () => ({ word: p.calls[s.row] }),
+        async finale(ok) {
+          for (let i = 0; i < 5; i++) door.userData.gem(i, 1);
+          if (!ok) { const q = B[p.calls[s.row]]; q.o.userData.set('ok', 200); q.o.userData.ring(1); s.sfx(q.tone); await s.wait(900); }
+          for (const w of p.words) { const q = B[w]; q.o.userData.ring(1.1); q.o.userData.glow(2.4, 200); s.sfx(q.tone, { pitch: q.pitch, vol: .8 }); s.burst([q.o.position.x, q.o.position.y + 1.4, q.o.position.z + .5], s.pal.glow, 26); await s.wait(260); }
+          await s.wait(700); [...s.kit.stage.children].forEach(o => { if (o !== door && (o.userData.kind === 'bell' || o.userData.kind === 'tile')) kit.tween(o, { 'position.y': o.position.y - 6 }, 1900, 'inOut'); }); s.sfx('stone_slide'); await s.wait(700);
+          await openDoor(s, door);
         },
       };
     },

@@ -492,12 +492,12 @@ const RelicGame = (() => {
     }
 
     /* ----- encounters & offers ----- */
-    const HP_BUDGET = [38, 58, 66];
+    const HP_BUDGET = [38, 58, 66, 84, 84, 90]; // by region.no
     function encounter(region, floor, kind, rng) {
       if (kind === 'boss') return [region.boss];
       if (kind === 'elite') return [pick(rng, region.elites)];
       const avg = id => { const h = ENEMIES()[id].hp; return (h[0] + h[1]) / 2; };
-      const budget = HP_BUDGET[region.no - 1] * (floor === 0 ? 0.75 : 0.95 + floor * 0.09);
+      const budget = HP_BUDGET[Math.min(region.no, HP_BUDGET.length) - 1] * (floor === 0 ? 0.75 : 0.95 + floor * 0.09);
       const out = [];
       let sum = 0;
       const cap = floor === 0 ? 2 : 3;
@@ -539,13 +539,20 @@ const RelicGame = (() => {
       for (const x of pool) { r -= W[x.rarity] || 30; if (r <= 0) return x.id; }
       return pool[pool.length - 1].id;
     }
-    function starterDeck() {
-      return CARDS().filter(c => c.rarity === 'starter').map(c => ({ id: c.id, up: false }));
+    const starterDeck = () => CARDS().filter(c => c.rarity === 'starter').map(c => ({ id: c.id, up: false }));
+    // The three far regions hit far harder, but every run starts from the same ten
+    // plain cards; a veteran sets out with some of them refined and more life.
+    const VETERAN = [[0, 0], [0, 0], [0, 0], [2, 4], [6, 14], [10, 24]]; // [refined cards, extra life] by region.no
+    function outfit(region) {
+      const [ups, hp] = VETERAN[Math.min(region.no, VETERAN.length) - 1];
+      const deck = starterDeck();
+      deck.slice().sort((a, b) => (cardDef(b.id).kind === 'attack') - (cardDef(a.id).kind === 'attack')).slice(0, ups).forEach(c => { c.up = true; });
+      return { deck, max: HERO_HP + hp };
     }
 
     return { hashSeed, makeRng, rint, pick, shuffle, baseFx, costOf, fxFor, needsTarget, newBattle, startBattle,
       playCard, endTurn, answerAsk, canPlay, costNow, isMastered, bonusOf, intentOf, heroAttack, alive, foeBy, passiveOf,
-      makeMap, openNodes, pathValid, encounter, offerCards, offerRelic, starterDeck, heroSnap, foeSnap,
+      makeMap, openNodes, pathValid, encounter, offerCards, offerRelic, starterDeck, outfit, heroSnap, foeSnap,
       _killAll: B => { const ev = []; alive(B).slice().forEach(f => killFoe(B, f, ev)); return ev; } };
   })();
 
@@ -705,8 +712,14 @@ const RelicGame = (() => {
     automaton: '<path d="M38 12h24v16l-5 5H43l-5-5zM30 36h40v28H30zM20 38h8v26h-8zM72 38h8v26h-8zM35 67h11v21H35zM54 67h11v21H54z"/><circle cx="50" cy="50" r="9" fill="#000" fill-opacity=".45"/><path d="M50 41v18M41 50h18M44 44l12 12M56 44L44 56" fill="none" stroke-width="1.6"/><path d="M50 12V5" fill="none" stroke-width="3"/>',
     bird: '<path d="M50 12c8 0 13 6 13 13l9 5-9 3c1 5 4 9 9 12l20-12c0 24-12 40-30 44l-4 12-8-8-8 8-4-12C20 73 8 57 8 33l20 12c6-4 9-9 9-15 0-11 5-18 13-18z"/>',
   };
+  Object.assign(BODIES, {
+    ram: '<path d="M50 16C61 16 68 24 68 36C68 50 60 68 50 78C40 68 32 50 32 36C32 24 39 16 50 16Z"/><path d="M36 22C20 10 4 22 7 40C9 52 22 56 28 47C32 40 24 34 19 39M64 22C80 10 96 22 93 40C91 52 78 56 72 47C68 40 76 34 81 39" fill="none" stroke-width="6.5" stroke-linecap="round"/><path d="M22 94C24 78 32 66 38 62L50 80L62 62C68 66 76 78 78 94Z"/><path d="M50 40V64M45 66l5 5 5-5" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="2"/>',
+    knight: '<path d="M50 6C64 6 71 16 71 30V44L58 54V36H42V54L29 44V30C29 16 36 6 50 6Z"/><path d="M42 34h16v5H42z" fill="#000" fill-opacity=".6"/><path d="M50 2V20" fill="none" stroke-width="4" stroke-linecap="round"/><path d="M28 54L50 60L72 54L80 94H20Z"/><circle cx="35" cy="72" r="20"/><circle cx="35" cy="72" r="14" fill="none" stroke="#000" stroke-opacity=".4" stroke-width="2"/><circle cx="35" cy="72" r="4"/><path d="M84 96V18" fill="none" stroke-width="3"/><path d="M84 3l6 14-6 8-6-8z"/>',
+    squid: '<path d="M50 4C66 14 74 30 70 48C68 56 60 60 50 60S32 56 30 48C26 30 34 14 50 4Z"/><path d="M34 56C28 72 10 66 12 82C13 90 22 90 22 84M42 59C40 76 28 80 30 94M50 60V96M58 59C60 76 72 80 70 94M66 56C72 72 90 66 88 82C87 90 78 90 78 84" fill="none" stroke-width="6" stroke-linecap="round"/>',
+  });
   const EYES = { golem: [[45, 26], [55, 26]], beetle: [[45, 25], [55, 25]], serpent: [[43, 19], [57, 19]], feline: [[41, 36], [59, 36]],
-    wraith: [[44, 34], [56, 34]], idol: [[39, 40], [61, 40]], automaton: [[45, 22], [55, 22]], bird: [[52, 22]] };
+    wraith: [[44, 34], [56, 34]], idol: [[39, 40], [61, 40]], automaton: [[45, 22], [55, 22]], bird: [[52, 22]],
+    ram: [[42, 38], [58, 38]], knight: [[45, 36], [55, 36]], squid: [[41, 46], [59, 46]] };
   function medallion(look) {
     const l = look || {}, u = 'rlm' + (++svgSeq);
     const c1 = safeHex(l.c1), c2 = safeHex(l.c2), glow = safeHex(l.glow);
@@ -778,6 +791,69 @@ const RelicGame = (() => {
         <g fill="#c79a4b"><path d="M176 92V190" stroke="#c79a4b" stroke-width="1.5"/><path d="M176 186l16 18-6 34h-20l-6-34z"/><path d="M624 92V150" stroke="#c79a4b" stroke-width="1.5"/><path d="M624 146l13 15-5 28h-16l-5-28z"/></g>
         <circle cx="176" cy="214" r="70" fill="${url('l')}"/><circle cx="624" cy="170" r="58" fill="${url('l')}"/></g>`, 'rl-vista');
     }
+    if (id === 'peaks') {
+      let flags = '', snow = '';
+      const r = Engine.makeRng(41), tint = ['#c23a34', '#e2a23a', '#e9ecf2', '#3f7f6e', '#3b62a4'];
+      const line = (x1, y1, x2, y2, sag, n) => {
+        let d = `<path d="M${x1} ${y1}Q${(x1 + x2) / 2} ${(y1 + y2) / 2 + sag * 2} ${x2} ${y2}" fill="none" stroke="#2a1a1c" stroke-width="1.6"/>`;
+        for (let i = 1; i < n; i++) {
+          const t = i / n, q = 1 - t, x = q * q * x1 + 2 * q * t * (x1 + x2) / 2 + t * t * x2, y = q * q * y1 + 2 * q * t * ((y1 + y2) / 2 + sag * 2) + t * t * y2;
+          d += `<path d="M${(x - 8).toFixed(0)} ${y.toFixed(0)}h16l-2 21-6-3-7 4z" fill="${tint[i % 5]}"/>`;
+        }
+        return d;
+      };
+      flags = line(0, 90, 470, 214, 40, 15) + line(800, 60, 470, 214, 46, 11);
+      for (let i = 0; i < 60; i++) snow += `<circle cx="${(r() * 800).toFixed(0)}" cy="${(r() * 600).toFixed(0)}" r="${(0.8 + r() * 2).toFixed(1)}" opacity="${(0.3 + r() * 0.6).toFixed(2)}"/>`;
+      const roof = (x, y, w, t) => `<path d="M${x - w} ${y}Q${x - w * 0.7} ${y - 6} ${x - w * 0.55} ${y - t}H${x + w * 0.55}Q${x + w * 0.7} ${y - 6} ${x + w} ${y}L${x + w - 6} ${y + 7}H${x - w + 6}Z"/>`;
+      let win = '';
+      for (const [y, a, b] of [[292, 418, 522], [344, 402, 540], [396, 386, 556]]) for (let x = a; x < b; x += 24) win += `<path d="M${x} ${y}h11v18h-11z"/>`;
+      return svgEl('0 0 800 600', `<defs>${g('s', [[0, '#27345f'], [.4, '#7a6a96'], [.68, '#eaa07c'], [.86, '#ffdca4'], [1, '#fff0d2']])}${g('m', [[0, '#fbf4ee'], [.6, '#a9b1cf'], [1, '#7480a8']])}${g('n', [[0, '#e9e6ee'], [1, '#4c5880']])}${g('c', [[0, '#5a4654'], [1, '#1c1722']])}${g('w', [[0, '#f7e9d4'], [1, '#c8a994']])}${g('r', [[0, '#a8302c'], [1, '#651a1e']])}
+        ${rg('g', [[0, '#fff6dc', .95], [.3, '#ffd59a', .5], [1, '#ffb070', 0]])}</defs>
+        <rect width="800" height="600" fill="${url('s')}"/><circle cx="286" cy="300" r="240" fill="${url('g')}"/>
+        <g class="rl-v1"><path d="M0 430L90 300L160 360L300 130L372 238L420 196L560 380L650 270L800 420V600H0Z" fill="${url('m')}"/>
+        <path d="M300 130L372 238L420 196L560 380L470 420L400 330L352 380L322 262Z" fill="#6f78a4" opacity=".55"/><path d="M90 300L160 360L120 430L98 372ZM650 270L800 420L690 430L668 350Z" fill="#6f78a4" opacity=".45"/></g>
+        <g class="rl-v2"><path d="M330 600V470L372 430H572L640 380L800 350V600Z" fill="${url('c')}"/><path d="M330 470L372 430H572L640 380L800 350V366L648 398L580 446H378Z" fill="#f4f2f6"/>
+        <path d="M376 432V382H566V432ZM392 380V330H550V380ZM408 328V282H534V328Z" fill="${url('w')}"/><path d="M376 382H566V392H376ZM392 330H550V340H392ZM408 282H534V292H408Z" fill="#8f2a28"/><g fill="#3b1d20">${win}</g>
+        <g fill="${url('r')}">${roof(471, 380, 108, 14)}${roof(471, 328, 92, 14)}${roof(471, 280, 78, 30)}</g><path d="M466 250h10l-2-14h4l-7-24-7 24h4z" fill="#ffd778"/><g fill="none" stroke="#ffd778" stroke-width="2"><path d="M393 280h156M379 328h184M363 380h216"/></g>${flags}</g>
+        <g class="rl-v3"><path d="M0 600V486C90 440 170 500 260 520C340 540 420 560 520 556C640 552 720 520 800 500V600Z" fill="${url('n')}"/><path d="M58 600V400h9V600ZM718 600V424h9V600Z" fill="#331b1c"/><path d="M67 404C104 398 100 430 132 420V500C104 508 100 480 67 486ZM718 428C684 424 688 452 658 444V520C684 526 688 500 718 508Z" fill="#a8302c"/></g><g fill="#fff">${snow}</g>`, 'rl-vista');
+    }
+    if (id === 'aegean') {
+      let glint = '', col = '';
+      const r = Engine.makeRng(52);
+      for (let i = 0; i < 70; i++) { const y = 385 + r() ** 1.4 * 210, w = 8 + (y - 380) * 0.22 * r(); glint += `<path d="M${(r() * 800).toFixed(0)} ${y.toFixed(0)}h${w.toFixed(0)}" opacity="${(0.25 + r() * 0.6).toFixed(2)}"/>`; }
+      for (let x = 268; x <= 532; x += 44) col += `<path d="M${x - 10} 414V252H${x + 10}V414Z"/><path d="M${x - 14} 252v-9h28v9z"/>`;
+      let flute = '';
+      for (let x = 268; x <= 532; x += 44) flute += `<path d="M${x - 4} 254V414M${x + 3} 254V414"/>`;
+      return svgEl('0 0 800 600', `<defs>${g('s', [[0, '#1558a8'], [.45, '#4f9fdc'], [.66, '#cfeaf0'], [1, '#e9f6ee']])}${g('w', [[0, '#5fd0d2'], [.3, '#1f97b4'], [1, '#0a3f6e']])}${g('m', [[0, '#ffffff'], [1, '#c3cddc']])}${g('c', [[0, '#e8dcc2'], [1, '#7d7a66']])}
+        ${rg('g', [[0, '#ffffff', 1], [.18, '#fff8d8', .75], [1, '#fff3c0', 0]])}</defs>
+        <rect width="800" height="600" fill="${url('s')}"/><circle cx="560" cy="110" r="230" fill="${url('g')}"/>
+        <g fill="#fff" opacity=".75"><path d="M60 250q20-26 48-14 16-30 50-12 30-8 40 26zM620 230q18-22 40-12 20-22 44-4 26-4 30 16z"/></g>
+        <g class="rl-v1"><path d="M0 392L60 340L130 356L200 318L260 392ZM560 392L640 346L720 362L800 322V392Z" fill="#7fa9c4"/><path d="M0 392H260L200 318L150 372L60 340Z" fill="#5d8bae" opacity=".5"/></g>
+        <rect y="386" width="800" height="214" fill="${url('w')}"/>
+        <g class="rl-v2"><path d="M168 470C190 430 220 432 236 416H564C590 430 612 428 640 470Z" fill="${url('c')}"/><path d="M226 440h348v-13H226zM238 427h324v-13H238z" fill="#f4f1ea"/>
+        <path d="M262 414V250H538V414Z" fill="#2c4a78"/><g fill="${url('m')}">${col}<path d="M236 243V222H564V243Z"/><path d="M230 220L400 148L570 220Z"/></g><path d="M268 214L400 160L532 214Z" fill="#2d62a8"/><circle cx="400" cy="194" r="13" fill="#e9c871"/><path d="M400 176v36M382 194h36M387 181l26 26M413 181l-26 26" stroke="#e9c871" stroke-width="2"/>
+        <g fill="none" stroke="#a9b7cc" stroke-width="1.4">${flute}</g><g fill="#c8963e"><path d="M396 140h8l3 9h-14z"/></g>
+        <path d="M242 440V600H262V440ZM330 440V600H350V440ZM470 440V600H490V440Z" fill="#dff4f2" opacity=".16"/></g>
+        <g stroke="#e9fffb" stroke-width="2.4" stroke-linecap="round">${glint}</g>
+        <g class="rl-v3"><path d="M0 600V150H16V130H92V150H78V600Z" fill="#eef2f6"/><path d="M30 152V600M48 152V600M64 152V600" stroke="#aab8ca" stroke-width="3"/><path d="M0 130V96H104V130Z" fill="#d8dfe8"/><path d="M0 116h104" stroke="#2d62a8" stroke-width="7" stroke-dasharray="12 7"/>
+        <g fill="#2f4a34"><path d="M800 60C740 70 690 120 664 190L672 194C706 140 750 110 800 104Z"/>${[[676, 176, 30], [694, 150, 10], [716, 126, 44], [740, 108, 14], [764, 92, 50], [700, 138, 80], [730, 114, 96], [760, 98, 110], [686, 162, 100]].map(l => `<ellipse cx="${l[0]}" cy="${l[1]}" rx="25" ry="7" transform="rotate(${l[2]} ${l[0]} ${l[1]})" fill="${l[2] > 60 ? '#5d7a4c' : '#456444'}"/>`).join('')}</g></g>`, 'rl-vista');
+    }
+    if (id === 'fjord') {
+      let stars = '', rays = '';
+      const r = Engine.makeRng(63);
+      for (let i = 0; i < 80; i++) stars += `<circle cx="${(r() * 800).toFixed(0)}" cy="${(r() * 330).toFixed(0)}" r="${(0.5 + r() * 1.2).toFixed(1)}" opacity="${(0.3 + r() * 0.7).toFixed(2)}"/>`;
+      for (let i = 0; i < 46; i++) { const x = 40 + i * 16.5, y = 170 + Math.sin(i * 0.23) * 62 + Math.sin(i * 0.61) * 20, k = 90 + r() * 130; rays += `<path d="M${x.toFixed(0)} ${y.toFixed(0)}L${(x + 26).toFixed(0)} ${(y - k).toFixed(0)}h17L${(x + 18).toFixed(0)} ${(y + 5).toFixed(0)}Z" fill="${url(i % 7 > 4 ? 'v' : 'a')}" opacity="${(0.45 + r() * 0.5).toFixed(2)}"/>`; }
+      const rune = (x, y, s, t) => `<g transform="translate(${x} ${y}) rotate(${t}) scale(${s})"><path d="M-30 0L-34 -110C-32 -150 -8 -166 6 -164C28 -160 36 -130 34 -96L32 0Z" fill="#141b2a" stroke="#31425c" stroke-width="2"/><path d="M-12 -126V-86M-12 -120L4 -108L-12 -98M14 -128V-88M14 -112L2 -100M-12 -72V-34M-12 -52L6 -66M-12 -52L6 -38M16 -74V-34M8 -66L24 -58" fill="none" stroke="#7dffd0" stroke-width="3.4" stroke-linecap="round"/></g>`;
+      return svgEl('0 0 800 600', `<defs>${g('s', [[0, '#040818'], [.5, '#0c2140'], [.8, '#1c4a5e'], [1, '#2f6c70']])}${g('m', [[0, '#5d7694'], [.4, '#243852'], [1, '#0b1626']])}${g('w', [[0, '#2c6f74'], [.4, '#123048'], [1, '#050c18']])}${g('a', [[0, '#5dffb0', 0], [.6, '#4dffb4', .55], [1, '#b8ffdc', .9]])}${g('v', [[0, '#a05cff', 0], [.6, '#9a6cff', .5], [1, '#7dffd6', .8]])}
+        ${rg('g', [[0, '#8dffd2', .55], [1, '#4dffb4', 0]])}${rg('f', [[0, '#ffd38a', 1], [.3, '#ff8f3a', .55], [1, '#ff7a2a', 0]])}</defs>
+        <rect width="800" height="600" fill="${url('s')}"/><g fill="#eaf6ff">${stars}</g><ellipse cx="400" cy="190" rx="420" ry="190" fill="${url('g')}"/><g class="rl-v1">${rays}</g>
+        <g class="rl-v2"><path d="M0 600V210L70 170L130 262L176 236L262 396L320 430V600ZM800 600V190L742 150L690 250L640 226L560 392L500 430V600Z" fill="${url('m')}"/><path d="M70 170L130 262L112 300L84 236L52 262L40 188ZM742 150L690 250L706 290L736 226L764 256L772 172ZM176 236L206 292L186 306L170 266ZM640 226L612 284L632 300L648 260Z" fill="#dbe9f4" opacity=".85"/></g>
+        <path d="M0 430H800V600H0Z" fill="${url('w')}"/><g stroke="#7dffd0" stroke-width="2" opacity=".4"><path d="M330 446h140M300 466h70M420 470h110M260 492h120M440 500h170M330 524h90"/></g>
+        <g class="rl-v3"><path d="M264 470C300 508 500 508 536 470L548 392C560 380 574 388 570 402C566 392 556 396 556 408L552 478C520 540 280 540 248 478L244 408C244 396 234 392 230 402C226 388 240 380 252 392Z" fill="#160d0c" stroke="#7a4a2a" stroke-width="1.6"/>
+        <path d="M396 486V268H404V486Z" fill="#1a100d"/><path d="M314 290C350 278 450 278 486 290C496 340 494 390 480 430C440 446 360 446 320 430C306 390 304 340 314 290Z" fill="#8e2f2a"/><path d="M346 283C340 330 342 390 354 438M382 281V442M418 281V442M454 283C460 330 458 390 446 438" fill="none" stroke="#e6d3ae" stroke-width="9" opacity=".8"/><path d="M308 290H492" stroke="#1a100d" stroke-width="5"/>
+        ${[290, 324, 358, 392, 426, 460, 494].map((x, i) => `<circle cx="${x + 8}" cy="${492 + Math.sin(i / 6 * Math.PI) * 14}" r="14" fill="${['#b88a3e', '#2d5a7a', '#8e2f2a'][i % 3]}" stroke="#0e0908" stroke-width="2.5"/><circle cx="${x + 8}" cy="${492 + Math.sin(i / 6 * Math.PI) * 14}" r="4" fill="#e6d3ae"/>`).join('')}
+        <circle cx="96" cy="500" r="80" fill="${url('f')}"/><path d="M90 520l-6-24 12-26 12 26-6 24z" fill="#ffc46a"/><path d="M0 600V552C120 520 210 560 300 580C480 604 620 560 800 540V600Z" fill="#070b14"/>${rune(690, 566, 1.15, 5)}${rune(134, 570, .8, -6)}</g>`, 'rl-vista');
+    }
     return svgEl('0 0 800 600', `<defs>${g('s', [[0, '#160c1c'], [.35, '#5a2a2c'], [.68, '#d07a3c'], [.85, '#f5c679'], [1, '#f8dca0']])}${g('a', [[0, '#e0a35a'], [1, '#8a4f28']])}${g('d', [[0, '#8f5227'], [1, '#4a2714']])}${g('e', [[0, '#4a2614'], [1, '#160b08']])}
       ${rg('g', [[0, '#fff4cf', 1], [.2, '#ffd98a', .7], [1, '#ff9a4a', 0]])}</defs>
       <rect width="800" height="600" fill="${url('s')}"/><circle cx="470" cy="352" r="270" fill="${url('g')}"/><circle cx="470" cy="352" r="42" fill="#ffd98c"/>
@@ -806,7 +882,8 @@ const RelicGame = (() => {
   let shown = false;        // zone visible
   let artTried = false;
   let battle = null;        // live battle view, see section 5
-  let selRegion = 0;
+  let selRegion = -1;       // -1 = the furthest region that is open
+  let artOff = false;       // the 3D module is fine but has no such region
 
   /* ----- save ----- */
   const clampInt = (v, a, b, d) => (Number.isFinite(Number(v)) ? Math.min(b, Math.max(a, Math.floor(Number(v)))) : d);
@@ -859,10 +936,12 @@ const RelicGame = (() => {
     save.wins = clampInt(raw.wins, 0, 1e6, 0);
     save.unlocked = clampInt(raw.unlocked, 1, n, 1);
     REGIONS().forEach(r => { const h = raw.heat && clampInt(raw.heat[r.id], 0, 4, 0); if (h) save.heat[r.id] = h; });
+    // A guardian beaten when it was still the last one opens the region added since.
+    REGIONS().forEach(r => { if (save.heat[r.id] && r.no === save.unlocked && r.no < n) save.unlocked = r.no + 1; });
     Object.keys(raw.mastery || {}).forEach(id => { if (cardDef(id)) save.mastery[id] = clampInt(raw.mastery[id], 0, MASTER_AT, 0); });
     save.seenCards = strList(raw.seenCards, id => !!cardDef(id));
     save.seenRelics = strList(raw.seenRelics, id => !!relicDef(id));
-    Object.keys(raw.puz || {}).slice(0, 12).forEach(k => {
+    Object.keys(raw.puz || {}).slice(0, 40).forEach(k => {
       const p = raw.puz[k];
       if (/^[a-z]{3,12}$/.test(k) && p) save.puz[k] = { n: clampInt(p.n, 0, 1e6, 0), stars3: clampInt(p.stars3, 0, 1e6, 0), last: clampInt(p.last, 0, 1e9, 0) };
     });
@@ -940,7 +1019,8 @@ const RelicGame = (() => {
 
   /* ----- wrappers: nothing here may throw when a module is a stub ----- */
   const art = {
-    ok() { try { return typeof RelicArt !== 'undefined' && !!RelicArt.ok && !!RelicArt.ok(); } catch { return false; } },
+    ok() { return !artOff && art.live(); },
+    live() { try { return typeof RelicArt !== 'undefined' && !!RelicArt.ok && !!RelicArt.ok(); } catch { return false; } },
     call(name, ...a) {
       if (!art.ok() || typeof RelicArt[name] !== 'function') return undefined;
       try { return RelicArt[name](...a); } catch (e) { console.warn('RelicArt.' + name, e); return undefined; }
@@ -958,7 +1038,7 @@ const RelicGame = (() => {
   // null = silence (the guardian's entrance, a defeat): the cue has the stage.
   const music = id => { if (shown && typeof MusicManager !== 'undefined') { if (id) MusicManager.play(id); else MusicManager.stop(); } };
   const run = () => save.run;
-  const xpOf = key => { const v = REWARDS()[key]; const no = run() ? regionDef(run().region).no : 1; return Array.isArray(v) ? v[no - 1] : v; };
+  const xpOf = key => { const v = REWARDS()[key]; const no = run() ? regionDef(run().region).no : 1; return Array.isArray(v) ? v[Math.min(no, v.length) - 1] : v; };
   function gainXP(n) { if (n > 0) { if (run()) run().stat.xp += n; GameEngine.addXP(n); } }
   function gainGems(n) { if (n > 0) { if (run()) run().stat.gems += n; GameEngine.addGems(n); } }
 
@@ -1013,10 +1093,22 @@ const RelicGame = (() => {
     if (screen === 'battle' && battle) battle.rebuildFoes();
     if (screen === 'puzzle' && run()) puzzleFallback();
   }
-  function loadRegion(id) {
+  // Regions build asynchronously and a player can flick through six of them on
+  // the title: only the last one asked for may end up on stage. A region the 3D
+  // module does not have (yet) falls back to its drawn backdrop.
+  let loadTok = 0;
+  async function loadRegion(id) {
+    const tok = ++loadTok;
     setBackdrop(id);
-    if (!art.ok()) return Promise.resolve();
-    return Promise.resolve(art.call('setRegion', id)).catch(e => console.warn('setRegion', e));
+    if (!art.live()) return;
+    try { await RelicArt.setRegion(id); } catch (e) { console.warn('setRegion', e); }
+    if (tok !== loadTok) return;
+    let got = id;
+    try { got = RelicArt.debug().region; if (got !== id) { await RelicArt.setRegion(id); got = RelicArt.debug().region; } } catch { /* no debug(): trust it */ }
+    if (tok !== loadTok || !art.live() || artOff === (got !== id)) return;
+    artOff = got !== id;
+    syncArt();
+    setBackdrop(id);
   }
   function setMode(mode, o) { el.stage.dataset.mode = mode; return Promise.resolve(art.call('setMode', mode, o)).catch(() => {}); }
 
@@ -1163,9 +1255,20 @@ const RelicGame = (() => {
       // picture can never be caught up with.
       const prep = art.call('cinePrep', name, shot);
       layer.classList.add('is-prep');
-      Promise.resolve(prep).catch(() => {}).then(() => { if (!c.done) { layer.classList.remove('is-prep'); roll(); } });
+      // Arrived by link: browsers keep sound locked until the first touch, and a
+      // score that joins late never matches its picture. Ask for that touch, but
+      // never hold the film hostage to it.
+      const locked = !touched();
+      const ready = !locked ? null : new Promise(res => {
+        const ask = h('p', 'rl-prep-tap', '輕觸畫面，開始旅程');
+        layer.querySelector('.rl-prep').append(ask);
+        const go = () => { ['pointerup', 'keydown'].forEach(n => document.removeEventListener(n, go, true)); res(); };
+        ['pointerup', 'keydown'].forEach(n => document.addEventListener(n, go, true));
+        c.timers.push(setTimeout(go, 9000 * speed));
+      });
+      Promise.all([Promise.resolve(prep).catch(() => {}), ready]).then(() => { if (!c.done) { layer.classList.remove('is-prep'); roll(); } });
       function roll() {
-      if (o.cue) snd.call('cue', o.cue);
+      if (o.cue && touched()) snd.call('cue', o.cue);
       const picture = art.call('cine', name, { ...shot,
         onBeat: label => items.forEach(i => { if (i.on && i.on.includes(label)) fire(i); }) });
       // A live picture's own beats lead, however slowly the device draws them;
@@ -1189,6 +1292,7 @@ const RelicGame = (() => {
       }
     });
   }
+  const touched = () => !navigator.userActivation || navigator.userActivation.hasBeenActive;
   function cineAbort() { if (cine) cine.abort(); }
   // Subtitles follow the voice, one line at a time, and always stay long enough to read.
   function narrate(c, line, voice = 'keeper') {
@@ -1254,7 +1358,7 @@ const RelicGame = (() => {
   async function cineRegion(region) {
     const seen = save.tut.seenIntro[region.id];
     const D = CINE()[region.id] || {};
-    const card = c => titleCard(c, { over: '第' + '一二三四五'[region.no - 1] + '境', zh: region.name, en: region.en.toUpperCase(), hold: seen ? 0 : 5200 });
+    const card = c => titleCard(c, { over: '第' + '一二三四五六七八九'[region.no - 1] + '境', zh: region.name, en: region.en.toUpperCase(), hold: seen ? 0 : 5200 });
     const lines = D.intro || [];
     await playCine('region_intro', seen ? { regionId: region.id, short: true, len: CINE_LEN.region_short, cue: 'cue_title_hit', items: [
       { on: ['name'], t: 0.5, title: true, run: card },
@@ -1460,52 +1564,77 @@ const RelicGame = (() => {
   }
 
   /* ================= title ================= */
+  const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
   const HEAT_ZH = ['原始路線', '試煉一', '試煉二', '試煉三'];
   function renderTitle() {
     go('title');
     GameEngine.setDeferLevelUp(false);
+    GameEngine.flushPendingLevelUps();
     drawTop();
     const regions = REGIONS();
     if (!regions.length || !CARDS().length) { el.ui.append(h('p', 'rl-empty', '遠征資料還沒有準備好。')); return; }
-    if (run()) selRegion = regions.findIndex(r => r.id === run().region);
-    else selRegion = Math.min(selRegion, save.unlocked - 1);
-    let heat = 0;
-    const gates = h('div', 'rl-gates'), detail = h('div', 'rl-tdetail');
+    const top = save.unlocked - 1, home = run() ? regions.findIndex(r => r.id === run().region) : selRegion < 0 ? top : Math.min(selRegion, top);
+    selRegion = home;
+    let heat = 0, settle = 0;
+    const gates = h('div', 'rl-gates'), dots = h('div', 'rl-gdots'), detail = h('div', 'rl-tdetail');
     const foot = h('div', 'rl-tfoot',
       btn('rl-btn', '', () => { sfx('ui_tap'); codex(); }, icon('book'), '圖鑑'),
       btn('rl-btn', '', () => { sfx('ui_tap'); howTo(); }, icon('info'), '玩法'),
       btn('rl-btn', '', async () => { sfx('ui_tap'); el.ui.classList.add('is-leaving'); await cineOpening(); renderTitle(); }, icon('film'), '片頭'));
+    // On a phone the plates are a strip that is swiped through; on a wide stage
+    // all six stand side by side. Either way the plate in focus is `selRegion`.
+    const strip = () => gates.scrollWidth > gates.clientWidth + 4;
+    const centreOf = p => p.offsetLeft + p.offsetWidth / 2 - gates.clientWidth / 2;
+    const glide = (i, how) => { if (strip()) gates.scrollTo({ left: centreOf(gates.children[i]), behavior: reduced() ? 'auto' : how }); };
+    const choose = i => { if (i === selRegion) return; sfx('ui_tap'); selRegion = i; heat = 0; draw(true); };
     regions.forEach((r, i) => {
       const open = r.no <= save.unlocked, best = save.heat[r.id] || 0;
-      const b = btn('rl-gate' + (open ? '' : ' is-locked'), open ? r.name : r.name + '（未開放）', () => {
-        if (!open) { sfx('ui_back'); notice(`擊敗「${regions[i - 1].name}」的守護者後開放`); return; }
-        if (run() && run().region !== r.id) { notice('先完成或放棄目前的遠征'); return; }
-        if (i === selRegion) return;
-        sfx('ui_tap'); selRegion = i; heat = 0; draw(true);
-      }, h('div', 'rl-gate-pic', vista(r.id)), h('div', 'rl-gate-in',
-        h('span', 'rl-gate-no', ['I', 'II', 'III', 'IV', 'V'][r.no - 1]), h('strong', '', r.name), h('small', '', r.en),
-        open ? (best ? h('span', 'rl-gate-best', icon('boss'), best > 1 ? `已通過試煉 ${best - 1}` : '守護者已倒下') : null)
-          : h('span', 'rl-gate-best is-lock', icon('lock'), '尚未開放')));
-      gates.append(b);
+      gates.append(btn('rl-gate' + (open ? '' : ' is-locked'), open ? r.name : r.name + '（未開放）', () => { choose(i); glide(i, 'smooth'); },
+        h('div', 'rl-gate-pic', vista(r.id)), h('div', 'rl-gate-in',
+          h('span', 'rl-gate-no', ROMAN[r.no - 1]), h('strong', '', r.name), h('small', '', r.en),
+          open ? (best ? h('span', 'rl-gate-best', icon('boss'), best > 1 ? `已通過試煉 ${best - 1}` : '守護者已倒下') : null)
+            : h('span', 'rl-gate-best is-lock', icon('lock'), '尚未開放'))));
+      dots.append(btn('rl-gdot' + (open ? '' : ' is-locked'), r.name, () => { choose(i); glide(i, 'smooth'); }, h('span', '', ROMAN[r.no - 1])));
     });
+    gates.addEventListener('scroll', () => {
+      if (!strip()) return;
+      clearTimeout(settle);
+      settle = later(130, () => {
+        const x = gates.scrollLeft;
+        let best = 0;
+        [...gates.children].forEach((p, i, all) => { if (Math.abs(centreOf(p) - x) < Math.abs(centreOf(all[best]) - x)) best = i; });
+        choose(best);
+      });
+    }, { passive: true });
     function draw(load) {
-      const r = regions[selRegion], max = run() ? 0 : Math.min(3, save.heat[r.id] || 0);
-      [...gates.children].forEach((p, i) => p.classList.toggle('is-sel', i === selRegion));
+      const r = regions[selRegion], open = r.no <= save.unlocked, away = run() && run().region !== r.id;
+      const max = run() || !open ? 0 : Math.min(3, save.heat[r.id] || 0);
+      [gates, dots].forEach(box => [...box.children].forEach((p, i) => p.classList.toggle('is-sel', i === selRegion)));
       const heats = h('div', 'rl-heats');
       for (let k = 0; max && k <= max; k++) heats.append(btn('rl-heat' + (k === heat ? ' is-on' : ''), '', () => { sfx('ui_tap'); heat = k; draw(); }, HEAT_ZH[k]));
-      detail.replaceChildren(h('p', 'rl-tintro', r.intro),
+      const lockBtn = btn('rl-btn is-big', '', () => {}, icon('lock'), '尚未開放');
+      lockBtn.disabled = true;
+      detail.replaceChildren(h('p', 'rl-tintro', !open ? `擊敗「${regions[selRegion - 1].name}」的守護者後開放` : r.intro),
         max ? h('div', 'rl-heatbox', heats, h('small', '', heat ? `敵人生命 +${heat * 15}%、傷害 +${heat * 10}%` : '再次挑戰，或提高試煉等級')) : '',
-        run() ? btn('rl-btn is-main is-big', '', () => { sfx('door_open'); resume(); }, icon('compass'), `繼續遠征・第 ${floorNow(run())} 層`)
-          : btn('rl-btn is-main is-big', '', () => { sfx('door_open'); startRun(r.id, heat); }, icon('compass'), '踏上遠征'));
-      if (load) {
+        run() ? btn('rl-btn is-main is-big', '', () => { sfx('door_open'); resume(); }, icon('compass'), away ? `繼續${regionDef(run().region).name}的遠征` : `繼續遠征・第 ${floorNow(run())} 層`)
+          : open ? btn('rl-btn is-main is-big', '', () => { sfx('door_open'); startRun(r.id, heat); }, icon('compass'), '踏上遠征') : lockBtn);
+      if (load && open) {
         setBackdrop(r.id);
-        music(r.music && r.music.explore);
-        snd.call('ambience', r.id);
-        later(200, () => loadRegion(r.id).then(() => { if (screen === 'title' && regions[selRegion] === r) setMode('title'); }));
+        // flicking past a region must not build it
+        clearTimeout(draw.t);
+        draw.t = later(load === 'now' ? 200 : 420, () => {
+          music(r.music && r.music.explore);
+          snd.call('ambience', r.id);
+          loadRegion(r.id).then(() => { if (screen === 'title' && regions[selRegion] === r) setMode('title'); });
+        });
       }
     }
-    el.ui.append(h('div', 'rl-title', h('div', 'rl-logo', h('h1', '', spread('秘境遠征')), h('div', 'rl-logo-en', h('span', '', 'RELIC EXPEDITION')), rule()), gates, detail, foot));
-    draw(true);
+    el.ui.append(h('div', 'rl-title', h('div', 'rl-logo', h('h1', '', spread('秘境遠征')), h('div', 'rl-logo-en', h('span', '', 'RELIC EXPEDITION')), rule()), gates, dots, detail, foot));
+    draw('now');
+    glide(selRegion, 'auto');
+    const ro = new ResizeObserver(() => glide(selRegion, 'auto'));
+    ro.observe(el.stage);
+    scope.cleanup.push(() => ro.disconnect());
   }
 
   function howTo() {
@@ -1520,15 +1649,21 @@ const RelicGame = (() => {
       h('p', 'rl-how-keys', '長按卡片可以看例句。鍵盤：1–9 出牌、1–4 選字、E 結束回合')), { title: '玩法' });
   }
 
+  const STEP_ZH = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
   function codex() {
-    const list = h('div', 'rl-codex'), tabs = h('div', 'rl-tabs');
-    const total = CARDS().length, defs = { learn: '練習中', done: '已精通', relic: '遺物' };
-    let tab = 'learn';
-    pop('is-codex', [h('p', 'rl-codex-sum', `精通 ${masteredCount()} / ${total}　・　見過 ${save.seenCards.length} / ${total}　・　勝利 ${save.wins} 次`), tabs, list], { title: '圖鑑' });
+    const list = h('div', 'rl-codex'), tabs = h('div', 'rl-tabs'), chips = h('div', 'rl-chips');
+    const all = CARDS(), total = all.length, defs = { learn: '練習中', done: '已精通', relic: '遺物' };
+    const tiers = [...new Set(all.map(c => c.tier))].sort((a, b) => a - b);
+    const of = t => all.filter(c => c.tier === t), masteredIn = t => of(t).filter(c => mastered(c.id)).length;
+    let tab = 'learn', tier = 0;
+    const meter = h('div', 'rl-codex-bar', h('i'));
+    meter.firstChild.style.transform = `scaleX(${(masteredCount() / Math.max(1, total)).toFixed(4)})`;
+    pop('is-codex', [h('p', 'rl-codex-sum', `精通 ${masteredCount()} / ${total}　・　見過 ${save.seenCards.length} / ${total}　・　勝利 ${save.wins} 次`), meter, tabs, chips, list], { title: '圖鑑' });
     function draw() {
       tabs.replaceChildren(...Object.keys(defs).map(k => btn('rl-tab' + (k === tab ? ' is-on' : ''), '', () => { sfx('ui_tap'); tab = k; draw(); }, defs[k])));
       list.replaceChildren();
       list.scrollTop = 0;
+      chips.classList.toggle('is-off', tab === 'relic');
       if (tab === 'relic') {
         RELICS().forEach(r => {
           const seen = save.seenRelics.includes(r.id);
@@ -1537,10 +1672,19 @@ const RelicGame = (() => {
         });
         return;
       }
-      const rows = CARDS().filter(c => (tab === 'done' ? mastered(c.id) : save.seenCards.includes(c.id) && !mastered(c.id)));
-      rows.sort((a, b) => (save.mastery[b.id] || 0) - (save.mastery[a.id] || 0) || a.tier - b.tier);
-      rows.forEach(d => list.append(phraseRow(d.id, true)));
-      if (!rows.length) list.append(h('p', 'rl-empty', tab === 'done' ? '同一張牌連續答對 3 次，就會收進這裡。' : '出發後見到的搭配詞，會記錄在這裡。'));
+      chips.replaceChildren(...[0, ...tiers].map(t => btn('rl-chip' + (t === tier ? ' is-on' : ''), '', () => { sfx('ui_tap'); tier = t; draw(); },
+        h('b', '', t ? `${STEP_ZH[t - 1]}階` : '全部'), h('small', '', t ? `${masteredIn(t)}/${of(t).length}` : `${masteredCount()}/${total}`))));
+      let any = false;
+      tiers.filter(t => !tier || t === tier).forEach(t => {
+        const rows = of(t).filter(c => (tab === 'done' ? mastered(c.id) : save.seenCards.includes(c.id) && !mastered(c.id)))
+          .sort((a, b) => (save.mastery[b.id] || 0) - (save.mastery[a.id] || 0));
+        if (!rows.length) return;
+        any = true;
+        const where = REGIONS().filter(r => (r.tiers || []).includes(t)).map(r => r.name).join('、');
+        list.append(h('div', 'rl-cxhead', h('strong', '', `${STEP_ZH[t - 1]}階`), h('span', '', where), h('em', '', `${rows.length} 張`)));
+        rows.forEach(d => list.append(phraseRow(d.id, true)));
+      });
+      if (!any) list.append(h('p', 'rl-empty', tab === 'done' ? '同一張牌連續答對 3 次，就會收進這裡。' : '出發後見到的搭配詞，會記錄在這裡。'));
     }
     draw();
   }
@@ -1554,8 +1698,9 @@ const RelicGame = (() => {
   /* ================= run ================= */
   function startRun(regionId, heat = 0, seed, quick) {
     save.runs++;
+    const kit = Engine.outfit(regionDef(regionId));
     save.run = { region: regionId, heat, seed: seed === undefined ? Math.floor(Math.random() * 4294967295) : seed >>> 0, path: [],
-      max: HERO_HP, hp: HERO_HP, gold: 40, deck: Engine.starterDeck(), relics: [], pend: null, miss: [], newMaster: [],
+      max: kit.max, hp: kit.max, gold: 40, deck: kit.deck, relics: [], pend: null, miss: [], newMaster: [],
       stat: { right: 0, wrong: 0, foes: 0, xp: 0, gems: 0 } };
     save.run.deck.forEach(c => sawCard(c.id));
     persist();
@@ -1563,6 +1708,7 @@ const RelicGame = (() => {
   }
   async function introRun(region) {
     go('intro');
+    GameEngine.setDeferLevelUp(true); // the map, after the film, shows any level-up
     drawTop();
     const veil = h('div', 'rl-veil', compassRose(), h('p', '', '展開地圖…'));
     el.ui.append(veil);
@@ -1702,7 +1848,7 @@ const RelicGame = (() => {
     const r = run(), region = regionDef(r.region);
     go('battle');
     GameEngine.setDeferLevelUp(true);
-    scope.cleanup.push(() => { GameEngine.setDeferLevelUp(false); el.stage.classList.remove('is-foeturn', 'is-asking'); });
+    scope.cleanup.push(() => { GameEngine.setDeferLevelUp(false); el.stage.classList.remove('is-foeturn', 'is-asking', 'is-bighand'); });
     const rng = nodeRng(kind);
     const foes = Engine.encounter(region, r.path.length, kind, rng);
     const B = Engine.newBattle({ deck: r.deck, hp: r.hp, max: r.max, relics: r.relics, foes, heat: r.heat, rng, mastery: save.mastery });
@@ -1758,7 +1904,7 @@ const RelicGame = (() => {
         o.intent = btn('rl-intent', '', () => { if (V.sel) onFoe(f.uid); else notice(intentText(Engine.intentOf(B, f))); });
         o.body = btn('rl-foe-body', d.name, () => onFoe(f.uid), drawn ? medallion(d.look) : h('span'), h('i', 'rl-foe-ring'));
         o.body.style.setProperty('--glow', safeHex(d.look && d.look.glow));
-        o.root.append(o.body, o.intent, h('div', 'rl-foe-plate', h('p', 'rl-foe-name', d.name, h('small', '', d.en)), h('div', 'rl-foe-hp', o.block, o.bar.root), o.stat));
+        o.root.append(o.body, o.intent, o.plate = h('div', 'rl-foe-plate', h('p', 'rl-foe-name', d.name, h('small', '', d.en)), h('div', 'rl-foe-hp', o.block, o.bar.root), o.stat));
         el.foes.append(o.root);
         V.foes.set(f.uid, o);
         foeSync(Engine.foeSnap(f));
@@ -1783,6 +1929,7 @@ const RelicGame = (() => {
         o.intent.replaceChildren(icon(INTENT_ICON(i)), i.t === 'atk' ? h('b', '', i.n, i.hits > 1 ? h('small', '', `×${i.hits}`) : null) : i.t === 'blk' || i.t === 'burn' ? h('b', '', i.n) : '');
       });
     }
+    const isBoss = o => !!ENEMIES()[B.foes[o.idx].id].boss;
     // Where a figure stands, in stage pixels: from the 3D stage, or the drawn layout.
     function spot(o) {
       const W = el.stage.offsetWidth, H = el.stage.offsetHeight;
@@ -1793,9 +1940,10 @@ const RelicGame = (() => {
         const n = B.foes.length, i = o.idx, d = ENEMIES()[B.foes[i].id];
         x = W * (n === 1 ? 0.5 : n === 2 ? [0.29, 0.71][i] : [0.18, 0.5, 0.82][i]);
         const size = Math.min(W * (n === 1 ? 0.6 : n === 2 ? 0.4 : 0.3), H * (d.boss ? 0.42 : 0.33));
-        y = 60 + (handTop - 60) * 0.47 + size / 2 - (n === 3 && i === 1 ? H * 0.03 : 0); top = y - size;
+        const roof = d.boss ? 118 : 60;
+        y = roof + (handTop - roof) * 0.47 + size / 2 - (n === 3 && i === 1 ? H * 0.03 : 0); top = y - size;
       }
-      return { x: Math.max(58, Math.min(W - 58, x)), y: Math.min(y, handTop - 80), top: Math.max(top, 96) };
+      return { x: Math.max(58, Math.min(W - 58, x)), y: Math.min(y, handTop - 80), top: Math.max(top, isBoss(o) ? 158 : 96) };
     }
     function place(force) {
       V.foes.forEach(o => {
@@ -1804,6 +1952,8 @@ const RelicGame = (() => {
         const hgt = Math.max(70, p.y - p.top);
         o.p = p;
         o.root.style.transform = `translate(${p.x.toFixed(1)}px, ${p.top.toFixed(1)}px)`;
+        // a guardian's life runs along the top of the stage, well clear of the hero's
+        if (isBoss(o)) o.plate.style.transform = `translate(-50%, 0) translate(${(el.stage.offsetWidth / 2 - p.x).toFixed(1)}px, ${(60 - p.top).toFixed(1)}px)`;
         if (force || !o.h || Math.abs(o.h - hgt) > 6) { o.h = hgt; o.root.style.setProperty('--h', hgt.toFixed(0) + 'px'); }
       });
     }
@@ -1819,22 +1969,31 @@ const RelicGame = (() => {
       V.end.classList.toggle('is-ready', !V.busy && !B.hand.some(c => Engine.canPlay(B, c)));
       if (!any) return;
       const W = V.hand.clientWidth, cw = any.offsetWidth, tall = portrait();
-      const gap = n > 1 ? Math.min(cw * 0.9, (W - cw - 6) / (n - 1)) : 0;
-      const mid = (n - 1) / 2, selI = B.hand.findIndex(c => c.u === V.sel);
+      // Six or more cards on a phone stand in two ranks: the back rank shows its
+      // cost and name above the front one, so nothing is reduced to an edge.
+      const two = tall && n > 5, back = two ? Math.floor(n / 2) : 0;
+      if (el.stage.classList.contains('is-bighand') !== two) { el.stage.classList.toggle('is-bighand', two); place(true); }
+      const lift = Math.round(any.offsetHeight * 0.3), selI = B.hand.findIndex(c => c.u === V.sel);
       B.hand.forEach((c, i) => {
         const e = V.cards.get(c.u);
         if (!e || e.dataset.drag) return;
-        const k = i - mid, sel = i === selI;
-        let x = k * gap, y = Math.abs(k) ** 1.7 * (tall ? 2.4 : 3.6), s = 1;
-        if (selI >= 0 && !sel) x += Math.sign(i - selI) * Math.max(0, cw * 0.62 - gap * 0.35) * (Math.abs(i - selI) === 1 ? 1 : 0.6);
+        const rear = i < back, first = two && !rear ? back : 0, m = two ? (rear ? back : n - back) : n;
+        const gap = m > 1 ? Math.min(cw * 0.9, (W - cw - 6) / (m - 1)) : 0;
+        const k = i - first - (m - 1) / 2, sel = i === selI, near = selI >= first && selI < first + m;
+        let x = k * gap, y = Math.abs(k) ** 1.7 * (two ? 0.8 : tall ? 2.4 : 3.6) - (rear ? lift : 0), s = 1;
+        if (near && !sel) x += Math.sign(i - selI) * Math.max(0, cw * 0.62 - gap * 0.35) * (Math.abs(i - selI) === 1 ? 1 : 0.6);
         if (sel) {
           y = -cw * (tall ? 0.62 : 0.42); s = tall ? 1.42 : 1.22;
           const lim = Math.max(0, (W - cw * s) / 2 - 2);
           x = Math.max(-lim, Math.min(lim, x));
         }
-        e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${sel ? 0 : (k * Math.min(4, 16 / n)).toFixed(2)}deg) scale(${s})`;
+        e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${sel ? 0 : (k * Math.min(4, 16 / n) * (two ? 0.5 : 1)).toFixed(2)}deg) scale(${s})`;
         e.style.zIndex = sel ? 40 : 10 + i;
         e.classList.toggle('is-sel', sel);
+        // a card that is partly covered fits its name into the part that shows
+        const tight = !sel && i - first < m - 1 && gap < cw * 0.86;
+        e.classList.toggle('is-tight', tight);
+        if (tight) e.style.setProperty('--see', gap.toFixed(0) + 'px');
         e.classList.toggle('is-off', !Engine.canPlay(B, c));
       });
     }
@@ -1962,6 +2121,7 @@ const RelicGame = (() => {
       return settleUp(true);
     }
     V.tryPlay = tryPlay;
+    V.redraw = () => { B.hand.forEach(c => { if (!V.cards.has(c.u)) addCard(c, 0); }); refreshHand(); };
     // After any action: the guardian may interrupt, the battle may be over.
     async function settleUp(played) {
       const due = B.foes.find(f => f.askDue && !f.dead);
@@ -2460,7 +2620,8 @@ const RelicGame = (() => {
   }
 
   /* ================= puzzle chambers ================= */
-  const DATA_PUZ = ['riddle', 'plates', 'beam', 'cipher'];
+  const DATA_PUZ = ['riddle', 'plates', 'beam', 'cipher', 'scales', 'sundial', 'bridge', 'bells'];
+  const LATE_TIER = [2, 3, 3]; // chamber tier in regions 4, 5, 6
   const puzzleTypes = () => (typeof RelicPuzzles !== 'undefined' && Array.isArray(RelicPuzzles.types) ? RelicPuzzles.types : [])
     .filter(t => !DATA_PUZ.includes(t) || (PUZ()[t] || []).length);
   const puzzleReady = () => art.ok() && typeof RelicPuzzles !== 'undefined' && typeof RelicPuzzles.start === 'function' && puzzleTypes().length > 0;
@@ -2485,7 +2646,7 @@ const RelicGame = (() => {
     }
     if (!tier) {
       const t = region.tiers || [region.no];
-      tier = rng() < (r.path.length >= 3 ? 0.45 : 0.2) ? t[t.length - 1] : t[0];
+      tier = region.no > 3 ? LATE_TIER[Math.min(region.no, 6) - 4] : rng() < (r.path.length >= 3 ? 0.45 : 0.2) ? t[t.length - 1] : t[0];
     }
     await until(setMode('puzzle', { type }), 6000);
     if (!puzzleReady()) { puzzleFallback(); return; }
@@ -2540,13 +2701,13 @@ const RelicGame = (() => {
   }
   function renderResult(win, r, o) {
     go('result');
-    GameEngine.setDeferLevelUp(false);
-    GameEngine.flushPendingLevelUps();
+    GameEngine.setDeferLevelUp(true); // nothing pops over this screen; leaving it does
     setMode(win ? 'victory' : 'defeat');
     el.back.classList.toggle('is-dawn', win);
     scope.cleanup.push(() => el.back.classList.remove('is-dawn'));
     drawTop();
     const region = regionDef(r.region), total = r.stat.right + r.stat.wrong, next = o.opened ? REGIONS()[region.no] : null;
+    selRegion = o.opened ? -1 : region.no - 1;
     music(region.music && region.music.explore);
     const cell = (v, t) => h('div', 'rl-cell', h('b', '', v), h('span', '', t));
     el.ui.append(h('div', 'rl-result ' + (win ? 'is-win' : 'is-lose'),
@@ -2651,6 +2812,14 @@ const RelicGame = (() => {
         pickedNode = Engine.openNodes(Engine.makeMap(run().seed, run().region), run().path)[0];
         startNode(kind);
         return true;
+      },
+      deal: async n => { // fill the hand up to n cards, for looking at crowded hands
+        await settle();
+        if (!battle) return 0;
+        const B = battle.B;
+        while (B.hand.length < n && (B.draw.length || B.discard.length)) B.hand.push((B.draw.length ? B.draw : B.discard).pop());
+        await battle.redraw();
+        return B.hand.length;
       },
       win: async () => { await settle(); return battle ? battle.win() : false; },
       playCard: async (i, target) => {

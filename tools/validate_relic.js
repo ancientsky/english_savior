@@ -4,7 +4,8 @@
      node tools/validate_relic.js --review   also print every card and puzzle
                                              answer for the human read-through
    The schema cannot tell whether a "wrong" option is really wrong — that is what
-   --review is for. */
+   --review is for.
+   Loads all six data files (base + regions 4-6 expansion). */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -33,7 +34,9 @@ vm.createContext(sandbox);
 function load(file) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), sandbox, { filename: file });
 }
-['js/data/relic.js', 'js/data/relic-cards.js', 'js/data/relic-puz.js'].forEach(load);
+/* same order as the script tags in index.html */
+['js/data/relic.js', 'js/data/relic-cards.js', 'js/data/relic-puz.js',
+  'js/data/relic2.js', 'js/data/relic-cards2.js', 'js/data/relic-puz2.js'].forEach(load);
 const get = (name) => vm.runInContext('typeof ' + name + " === 'undefined' ? null : " + name, sandbox);
 const NAMES = ['RELIC_REGIONS', 'RELIC_ENEMIES', 'RELIC_RELICS', 'RELIC_REWARDS', 'RELIC_CINE', 'RELIC_CARDS', 'RELIC_PUZ'];
 const D = {};
@@ -55,6 +58,7 @@ const need = (obj, keys, where) => keys.forEach((k) => { if (!isStr(obj[k])) err
 })(D, 'data');
 
 /* ---------- cards ---------- */
+const CARD_TIERS = [1, 2, 3, 4, 5, 6];
 const KINDS = ['attack', 'guard', 'skill', 'power'];
 const RARITY = ['starter', 'common', 'rare', 'epic'];
 const NUM_FX = ['dmg', 'hits', 'block', 'draw', 'energy', 'nextEnergy', 'heal', 'burn', 'weak', 'vuln', 'str', 'thorns'];
@@ -86,7 +90,7 @@ cards.forEach((c) => {
   }
   if (!String(c.ex).toLowerCase().includes(String(c.phrase).toLowerCase())) err(w, 'ex does not contain the phrase');
   if (c.note !== undefined && !isStr(c.note)) err(w, 'empty note');
-  if (![1, 2, 3].includes(c.tier)) err(w, 'bad tier');
+  if (!CARD_TIERS.includes(c.tier)) err(w, 'bad tier');
   if (!KINDS.includes(c.kind)) err(w, 'bad kind');
   if (!RARITY.includes(c.rarity)) err(w, 'bad rarity');
   if (![0, 1, 2, 3].includes(c.cost)) err(w, 'bad cost');
@@ -103,8 +107,8 @@ cards.forEach((c) => {
     }
   });
 });
-if (cards.length !== 120) err('cards', 'expected 120, got ' + cards.length);
-[1, 2, 3].forEach((t) => {
+if (cards.length !== 240) err('cards', 'expected 240, got ' + cards.length);
+CARD_TIERS.forEach((t) => {
   const n = cards.filter((c) => c.tier === t).length;
   if (n !== 40) err('cards', 'tier ' + t + ' has ' + n + ', expected 40');
 });
@@ -116,19 +120,20 @@ starters.forEach((c) => { if (c.tier !== 1 || c.cost !== 1) err('starter ' + c.i
 });
 
 /* ---------- regions, enemies ---------- */
-const LOOKS = ['golem', 'beetle', 'serpent', 'feline', 'wraith', 'idol', 'automaton', 'bird'];
-const MUSIC = ['relic_dunes', 'relic_dunes_battle', 'relic_jungle', 'relic_jungle_battle', 'relic_bazaar', 'relic_bazaar_battle', 'relic_boss'];
+const LOOKS = ['golem', 'beetle', 'serpent', 'feline', 'wraith', 'idol', 'automaton', 'bird', 'ram', 'knight', 'squid'];
+const MUSIC = ['relic_dunes', 'relic_dunes_battle', 'relic_jungle', 'relic_jungle_battle', 'relic_bazaar', 'relic_bazaar_battle',
+  'relic_peaks', 'relic_peaks_battle', 'relic_aegean', 'relic_aegean_battle', 'relic_fjord', 'relic_fjord_battle', 'relic_boss'];
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const enemies = D.RELIC_ENEMIES;
 const regions = D.RELIC_REGIONS;
-if (regions.length !== 3) err('regions', 'expected 3');
+if (regions.length !== 6) err('regions', 'expected 6');
 uniq(regions.map((r) => r.id), 'region id');
 regions.forEach((r, i) => {
   const w = 'region ' + r.id;
   need(r, ['id', 'name', 'en', 'intro', 'accent'], w);
   if (r.no !== i + 1) err(w, 'no must be ' + (i + 1));
   if (!HEX.test(r.accent)) err(w, 'bad accent');
-  if (!Array.isArray(r.tiers) || !r.tiers.length || r.tiers.some((t) => ![1, 2, 3].includes(t))) err(w, 'bad tiers');
+  if (!Array.isArray(r.tiers) || !r.tiers.length || r.tiers.some((t) => !CARD_TIERS.includes(t))) err(w, 'bad tiers');
   if ((r.enemies || []).length !== 5) err(w, 'needs 5 normal enemies');
   if ((r.elites || []).length !== 2) err(w, 'needs 2 elites');
   [...(r.enemies || []), ...(r.elites || []), r.boss].forEach((id) => { if (!enemies[id]) err(w, 'missing enemy "' + id + '"'); });
@@ -139,7 +144,7 @@ regions.forEach((r, i) => {
 });
 const used = regions.flatMap((r) => [...r.enemies, ...r.elites, r.boss]);
 uniq(used, 'enemy used by regions');
-if (Object.keys(enemies).length !== 24) err('enemies', 'expected 24, got ' + Object.keys(enemies).length);
+if (Object.keys(enemies).length !== 48) err('enemies', 'expected 48, got ' + Object.keys(enemies).length);
 Object.entries(enemies).forEach(([key, e]) => {
   const w = 'enemy ' + key;
   if (e.id !== key) err(w, 'id differs from key');
@@ -163,8 +168,10 @@ Object.entries(enemies).forEach(([key, e]) => {
   });
   if (e.boss) {
     if (e.pattern.length !== 5) err(w, 'boss needs a 5-step pattern');
-    if (!e.pattern.some((s) => s.t === 'atk' && s.v * (s.hits || 1) >= 14)) err(w, 'boss needs a big telegraphed hit');
-    if (!Array.isArray(e.asks) || e.asks.length < 6) err(w, 'boss needs 6+ asks');
+    const late = regions.some((r) => r.boss === key && r.no >= 4);
+    const big = late ? 22 : 14, asks = late ? 7 : 6;
+    if (!e.pattern.some((s) => s.t === 'atk' && s.v * (s.hits || 1) >= big)) err(w, 'boss needs a hit of ' + big + '+');
+    if (!Array.isArray(e.asks) || e.asks.length < asks) err(w, 'boss needs ' + asks + '+ asks');
     (e.asks || []).forEach((q, i) => {
       const qw = w + ' ask ' + i;
       need(q, ['q', 'zh'], qw);
@@ -196,7 +203,7 @@ relics.forEach((r) => {
 });
 const R = D.RELIC_REWARDS;
 ['phraseXp', 'battleGems', 'eliteGems', 'puzzleXp', 'bossXp', 'bossGems'].forEach((k) => {
-  if (!Array.isArray(R[k]) || R[k].length !== 3 || !R[k].every((n) => isInt(n) && n > 0)) err('rewards', 'bad ' + k);
+  if (!Array.isArray(R[k]) || R[k].length !== 6 || !R[k].every((n) => isInt(n) && n > 0)) err('rewards', 'bad ' + k);
 });
 if (!(isInt(R.askXp) && R.askXp > 0)) err('rewards', 'bad askXp');
 
@@ -223,8 +230,10 @@ regions.forEach((r) => {
 const P = D.RELIC_PUZ;
 function count(list, total, perTier, name) {
   if (!Array.isArray(list) || list.length !== total) return err(name, 'expected ' + total + ' entries');
+  list.forEach((x, i) => { if (![1, 2, 3].includes(x.tier)) err(name + ' ' + i, 'bad puzzle tier'); });
   [1, 2, 3].forEach((t) => {
-    if (list.filter((x) => x.tier === t).length !== perTier) err(name, 'tier ' + t + ' needs ' + perTier);
+    const n = list.filter((x) => x.tier === t).length;
+    if (perTier === null ? !n : n !== perTier) err(name, 'tier ' + t + ' has ' + n);
   });
 }
 count(P.riddle, 30, 10, 'riddle');
@@ -270,6 +279,41 @@ P.cipher.forEach((c, i) => {
   if (v !== Number(c.code)) err(w, 'calc = ' + v + ', code = ' + c.code);
 });
 
+count(P.scales, 20, null, 'scales');
+count(P.sundial, 20, null, 'sundial');
+count(P.bridge, 40, null, 'bridge');
+count(P.bells, 40, null, 'bells');
+const ITEMS = ['mask', 'cup', 'scroll', 'lamp', 'coin', 'dagger', 'vase', 'crown', 'key', 'bell', 'horn', 'gem'];
+(P.scales || []).forEach((s, i) => {
+  const w = 'scales ' + i;
+  need(s.attr || {}, ['more', 'less', 'most', 'least', 'as', 'zhMore', 'order'], w + ' attr');
+  if (!Array.isArray(s.items) || s.items.length < 5) return err(w, 'needs 5+ items');
+  uniq(s.items, w + ' items');
+  s.items.forEach((x) => { if (!ITEMS.includes(x)) err(w, 'no relicItem kind "' + x + '"'); });
+});
+uniq((P.sundial || []).map((s) => s.say), 'sundial say');
+(P.sundial || []).forEach((s, i) => {
+  const w = 'sundial ' + i;
+  need(s, ['say', 'zh'], w);
+  if (!isInt(s.h) || s.h < 0 || s.h > 23) err(w, 'h must be 0-23');
+  if (!isInt(s.m) || s.m < 0 || s.m > 55 || s.m % 5) err(w, 'm must be a multiple of 5');
+});
+uniq((P.bridge || []).map((b) => (b.chunks || []).join(' ').toLowerCase()), 'bridge sentence');
+(P.bridge || []).forEach((b, i) => {
+  const w = 'bridge ' + i;
+  need(b, ['zh'], w);
+  if (!Array.isArray(b.chunks) || b.chunks.length < 4 || b.chunks.length > 6 || !b.chunks.every(isStr)) return err(w, 'needs 4-6 chunks');
+  uniq(b.chunks.map((c) => c.toLowerCase()), w + ' chunks');
+});
+uniq((P.bells || []).map((b) => (b.words || []).slice().sort().join(' ')), 'bells set');
+(P.bells || []).forEach((b, i) => {
+  const w = 'bells ' + i;
+  if (!Array.isArray(b.words) || b.words.length < 3 || b.words.length > 4) return err(w, 'needs 3-4 words');
+  uniq(b.words, w + ' words');
+  b.words.forEach((x) => { if (!/^[a-z]+('[a-z]+)?$/.test(x)) err(w, '"' + x + '" must be one lowercase word'); });
+  if (!Array.isArray(b.zh) || b.zh.length !== b.words.length || !b.zh.every(isStr)) err(w, 'zh must match words');
+});
+
 /* ---------- procedural puzzles, if present ---------- */
 let selfTest = 'skipped (RelicPuzzles.selfTest not available)';
 if (fs.existsSync(path.join(ROOT, 'js/relic-puzzles.js'))) {
@@ -307,6 +351,16 @@ if (review) {
   P.beam.forEach((b) => console.log('[' + b.tier + '] ' + b.clue + '  → ' + b.a + '   ✗ ' + b.no.join(' / ')));
   console.log('\n===== CIPHER =====');
   P.cipher.forEach((c) => console.log('[' + c.tier + '] ' + c.text + '  ' + c.ask + '  → ' + c.code + '  (' + c.calc + ')'));
+  console.log('\n===== SCALES =====');
+  P.scales.forEach((s) => console.log('[' + s.tier + '] ' + s.attr.order + ': The ' + s.items[0] + ' is ' + s.attr.more +
+    ' than the ' + s.items[1] + '. / ' + s.attr.less + ' / not as ' + s.attr.as + ' as / ' + s.attr.most + ' / ' +
+    s.attr.least + '   items: ' + s.items.join(', ')));
+  console.log('\n===== SUNDIAL =====');
+  P.sundial.forEach((s) => console.log('[' + s.tier + '] ' + s.say + '  → ' + s.h + ':' + String(s.m).padStart(2, '0') + '  ' + s.zh));
+  console.log('\n===== BRIDGE (is any other order also grammatical?) =====');
+  P.bridge.forEach((b) => console.log('[' + b.tier + '] ' + b.zh + ' → ' + b.chunks.join(' | ')));
+  console.log('\n===== BELLS (contrast) =====');
+  P.bells.forEach((b) => console.log('[' + b.tier + '] ' + b.words.map((x, i) => x + ' ' + b.zh[i]).join(' / ')));
   console.log('');
 }
 finish(selfTest);
@@ -325,6 +379,8 @@ function finish(st) {
     '  relics ' + D.RELIC_RELICS.length);
   console.log('riddle ' + D.RELIC_PUZ.riddle.length + '  plates ' + D.RELIC_PUZ.plates.length +
     '  beam ' + D.RELIC_PUZ.beam.length + '  cipher ' + D.RELIC_PUZ.cipher.length);
+  console.log('scales ' + D.RELIC_PUZ.scales.length + '  sundial ' + D.RELIC_PUZ.sundial.length +
+    '  bridge ' + D.RELIC_PUZ.bridge.length + '  bells ' + D.RELIC_PUZ.bells.length);
   console.log('RelicPuzzles.selfTest: ' + st);
   console.log('PASS');
   process.exit(0);
