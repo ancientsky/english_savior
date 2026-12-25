@@ -5,7 +5,7 @@
                                              answer for the human read-through
    The schema cannot tell whether a "wrong" option is really wrong — that is what
    --review is for.
-   Loads all six data files (base + regions 4-6 expansion). */
+   Loads all nine data files (base, regions 4-6, regions 7-9). */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -36,7 +36,8 @@ function load(file) {
 }
 /* same order as the script tags in index.html */
 ['js/data/relic.js', 'js/data/relic-cards.js', 'js/data/relic-puz.js',
-  'js/data/relic2.js', 'js/data/relic-cards2.js', 'js/data/relic-puz2.js'].forEach(load);
+  'js/data/relic2.js', 'js/data/relic-cards2.js', 'js/data/relic-puz2.js',
+  'js/data/relic3.js', 'js/data/relic-cards3.js', 'js/data/relic-puz3.js'].forEach(load);
 const get = (name) => vm.runInContext('typeof ' + name + " === 'undefined' ? null : " + name, sandbox);
 const NAMES = ['RELIC_REGIONS', 'RELIC_ENEMIES', 'RELIC_RELICS', 'RELIC_REWARDS', 'RELIC_CINE', 'RELIC_CARDS', 'RELIC_PUZ'];
 const D = {};
@@ -58,7 +59,7 @@ const need = (obj, keys, where) => keys.forEach((k) => { if (!isStr(obj[k])) err
 })(D, 'data');
 
 /* ---------- cards ---------- */
-const CARD_TIERS = [1, 2, 3, 4, 5, 6];
+const CARD_TIERS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const KINDS = ['attack', 'guard', 'skill', 'power'];
 const RARITY = ['starter', 'common', 'rare', 'epic'];
 const NUM_FX = ['dmg', 'hits', 'block', 'draw', 'energy', 'nextEnergy', 'heal', 'burn', 'weak', 'vuln', 'str', 'thorns'];
@@ -107,7 +108,7 @@ cards.forEach((c) => {
     }
   });
 });
-if (cards.length !== 240) err('cards', 'expected 240, got ' + cards.length);
+if (cards.length !== 360) err('cards', 'expected 360, got ' + cards.length);
 CARD_TIERS.forEach((t) => {
   const n = cards.filter((c) => c.tier === t).length;
   if (n !== 40) err('cards', 'tier ' + t + ' has ' + n + ', expected 40');
@@ -120,13 +121,17 @@ starters.forEach((c) => { if (c.tier !== 1 || c.cost !== 1) err('starter ' + c.i
 });
 
 /* ---------- regions, enemies ---------- */
-const LOOKS = ['golem', 'beetle', 'serpent', 'feline', 'wraith', 'idol', 'automaton', 'bird', 'ram', 'knight', 'squid'];
+const LOOKS = ['golem', 'beetle', 'serpent', 'feline', 'wraith', 'idol', 'automaton', 'bird', 'ram', 'knight', 'squid', 'oni', 'elephant', 'monkey'];
+/* optional variants; ART falls back to the default body for anything it does not know */
+const FORMS = { ram: ['yak', 'bull', 'wolf', 'llama'], feline: ['kitsune', 'tiger'], bird: ['crane', 'condor', 'peacock'], serpent: ['naga'] };
+const ARMS = ['temple', 'hoplite', 'viking', 'samurai', 'inca', 'rajput'];
 const MUSIC = ['relic_dunes', 'relic_dunes_battle', 'relic_jungle', 'relic_jungle_battle', 'relic_bazaar', 'relic_bazaar_battle',
-  'relic_peaks', 'relic_peaks_battle', 'relic_aegean', 'relic_aegean_battle', 'relic_fjord', 'relic_fjord_battle', 'relic_boss'];
+  'relic_peaks', 'relic_peaks_battle', 'relic_aegean', 'relic_aegean_battle', 'relic_fjord', 'relic_fjord_battle',
+  'relic_kyoto', 'relic_kyoto_battle', 'relic_andes', 'relic_andes_battle', 'relic_raj', 'relic_raj_battle', 'relic_boss'];
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const enemies = D.RELIC_ENEMIES;
 const regions = D.RELIC_REGIONS;
-if (regions.length !== 6) err('regions', 'expected 6');
+if (regions.length !== 9) err('regions', 'expected 9');
 uniq(regions.map((r) => r.id), 'region id');
 regions.forEach((r, i) => {
   const w = 'region ' + r.id;
@@ -144,7 +149,7 @@ regions.forEach((r, i) => {
 });
 const used = regions.flatMap((r) => [...r.enemies, ...r.elites, r.boss]);
 uniq(used, 'enemy used by regions');
-if (Object.keys(enemies).length !== 48) err('enemies', 'expected 48, got ' + Object.keys(enemies).length);
+if (Object.keys(enemies).length !== 72) err('enemies', 'expected 72, got ' + Object.keys(enemies).length);
 Object.entries(enemies).forEach(([key, e]) => {
   const w = 'enemy ' + key;
   if (e.id !== key) err(w, 'id differs from key');
@@ -154,6 +159,8 @@ Object.entries(enemies).forEach(([key, e]) => {
   const L = e.look || {};
   if (!LOOKS.includes(L.kind)) err(w, 'bad look.kind');
   if (!(L.scale > 0)) err(w, 'bad look.scale');
+  if (L.form !== undefined && !(FORMS[L.kind] || []).includes(L.form)) err(w, 'bad look.form for ' + L.kind);
+  if (L.arms !== undefined && !(L.kind === 'knight' && ARMS.includes(L.arms))) err(w, 'bad look.arms');
   ['c1', 'c2', 'glow'].forEach((k) => { if (!HEX.test(L[k])) err(w, 'bad look.' + k); });
   if (typeof L.crest !== 'boolean') err(w, 'bad look.crest');
   if (!['cycle', 'random'].includes(e.ai)) err(w, 'bad ai');
@@ -169,7 +176,8 @@ Object.entries(enemies).forEach(([key, e]) => {
   if (e.boss) {
     if (e.pattern.length !== 5) err(w, 'boss needs a 5-step pattern');
     const late = regions.some((r) => r.boss === key && r.no >= 4);
-    const big = late ? 22 : 14, asks = late ? 7 : 6;
+    const last = regions.some((r) => r.boss === key && r.no >= 7);
+    const big = last ? 28 : late ? 22 : 14, asks = last ? 8 : late ? 7 : 6;
     if (!e.pattern.some((s) => s.t === 'atk' && s.v * (s.hits || 1) >= big)) err(w, 'boss needs a hit of ' + big + '+');
     if (!Array.isArray(e.asks) || e.asks.length < asks) err(w, 'boss needs ' + asks + '+ asks');
     (e.asks || []).forEach((q, i) => {
@@ -203,7 +211,7 @@ relics.forEach((r) => {
 });
 const R = D.RELIC_REWARDS;
 ['phraseXp', 'battleGems', 'eliteGems', 'puzzleXp', 'bossXp', 'bossGems'].forEach((k) => {
-  if (!Array.isArray(R[k]) || R[k].length !== 6 || !R[k].every((n) => isInt(n) && n > 0)) err('rewards', 'bad ' + k);
+  if (!Array.isArray(R[k]) || R[k].length !== 9 || !R[k].every((n) => isInt(n) && n > 0)) err('rewards', 'bad ' + k);
 });
 if (!(isInt(R.askXp) && R.askXp > 0)) err('rewards', 'bad askXp');
 
@@ -314,6 +322,74 @@ uniq((P.bells || []).map((b) => (b.words || []).slice().sort().join(' ')), 'bell
   if (!Array.isArray(b.zh) || b.zh.length !== b.words.length || !b.zh.every(isStr)) err(w, 'zh must match words');
 });
 
+/* ---------- v3 chambers ---------- */
+count(P.wheels, 24, null, 'wheels');
+count(P.abacus, 20, null, 'abacus');
+count(P.urns, 16, null, 'urns');
+count(P.knots, 20, null, 'knots');
+count(P.oracle, 20, null, 'oracle');
+count(P.tablet, 20, null, 'tablet');
+const low = (s) => String(s).toLowerCase();
+/* n distinct wrong strings, none equal to the answer */
+function wrongs(list, answer, n, w) {
+  if (!isStr(answer)) return err(w, 'missing answer');
+  choice(list, answer, n, w);
+}
+uniq((P.wheels || []).map((x) => x.s), 'wheels sentence');
+(P.wheels || []).forEach((x, i) => {
+  const w = 'wheels ' + i;
+  need(x, ['s', 'zh', 'why'], w);
+  if (String(x.s).split('___').length !== 2) err(w, 's needs exactly one ___');
+  if (!Array.isArray(x.forms) || x.forms.length !== 4 || !x.forms.every(isStr)) return err(w, 'needs 4 forms');
+  uniq(x.forms.map(low), w + ' forms');
+  if (!isInt(x.a) || x.a < 0 || x.a > 3) err(w, 'a does not index forms');
+});
+uniq((P.abacus || []).map((x) => x.say), 'abacus say');
+(P.abacus || []).forEach((x, i) => {
+  const w = 'abacus ' + i;
+  need(x, ['say', 'digits', 'zh'], w);
+  if (!/^[0-9]{3,5}$/.test(x.digits)) err(w, 'digits must be 3-5 digits');
+  if (/\d/.test(x.say)) err(w, 'say must be written in words');
+  if (x.fmt !== undefined && !['price', 'dec'].includes(x.fmt)) err(w, 'bad fmt');
+});
+(P.urns || []).forEach((x, i) => {
+  const w = 'urns ' + i;
+  need(x, ['zh', 'note'], w);
+  if (!Array.isArray(x.urns) || x.urns.length < 2 || x.urns.length > 3 || !x.urns.every(isStr)) return err(w, 'needs 2-3 urns');
+  uniq(x.urns.map(low), w + ' urns');
+  if (!Array.isArray(x.tiles) || x.tiles.length !== 6) return err(w, 'needs 6 tiles');
+  uniq(x.tiles.map((t) => low(t.w)), w + ' tiles');
+  x.tiles.forEach((t) => {
+    if (!isStr(t.w)) err(w, 'tile without w');
+    if (!isInt(t.u) || t.u < 0 || t.u >= x.urns.length) err(w, 'tile "' + t.w + '" has no such urn');
+  });
+  x.urns.forEach((u, k) => { if (!x.tiles.some((t) => t.u === k)) err(w, 'urn "' + u + '" is never used'); });
+});
+const CONJ = ['because', 'so', 'but', 'although', 'unless', 'until', 'while', 'if', 'even though', 'as soon as'];
+uniq((P.knots || []).map((x) => x.a + ' ' + x.b), 'knots sentence');
+(P.knots || []).forEach((x, i) => {
+  const w = 'knots ' + i;
+  need(x, ['a', 'b', 'conj', 'zh'], w);
+  wrongs(x.wrong, x.conj, 3, w);
+  [x.conj, ...(x.wrong || [])].forEach((c) => { if (!CONJ.includes(c)) err(w, 'unknown connective "' + c + '"'); });
+});
+uniq((P.oracle || []).map((x) => x.q), 'oracle q');
+(P.oracle || []).forEach((x, i) => {
+  const w = 'oracle ' + i;
+  need(x, ['q', 'a', 'zh', 'azh'], w);
+  wrongs(x.wrong, x.a, 2, w);
+});
+uniq((P.tablet || []).map((x) => (x.words || []).join(' ')), 'tablet sentence');
+(P.tablet || []).forEach((x, i) => {
+  const w = 'tablet ' + i;
+  need(x, ['fix', 'zh', 'why'], w);
+  if (!Array.isArray(x.words) || x.words.length < 4 || !x.words.every((s) => isStr(s) && !/\s/.test(s))) return err(w, 'bad words');
+  if (!isInt(x.bad) || x.bad < 0 || x.bad >= x.words.length) return err(w, 'bad does not index words');
+  if (low(x.fix) === low(x.words[x.bad].replace(/[.,?!]+$/, ''))) err(w, 'fix equals the wrong word');
+  wrongs(x.wrong, x.fix, 2, w);
+  (x.wrong || []).forEach((s) => { if (low(s) === low(x.words[x.bad].replace(/[.,?!]+$/, ''))) err(w, 'a wrong option repeats the mistake'); });
+});
+
 /* ---------- procedural puzzles, if present ---------- */
 let selfTest = 'skipped (RelicPuzzles.selfTest not available)';
 if (fs.existsSync(path.join(ROOT, 'js/relic-puzzles.js'))) {
@@ -361,6 +437,36 @@ if (review) {
   P.bridge.forEach((b) => console.log('[' + b.tier + '] ' + b.zh + ' → ' + b.chunks.join(' | ')));
   console.log('\n===== BELLS (contrast) =====');
   P.bells.forEach((b) => console.log('[' + b.tier + '] ' + b.words.map((x, i) => x + ' ' + b.zh[i]).join(' / ')));
+  const mark = (ok) => (ok ? '  ✓ ' : '  ✗ ');
+  console.log('\n===== WHEELS (only the ✓ line may be grammatical) =====');
+  P.wheels.forEach((x) => {
+    console.log('[' + x.tier + '] ' + x.zh + '  (' + x.why + ')');
+    x.forms.forEach((f, i) => console.log(mark(i === x.a) + x.s.replace('___', f)));
+  });
+  console.log('\n===== ABACUS =====');
+  P.abacus.forEach((x) => console.log('[' + x.tier + '] ' + x.say + '  → ' +
+    (x.fmt ? x.digits.slice(0, -2) + '.' + x.digits.slice(-2) : x.digits) + '  ' + x.zh));
+  console.log('\n===== URNS (each tile must fit one urn only) =====');
+  P.urns.forEach((x) => {
+    console.log('[' + x.tier + '] ' + x.zh + '  ' + x.urns.join(' | ') + '  (' + x.note + ')');
+    x.urns.forEach((u, k) => console.log('      ' + u + ' ← ' + x.tiles.filter((t) => t.u === k).map((t) => t.w).join(' ; ')));
+  });
+  console.log('\n===== KNOTS (every ✗ sentence must be illogical or ungrammatical) =====');
+  P.knots.forEach((x) => {
+    console.log('[' + x.tier + '] ' + x.zh);
+    [x.conj, ...x.wrong].forEach((c, i) => console.log(mark(i === 0) + x.a + ' ' + c + ' ' + x.b));
+  });
+  console.log('\n===== ORACLE =====');
+  P.oracle.forEach((x) => {
+    console.log('[' + x.tier + '] ' + x.q + '  (' + x.zh + ')');
+    [x.a, ...x.wrong].forEach((r, i) => console.log(mark(i === 0) + r));
+  });
+  console.log('\n===== TABLET =====');
+  P.tablet.forEach((x) => {
+    const punct = (x.words[x.bad].match(/[.,?!]+$/) || [''])[0];
+    console.log('[' + x.tier + '] ' + x.words.join(' ') + '   wrong stone: ' + x.words[x.bad] + '  (' + x.why + ' / ' + x.zh + ')');
+    [x.fix, ...x.wrong].forEach((r, i) => console.log(mark(i === 0) + x.words.map((v, k) => (k === x.bad ? r + punct : v)).join(' ')));
+  });
   console.log('');
 }
 finish(selfTest);
@@ -381,6 +487,7 @@ function finish(st) {
     '  beam ' + D.RELIC_PUZ.beam.length + '  cipher ' + D.RELIC_PUZ.cipher.length);
   console.log('scales ' + D.RELIC_PUZ.scales.length + '  sundial ' + D.RELIC_PUZ.sundial.length +
     '  bridge ' + D.RELIC_PUZ.bridge.length + '  bells ' + D.RELIC_PUZ.bells.length);
+  console.log(['wheels', 'abacus', 'urns', 'knots', 'oracle', 'tablet'].map((k) => k + ' ' + D.RELIC_PUZ[k].length).join('  '));
   console.log('RelicPuzzles.selfTest: ' + st);
   console.log('PASS');
   process.exit(0);

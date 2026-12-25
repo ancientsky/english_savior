@@ -1,0 +1,178 @@
+/* ===== 秘境遠征 expansion v3: regions 7-9 =====
+   Pushes into the tables of js/data/relic.js (same shapes, same rules).
+     kyoto  duels: burn like falling petals, vulnerable, then a clean strike
+     andes  stone and sun: tall guards, patience, strength that builds
+     raj    the last palace: many-hit dances, tides of weak and vulnerable
+   look.kind adds 'oni', 'elephant', 'monkey'; look.form picks a variant
+   (llama, kitsune, tiger, crane, condor, peacock, naga) and knights use
+   look.arms (samurai, inca, rajput). */
+
+RELIC_REGIONS.push(
+  { id: 'kyoto', no: 7, name: '緋櫻神宮', en: 'The Shrine of Falling Blossoms',
+    intro: '暮色中，千道朱紅鳥居沒入深山，櫻瓣落在石燈籠上。',
+    tiers: [6, 7], accent: '#f0709a',
+    enemies: ['fox_spirit', 'shrine_crane', 'lantern_yurei', 'wandering_ronin', 'snow_monkey'],
+    elites: ['stone_komainu', 'iron_oni'], boss: 'crimson_oni',
+    music: { explore: 'relic_kyoto', battle: 'relic_kyoto_battle', boss: 'relic_boss' } },
+  { id: 'andes', no: 8, name: '雲端古城', en: 'The City Above the Clouds',
+    intro: '雲海之上，嚴絲合縫的石階層層盤旋，直通太陽的祭壇。',
+    tiers: [7, 8], accent: '#e8b02a',
+    enemies: ['cloud_llama', 'sky_condor', 'inca_spearman', 'terrace_serpent', 'knot_mummy'],
+    elites: ['mountain_puma', 'gold_mask'], boss: 'sun_colossus',
+    music: { explore: 'relic_andes', battle: 'relic_andes_battle', boss: 'relic_boss' } },
+  { id: 'raj', no: 9, name: '孔雀王宮', en: 'The Peacock Palace',
+    intro: '粉紅石窗透出碎光，蓮池盡頭，最後一位王正在等你。',
+    tiers: [8, 9], accent: '#18b3a6',
+    enemies: ['palace_tiger', 'lotus_naga', 'temple_langur', 'rajput_guard', 'mirror_dancer'],
+    elites: ['war_elephant', 'hanuman_warden'], boss: 'peacock_maharaja',
+    music: { explore: 'relic_raj', battle: 'relic_raj_battle', boss: 'relic_boss' } },
+);
+
+Object.assign(RELIC_ENEMIES, {
+  /* ---------- 緋櫻神宮 ---------- */
+  fox_spirit: { id: 'fox_spirit', name: '九尾妖狐', en: 'Nine-Tailed Fox', hp: [56, 62],
+    look: { kind: 'feline', form: 'kitsune', scale: 1, c1: '#f2eee6', c2: '#c8362e', glow: '#ffb36b', crest: true },
+    ai: 'random', pattern: [{ t: 'debuff', vuln: 1 }, { t: 'atk', v: 13 }, { t: 'burn', v: 5 }, { t: 'atk', v: 5, hits: 3 }] },
+  shrine_crane: { id: 'shrine_crane', name: '神苑白鶴', en: 'Shrine Crane', hp: [55, 60],
+    look: { kind: 'bird', form: 'crane', scale: 1.15, c1: '#f4f4f0', c2: '#23262f', glow: '#ff6d7e', crest: true },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 12 }, { t: 'atk', v: 7, hits: 2 }, { t: 'atk', v: 15 }] },
+  lantern_yurei: { id: 'lantern_yurei', name: '燈籠幽靈', en: 'Lantern Ghost', hp: [55, 61],
+    look: { kind: 'wraith', scale: 1, c1: '#e9d8b4', c2: '#47324f', glow: '#ff9148', crest: false },
+    ai: 'cycle', pattern: [{ t: 'burn', v: 5 }, { t: 'atk', v: 12 }, { t: 'debuff', weak: 2 }, { t: 'atk', v: 14 }] },
+  wandering_ronin: { id: 'wandering_ronin', name: '流浪武士', en: 'Wandering Ronin', hp: [62, 68],
+    look: { kind: 'knight', arms: 'samurai', scale: 1.1, c1: '#2b2a3e', c2: '#b23a3a', glow: '#ffd9e2', crest: false },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 10 }, { t: 'buff', str: 2 }, { t: 'atk', v: 17 }, { t: 'atk', v: 12 }] },
+  snow_monkey: { id: 'snow_monkey', name: '溫泉雪猿', en: 'Snow Monkey', hp: [58, 64],
+    look: { kind: 'monkey', scale: 0.95, c1: '#bfb4a8', c2: '#c9584f', glow: '#ffe0a6', crest: false },
+    ai: 'random', pattern: [{ t: 'atk', v: 4, hits: 3 }, { t: 'blk', v: 9 }, { t: 'atk', v: 13 }, { t: 'debuff', weak: 1 }] },
+  stone_komainu: { id: 'stone_komainu', name: '石雕狛犬', en: 'Stone Guardian Dog', hp: [120, 128], elite: true,
+    look: { kind: 'feline', scale: 1.35, c1: '#8c8d8a', c2: '#c4452f', glow: '#ffd36b', crest: true },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 16 }, { t: 'atk', v: 16 }, { t: 'debuff', vuln: 2 }, { t: 'atk', v: 9, hits: 2 }] },
+  iron_oni: { id: 'iron_oni', name: '青鬼力士', en: 'Blue Ogre', hp: [132, 140], elite: true,
+    look: { kind: 'oni', scale: 1.35, c1: '#3a5f9e', c2: '#d9b25a', glow: '#8fd0ff', crest: false },
+    ai: 'cycle', pattern: [{ t: 'buff', str: 3 }, { t: 'atk', v: 14 }, { t: 'blk', v: 14 }, { t: 'atk', v: 18 }] },
+  crimson_oni: { id: 'crimson_oni', name: '緋鬼守門神', en: 'The Crimson Gate Ogre', hp: [270, 270], boss: true,
+    look: { kind: 'oni', scale: 2.1, c1: '#b42230', c2: '#e6c15c', glow: '#ff8a5c', crest: true },
+    ai: 'cycle', pattern: [{ t: 'buff', str: 3 }, { t: 'burn', v: 6 }, { t: 'atk', v: 7, hits: 3 }, { t: 'blk', v: 22 }, { t: 'atk', v: 28 }],
+    asks: [
+      { q: 'If you do something on purpose, how do you do it?', opts: ['by mistake', 'because you mean to', 'while you are asleep'], a: 1, zh: '如果你 on purpose 做某事，你是怎麼做的？' },
+      { q: 'Which word means to say you are very sorry for something?', opts: ['celebrate', 'complain', 'apologize'], a: 2, zh: '哪個字表示為某事道歉？' },
+      { q: 'If it is highly unlikely to rain, what will probably happen?', opts: ['It will stay dry.', 'It will pour.', 'It will flood.'], a: 0, zh: '如果非常不可能下雨，多半會發生什麼？' },
+      { q: 'What do you call a gate that stands before a Japanese shrine?', opts: ['a chimney', 'a torii', 'a balcony'], a: 1, zh: '日本神社前的門叫什麼？' },
+      { q: 'Someone is fast asleep. What is that person doing?', opts: ['running quickly', 'eating in a hurry', 'sleeping deeply'], a: 2, zh: '有人 fast asleep，他在做什麼？' },
+      { q: 'Which of these happens to cherry blossoms in spring?', opts: ['They bloom.', 'They freeze solid.', 'They turn into leaves of gold.'], a: 0, zh: '櫻花在春天會怎麼樣？' },
+      { q: 'If something is brand new, how long has it been used?', opts: ['for many years', 'not at all yet', 'since the old days'], a: 1, zh: '某樣東西 brand new，它被用了多久？' },
+      { q: 'A very narrow escape means that you almost did what?', opts: ['won a prize', 'fell asleep', 'got caught or hurt'], a: 2, zh: '千鈞一髮的逃脫，表示你差一點怎麼樣？' },
+    ] },
+
+  /* ---------- 雲端古城 ---------- */
+  cloud_llama: { id: 'cloud_llama', name: '雲中羊駝', en: 'Cloud Llama', hp: [62, 68],
+    look: { kind: 'ram', form: 'llama', scale: 1.05, c1: '#efe6d2', c2: '#b8342f', glow: '#7fe3d8', crest: true },
+    ai: 'cycle', pattern: [{ t: 'debuff', weak: 2 }, { t: 'atk', v: 14 }, { t: 'blk', v: 12 }, { t: 'atk', v: 16 }] },
+  sky_condor: { id: 'sky_condor', name: '安地斯神鷹', en: 'Andean Condor', hp: [58, 64],
+    look: { kind: 'bird', form: 'condor', scale: 1.25, c1: '#1d1b20', c2: '#e9e4da', glow: '#ffcf4a', crest: false },
+    ai: 'cycle', pattern: [{ t: 'buff', str: 2 }, { t: 'atk', v: 6, hits: 2 }, { t: 'atk', v: 16 }] },
+  inca_spearman: { id: 'inca_spearman', name: '古城矛兵', en: 'Citadel Spearman', hp: [66, 72],
+    look: { kind: 'knight', arms: 'inca', scale: 1.1, c1: '#8a5a2e', c2: '#1f8f86', glow: '#ffd54a', crest: true },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 15 }, { t: 'atk', v: 13 }, { t: 'atk', v: 17 }] },
+  terrace_serpent: { id: 'terrace_serpent', name: '梯田石蛇', en: 'Terrace Serpent', hp: [60, 66],
+    look: { kind: 'serpent', scale: 1.15, c1: '#7b7f78', c2: '#d9a12e', glow: '#9dffb0', crest: false },
+    ai: 'random', pattern: [{ t: 'atk', v: 15 }, { t: 'debuff', vuln: 2 }, { t: 'atk', v: 5, hits: 3 }, { t: 'blk', v: 11 }] },
+  knot_mummy: { id: 'knot_mummy', name: '結繩亡靈', en: 'Knot-Cord Wraith', hp: [56, 62],
+    look: { kind: 'wraith', scale: 1.05, c1: '#a8865a', c2: '#a52f3d', glow: '#ffe9a8', crest: true },
+    ai: 'cycle', pattern: [{ t: 'burn', v: 6 }, { t: 'debuff', weak: 2 }, { t: 'atk', v: 14 }, { t: 'atk', v: 12 }] },
+  mountain_puma: { id: 'mountain_puma', name: '山神美洲獅', en: 'Spirit Puma', hp: [125, 134], elite: true,
+    look: { kind: 'feline', scale: 1.4, c1: '#b08355', c2: '#2f4f55', glow: '#ffe066', crest: false },
+    ai: 'cycle', pattern: [{ t: 'debuff', vuln: 2 }, { t: 'atk', v: 18 }, { t: 'atk', v: 7, hits: 3 }, { t: 'blk', v: 14 }] },
+  gold_mask: { id: 'gold_mask', name: '黃金面像', en: 'Golden Mask Idol', hp: [138, 148], elite: true,
+    look: { kind: 'idol', scale: 1.35, c1: '#d6a52c', c2: '#22766e', glow: '#fff2a0', crest: true },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 20 }, { t: 'buff', str: 3 }, { t: 'atk', v: 15 }, { t: 'burn', v: 6 }, { t: 'atk', v: 18 }] },
+  sun_colossus: { id: 'sun_colossus', name: '太陽王巨像', en: 'The Sun King Colossus', hp: [300, 300], boss: true,
+    look: { kind: 'golem', scale: 2.2, c1: '#8d8a80', c2: '#e3ae2c', glow: '#ffd23f', crest: true },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 24 }, { t: 'buff', str: 3 }, { t: 'burn', v: 7 }, { t: 'debuff', vuln: 2 }, { t: 'atk', v: 30 }],
+    asks: [
+      { q: 'If you are capable of doing something, what does that mean?', opts: ['You must not do it.', 'You are able to do it.', 'You have forgotten it.'], a: 1, zh: '如果你 capable of 做某事，是什麼意思？' },
+      { q: 'What do you do when you book a seat in advance?', opts: ['book it after the show', 'give it away', 'book it before you need it'], a: 2, zh: '事先訂位是什麼意思？' },
+      { q: 'Which person is responsible for flying a plane?', opts: ['the pilot', 'the passenger', 'the baker'], a: 0, zh: '誰負責開飛機？' },
+      { q: 'If two things are very similar, how do they look?', opts: ['completely different', 'almost the same', 'impossible to see'], a: 1, zh: '兩樣東西很 similar，它們看起來如何？' },
+      { q: 'The game went on in spite of the rain. Did it stop?', opts: ['Yes, at once.', 'Yes, for a week.', 'No, it did not.'], a: 2, zh: '比賽儘管下雨仍繼續，它停了嗎？' },
+      { q: 'Which of these is a way to earn a living?', opts: ['working as a farmer', 'taking a nap', 'watching the clouds'], a: 0, zh: '下面哪一個是謀生方式？' },
+      { q: 'When you pay someone a compliment, what do you give that person?', opts: ['some money', 'kind words of praise', 'a list of mistakes'], a: 1, zh: '稱讚某人時，你給了對方什麼？' },
+      { q: 'What is found in the sky above the clouds during the day?', opts: ['the sea floor', 'a cave', 'the sun'], a: 2, zh: '白天雲層上方的天空有什麼？' },
+    ] },
+
+  /* ---------- 孔雀王宮 ---------- */
+  palace_tiger: { id: 'palace_tiger', name: '王庭猛虎', en: 'Palace Tiger', hp: [68, 75],
+    look: { kind: 'feline', form: 'tiger', scale: 1.15, c1: '#e07a1f', c2: '#2a1a12', glow: '#ffdd57', crest: false },
+    ai: 'cycle', pattern: [{ t: 'debuff', vuln: 1 }, { t: 'atk', v: 18 }, { t: 'atk', v: 7, hits: 2 }] },
+  lotus_naga: { id: 'lotus_naga', name: '蓮池娜迦', en: 'Lotus Naga', hp: [64, 70],
+    look: { kind: 'serpent', form: 'naga', scale: 1.2, c1: '#1b8f86', c2: '#e46a9b', glow: '#b7fff0', crest: true },
+    ai: 'random', pattern: [{ t: 'debuff', weak: 2 }, { t: 'atk', v: 5, hits: 3 }, { t: 'burn', v: 6 }, { t: 'atk', v: 16 }] },
+  temple_langur: { id: 'temple_langur', name: '神殿長尾猴', en: 'Temple Langur', hp: [60, 66],
+    look: { kind: 'monkey', scale: 1, c1: '#c9c3b4', c2: '#e8871e', glow: '#ffc24a', crest: true },
+    ai: 'random', pattern: [{ t: 'atk', v: 4, hits: 4 }, { t: 'blk', v: 12 }, { t: 'debuff', vuln: 1 }, { t: 'atk', v: 14 }] },
+  rajput_guard: { id: 'rajput_guard', name: '王宮彎刀衛', en: 'Palace Sabre Guard', hp: [68, 75],
+    look: { kind: 'knight', arms: 'rajput', scale: 1.12, c1: '#b3405a', c2: '#e2b64b', glow: '#6ff0de', crest: true },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 14 }, { t: 'atk', v: 8, hits: 2 }, { t: 'buff', str: 2 }, { t: 'atk', v: 15 }] },
+  mirror_dancer: { id: 'mirror_dancer', name: '鏡舞幻影', en: 'Mirror Dancer', hp: [57, 63],
+    look: { kind: 'wraith', scale: 1.05, c1: '#6e3d8f', c2: '#f29f3d', glow: '#aef6ff', crest: true },
+    ai: 'cycle', pattern: [{ t: 'atk', v: 3, hits: 5 }, { t: 'debuff', weak: 2 }, { t: 'atk', v: 14 }, { t: 'debuff', vuln: 2 }] },
+  war_elephant: { id: 'war_elephant', name: '披甲戰象', en: 'Armoured War Elephant', hp: [142, 150], elite: true,
+    look: { kind: 'elephant', scale: 1.45, c1: '#77747c', c2: '#c2355e', glow: '#ffce54', crest: true },
+    ai: 'cycle', pattern: [{ t: 'blk', v: 20 }, { t: 'atk', v: 18 }, { t: 'buff', str: 2 }, { t: 'atk', v: 9, hits: 2 }] },
+  hanuman_warden: { id: 'hanuman_warden', name: '神猴護衛', en: 'Monkey Warden', hp: [128, 136], elite: true,
+    look: { kind: 'monkey', scale: 1.45, c1: '#d9822b', c2: '#7a1f3a', glow: '#ffe27a', crest: true },
+    ai: 'cycle', pattern: [{ t: 'atk', v: 6, hits: 3 }, { t: 'buff', str: 3 }, { t: 'debuff', weak: 2 }, { t: 'blk', v: 16 }, { t: 'atk', v: 17 }] },
+  peacock_maharaja: { id: 'peacock_maharaja', name: '孔雀大君', en: 'The Peacock Maharaja', hp: [330, 330], boss: true,
+    look: { kind: 'bird', form: 'peacock', scale: 2.3, c1: '#0e7c86', c2: '#e8a21c', glow: '#8ffff0', crest: true },
+    ai: 'cycle', pattern: [{ t: 'debuff', vuln: 2 }, { t: 'atk', v: 6, hits: 4 }, { t: 'blk', v: 26 }, { t: 'buff', str: 3 }, { t: 'atk', v: 32 }],
+    asks: [
+      { q: 'What does the saying "actions speak louder than words" tell us?', opts: ['Shout when you talk.', 'What you do matters more than what you say.', 'Never talk to anyone.'], a: 1, zh: '「actions speak louder than words」告訴我們什麼？' },
+      { q: 'If something costs an arm and a leg, how is its price?', opts: ['very low', 'free', 'very high'], a: 2, zh: '如果某物 cost an arm and a leg，價格如何？' },
+      { q: 'Your friend let the cat out of the bag. What did your friend do?', opts: ['told a secret', 'bought a pet', 'lost a bag'], a: 0, zh: '朋友 let the cat out of the bag，他做了什麼？' },
+      { q: 'What is a blessing in disguise?', opts: ['a costume for a party', 'something good that first looks bad', 'a present that is never opened'], a: 1, zh: '什麼是 a blessing in disguise？' },
+      { q: 'Someone tells you to look before you leap. What should you do?', opts: ['jump at once', 'close your eyes', 'think before you act'], a: 2, zh: '有人要你三思而後行，你該怎麼做？' },
+      { q: 'Which bird can open its long tail like a colourful fan?', opts: ['a peacock', 'a penguin', 'an owl'], a: 0, zh: '哪種鳥能把長尾巴像彩扇一樣打開？' },
+      { q: 'What was a maharaja?', opts: ['a kind of boat', 'a great king in India', 'a spicy soup'], a: 1, zh: 'maharaja 是什麼？' },
+      { q: 'Two heads are better than one. What does this advise?', opts: ['working alone', 'giving up', 'working with someone else'], a: 2, zh: '「兩個人想勝過一個人」建議我們怎麼做？' },
+    ] },
+});
+
+Object.assign(RELIC_REWARDS, {
+  phraseXp: [8, 10, 12, 14, 16, 18, 20, 22, 24],
+  battleGems: [2, 3, 4, 4, 5, 5, 6, 6, 7],
+  eliteGems: [4, 6, 8, 8, 10, 10, 12, 12, 14],
+  puzzleXp: [15, 20, 25, 30, 35, 40, 45, 50, 55],
+  bossXp: [60, 90, 120, 150, 180, 210, 240, 270, 300],
+  bossGems: [12, 16, 20, 24, 28, 32, 36, 40, 44],
+});
+
+Object.assign(RELIC_CINE, {
+  kyoto: {
+    intro: [
+      { en: 'A thousand red gates climb into the evening mountain.', zh: '千道朱紅鳥居，一路攀入暮色中的山。' },
+      { en: 'Every petal that falls carries a wish no one spoke.', zh: '每一片飄落的花瓣，都帶著一個沒說出口的願望。' },
+    ],
+    short: { en: 'The lanterns are lit. Walk softly between the gates.', zh: '燈籠亮起。穿過鳥居時，腳步放輕。' },
+    boss: { en: 'No one passes this gate with empty words.', zh: '空洞的話語，過不了這道門。' },
+    win: { en: 'The last petal falls. A road rises into the clouds.', zh: '最後一片花瓣落下。一條路升向雲端。' },
+  },
+  andes: {
+    intro: [
+      { en: 'Stone steps rise from a white sea of clouds.', zh: '石階自白色雲海中層層升起。' },
+      { en: 'Here the builders counted their stories in knotted cords.', zh: '這裡的工匠，用打結的繩子記下他們的故事。' },
+    ],
+    short: { en: 'The air is thin here. Breathe, and climb.', zh: '這裡空氣稀薄。深呼吸，往上爬。' },
+    boss: { en: 'The sun has watched you. Now face its king.', zh: '太陽一直看著你。現在，面對它的王。' },
+    win: { en: 'The golden disc turns east, towards a palace of pink stone.', zh: '金色日輪轉向東方，指向一座粉紅石砌的王宮。' },
+  },
+  raj: {
+    intro: [
+      { en: 'Beyond the lotus pool stands the palace of a thousand mirrors.', zh: '蓮池彼端，矗立著千鏡之宮。' },
+      { en: "The last page of the caravan's journal ends at this door.", zh: '商隊日誌的最後一頁，停在這扇門前。' },
+    ],
+    short: { en: 'Coloured powder fills the air. The palace is awake.', zh: '彩色粉末漫天飛舞。王宮醒來了。' },
+    boss: { en: 'You crossed nine lands for one word. Earn it.', zh: '你跨越九境，只為一句話。用實力贏得它。' },
+    win: { en: 'The Maharaja bows. The caravan is home at last.', zh: '大君俯首。商隊，終於回家了。' },
+  },
+});

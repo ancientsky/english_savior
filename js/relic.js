@@ -127,10 +127,15 @@ const RelicGame = (() => {
     const passive = (B, key) => passiveOf(B.relics, key);
 
     /* ----- battle state ----- */
+    // What one heat level adds, by region.no: [enemy life %, enemy damage %].
+    // The further regions already sit close to the edge at base heat, so the same
+    // step there would be a wall instead of a challenge.
+    const HEAT_STEP = [[15, 10], [12, 8], [8, 5], [7, 4], [4, 3], [3, 2], [4, 3], [3, 2], [3, 2]];
+    const heatStep = no => HEAT_STEP[Math.max(1, Math.min(no || 1, HEAT_STEP.length)) - 1];
     function newBattle(o) {
-      const heat = o.heat || 0;
+      const heat = o.heat || 0, step = heatStep(o.regionNo);
       const B = {
-        rng: o.rng, relics: o.relics || [], heat, mastery: o.mastery || {},
+        rng: o.rng, relics: o.relics || [], heat, heatDmg: 1 + step[1] / 100 * heat, mastery: o.mastery || {},
         hero: { hp: o.hp, max: o.max, block: 0, str: 0, weak: 0, vuln: 0, burn: 0, thorns: 0 },
         foes: [], draw: [], hand: [], discard: [], exhaust: [],
         energy: 0, maxEnergy: 3 + passiveOf(o.relics || [], 'maxEnergy'), nextEnergy: 0,
@@ -138,7 +143,7 @@ const RelicGame = (() => {
       };
       o.foes.forEach((id, i) => {
         const d = ENEMIES()[id];
-        const hp = Math.round(rint(o.rng, d.hp[0], d.hp[1]) * (1 + 0.15 * heat));
+        const hp = Math.round(rint(o.rng, d.hp[0], d.hp[1]) * (1 + step[0] / 100 * heat));
         B.foes.push({ uid: 'f' + i, id, hp, max: hp, block: 0, str: 0, weak: 0, vuln: 0, burn: 0, stun: 0,
           step: d.ai === 'random' ? rint(o.rng, 0, d.pattern.length - 1) : (d.boss || d.elite ? 0 : i % d.pattern.length),
           dead: false, asked: false, askDue: false });
@@ -150,7 +155,7 @@ const RelicGame = (() => {
     const alive = B => B.foes.filter(f => !f.dead);
     const foeBy = (B, uid) => B.foes.find(f => f.uid === uid && !f.dead);
     const stepOf = f => foeDef(f).pattern[f.step % foeDef(f).pattern.length];
-    const heatDmg = (B, v) => Math.round(v * (1 + 0.1 * B.heat));
+    const heatDmg = (B, v) => Math.round(v * B.heatDmg);
 
     function foeAttack(B, f, v) {
       let n = heatDmg(B, v) + f.str;
@@ -417,7 +422,7 @@ const RelicGame = (() => {
         }
       }
       if (s.t === 'blk' || s.block) {
-        f.block += Math.round((s.t === 'blk' ? s.v || 0 : s.block) * (1 + 0.1 * B.heat));
+        f.block += Math.round((s.t === 'blk' ? s.v || 0 : s.block) * B.heatDmg);
         ev.push({ t: 'foeBlock', uid: f.uid, foe: foeSnap(f) });
       }
       if (s.str) { f.str += s.str; ev.push({ t: 'foeStatus', uid: f.uid, k: 'str', n: s.str, foe: foeSnap(f) }); }
@@ -492,7 +497,7 @@ const RelicGame = (() => {
     }
 
     /* ----- encounters & offers ----- */
-    const HP_BUDGET = [38, 58, 66, 84, 84, 90]; // by region.no
+    const HP_BUDGET = [38, 58, 66, 84, 84, 90, 100, 104, 108]; // by region.no
     function encounter(region, floor, kind, rng) {
       if (kind === 'boss') return [region.boss];
       if (kind === 'elite') return [pick(rng, region.elites)];
@@ -542,17 +547,20 @@ const RelicGame = (() => {
     const starterDeck = () => CARDS().filter(c => c.rarity === 'starter').map(c => ({ id: c.id, up: false }));
     // The three far regions hit far harder, but every run starts from the same ten
     // plain cards; a veteran sets out with some of them refined and more life.
-    const VETERAN = [[0, 0], [0, 0], [0, 0], [2, 4], [6, 14], [10, 24]]; // [refined cards, extra life] by region.no
-    function outfit(region) {
-      const [ups, hp] = VETERAN[Math.min(region.no, VETERAN.length) - 1];
+    const VETERAN = [[0, 0], [0, 0], [0, 0], [2, 4], [6, 14], [10, 24], [10, 48, 2], [10, 62, 2], [10, 78, 3]]; // [refined cards, extra life, relics] by region.no
+    function outfit(region, seed = 0) {
+      const [ups, hp, gifts = 0] = VETERAN[Math.min(region.no, VETERAN.length) - 1];
       const deck = starterDeck();
       deck.slice().sort((a, b) => (cardDef(b.id).kind === 'attack') - (cardDef(a.id).kind === 'attack')).slice(0, ups).forEach(c => { c.up = true; });
-      return { deck, max: HERO_HP + hp };
+      const rng = makeRng(hashSeed(seed, region.id, 'outfit')), relics = [];
+      const skip = RELICS().filter(r => r.fx && r.fx.maxHp).map(r => r.id); // its life would have to be paid out here too
+      for (let i = 0; i < gifts; i++) { const id = offerRelic(relics, rng, skip); if (id) relics.push(id); }
+      return { deck, max: HERO_HP + hp, relics };
     }
 
     return { hashSeed, makeRng, rint, pick, shuffle, baseFx, costOf, fxFor, needsTarget, newBattle, startBattle,
       playCard, endTurn, answerAsk, canPlay, costNow, isMastered, bonusOf, intentOf, heroAttack, alive, foeBy, passiveOf,
-      makeMap, openNodes, pathValid, encounter, offerCards, offerRelic, starterDeck, outfit, heroSnap, foeSnap,
+      makeMap, openNodes, pathValid, encounter, offerCards, offerRelic, starterDeck, outfit, heatStep, heroSnap, foeSnap,
       _killAll: B => { const ev = []; alive(B).slice().forEach(f => killFoe(B, f, ev)); return ev; } };
   })();
 
@@ -717,15 +725,22 @@ const RelicGame = (() => {
     knight: '<path d="M50 6C64 6 71 16 71 30V44L58 54V36H42V54L29 44V30C29 16 36 6 50 6Z"/><path d="M42 34h16v5H42z" fill="#000" fill-opacity=".6"/><path d="M50 2V20" fill="none" stroke-width="4" stroke-linecap="round"/><path d="M28 54L50 60L72 54L80 94H20Z"/><circle cx="35" cy="72" r="20"/><circle cx="35" cy="72" r="14" fill="none" stroke="#000" stroke-opacity=".4" stroke-width="2"/><circle cx="35" cy="72" r="4"/><path d="M84 96V18" fill="none" stroke-width="3"/><path d="M84 3l6 14-6 8-6-8z"/>',
     squid: '<path d="M50 4C66 14 74 30 70 48C68 56 60 60 50 60S32 56 30 48C26 30 34 14 50 4Z"/><path d="M34 56C28 72 10 66 12 82C13 90 22 90 22 84M42 59C40 76 28 80 30 94M50 60V96M58 59C60 76 72 80 70 94M66 56C72 72 90 66 88 82C87 90 78 90 78 84" fill="none" stroke-width="6" stroke-linecap="round"/>',
   });
+  Object.assign(BODIES, {
+    oni: '<path d="M34 24C26 18 24 8 28 2C32 10 38 14 43 17ZM66 24C74 18 76 8 72 2C68 10 62 14 57 17Z"/><path d="M50 14C66 14 74 26 73 40C72 54 62 64 50 64S28 54 27 40C26 26 34 14 50 14Z"/><path d="M30 30L46 36M70 30L54 36M38 51Q50 45 62 51" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/><path d="M39 54l3-12 4 11zM61 54l-3-12-4 11z" fill="#fff" fill-opacity=".85"/><path d="M18 96C20 78 30 68 40 66L50 74L60 66C70 68 80 78 82 96Z"/><path d="M84 96L78 44Q84 34 92 42L92 96Z"/><path d="M81 52l9-3M82 62l9-3M83 72l8-3" stroke="#000" stroke-opacity=".45" stroke-width="2"/>',
+    elephant: '<path d="M30 20C12 14 2 28 4 46C6 62 20 66 30 56ZM70 20C88 14 98 28 96 46C94 62 80 66 70 56Z"/><path d="M50 10C66 10 74 22 73 38C72 52 64 58 58 60V78C58 90 72 90 72 80" fill="none" stroke-width="13" stroke-linecap="round"/><path d="M50 8C68 8 76 22 74 38C72 54 62 62 50 62S28 54 26 38C24 22 32 8 50 8Z"/><path d="M36 58C32 70 24 76 16 76C22 80 36 78 42 62ZM64 58C68 68 80 72 88 68C84 76 70 78 60 64Z" fill="#fff" fill-opacity=".9"/><path d="M36 10L50 30L64 10L60 4H40Z" fill="#000" fill-opacity=".35"/><circle cx="50" cy="17" r="4"/>',
+    peacock: '<path d="M50 60L7 50M50 60L12 35M50 60L22 23M50 60L35 15M50 60L50 12M50 60L65 15M50 60L78 23M50 60L88 35M50 60L93 50" fill="none" stroke-width="4.5"/><circle cx="7" cy="50" r="6.5"/><circle cx="7" cy="50" r="3" fill="#000" fill-opacity=".55"/><circle cx="12" cy="35" r="6.5"/><circle cx="12" cy="35" r="3" fill="#000" fill-opacity=".55"/><circle cx="22" cy="23" r="6.5"/><circle cx="22" cy="23" r="3" fill="#000" fill-opacity=".55"/><circle cx="35" cy="15" r="6.5"/><circle cx="35" cy="15" r="3" fill="#000" fill-opacity=".55"/><circle cx="50" cy="12" r="6.5"/><circle cx="50" cy="12" r="3" fill="#000" fill-opacity=".55"/><circle cx="65" cy="15" r="6.5"/><circle cx="65" cy="15" r="3" fill="#000" fill-opacity=".55"/><circle cx="78" cy="23" r="6.5"/><circle cx="78" cy="23" r="3" fill="#000" fill-opacity=".55"/><circle cx="88" cy="35" r="6.5"/><circle cx="88" cy="35" r="3" fill="#000" fill-opacity=".55"/><circle cx="93" cy="50" r="6.5"/><circle cx="93" cy="50" r="3" fill="#000" fill-opacity=".55"/><path d="M50 28C58 28 60 36 57 44C55 52 68 62 68 78C68 90 60 96 50 96S32 90 32 78C32 62 45 52 43 44C40 36 42 28 50 28Z"/><path d="M46 28L42 18M50 28V15M54 28L58 18" fill="none" stroke-width="2"/><path d="M47 41h6l-3 7z" fill="#000" fill-opacity=".5"/>',
+    monkey: '<path d="M22 30C10 26 8 44 20 48ZM78 30C90 26 92 44 80 48Z"/><path d="M50 8C68 8 78 22 77 38C76 56 64 64 50 64S24 56 23 38C22 22 32 8 50 8Z"/><path d="M50 26C56 20 68 24 67 36C66 44 63 46 63 50C63 57 56 60 50 60S37 57 37 50C37 46 34 44 33 36C32 24 44 20 50 26Z" fill="#000" fill-opacity=".32"/><path d="M42 52Q50 57 58 52" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="2.5" stroke-linecap="round"/><path d="M24 96C24 80 32 70 42 67H58C68 70 76 80 76 96Z"/><path d="M78 92C94 86 96 66 86 62C80 60 78 68 84 70" fill="none" stroke-width="5" stroke-linecap="round"/>',
+  });
   const EYES = { golem: [[45, 26], [55, 26]], beetle: [[45, 25], [55, 25]], serpent: [[43, 19], [57, 19]], feline: [[41, 36], [59, 36]],
     wraith: [[44, 34], [56, 34]], idol: [[39, 40], [61, 40]], automaton: [[45, 22], [55, 22]], bird: [[52, 22]],
-    ram: [[42, 38], [58, 38]], knight: [[45, 36], [55, 36]], squid: [[41, 46], [59, 46]] };
+    ram: [[42, 38], [58, 38]], knight: [[45, 36], [55, 36]], squid: [[41, 46], [59, 46]],
+    oni: [[40, 38], [60, 38]], elephant: [[37, 38], [63, 38]], monkey: [[42, 37], [58, 37]], peacock: [[46, 37], [54, 37]] };
   function medallion(look) {
     const l = look || {}, u = 'rlm' + (++svgSeq);
     const c1 = safeHex(l.c1), c2 = safeHex(l.c2), glow = safeHex(l.glow);
-    const body = BODIES[l.kind] || BODIES.idol;
+    const body = BODIES[l.form] || BODIES[l.kind] || BODIES.idol;
     // slanted slits, never round pupils: these are carvings with something lit inside
-    const eyes = (EYES[l.kind] || EYES.idol).map((e, i, all) => {
+    const eyes = (EYES[l.form] || EYES[l.kind] || EYES.idol).map((e, i, all) => {
       const tilt = all.length < 2 ? 12 : e[0] < 50 ? 16 : -16;
       return `<circle cx="${e[0]}" cy="${e[1]}" r="8" fill="url(#${u}g)"/><path d="M-5 0Q0 -3 5 0Q0 2.4 -5 0Z" fill="#fffbe8" stroke="none" transform="translate(${e[0]} ${e[1]}) rotate(${tilt})"/>`;
     }).join('');
@@ -853,6 +868,62 @@ const RelicGame = (() => {
         <path d="M396 486V268H404V486Z" fill="#1a100d"/><path d="M314 290C350 278 450 278 486 290C496 340 494 390 480 430C440 446 360 446 320 430C306 390 304 340 314 290Z" fill="#8e2f2a"/><path d="M346 283C340 330 342 390 354 438M382 281V442M418 281V442M454 283C460 330 458 390 446 438" fill="none" stroke="#e6d3ae" stroke-width="9" opacity=".8"/><path d="M308 290H492" stroke="#1a100d" stroke-width="5"/>
         ${[290, 324, 358, 392, 426, 460, 494].map((x, i) => `<circle cx="${x + 8}" cy="${492 + Math.sin(i / 6 * Math.PI) * 14}" r="14" fill="${['#b88a3e', '#2d5a7a', '#8e2f2a'][i % 3]}" stroke="#0e0908" stroke-width="2.5"/><circle cx="${x + 8}" cy="${492 + Math.sin(i / 6 * Math.PI) * 14}" r="4" fill="#e6d3ae"/>`).join('')}
         <circle cx="96" cy="500" r="80" fill="${url('f')}"/><path d="M90 520l-6-24 12-26 12 26-6 24z" fill="#ffc46a"/><path d="M0 600V552C120 520 210 560 300 580C480 604 620 560 800 540V600Z" fill="#070b14"/>${rune(690, 566, 1.15, 5)}${rune(134, 570, .8, -6)}</g>`, 'rl-vista');
+    }
+    if (id === 'kyoto') {
+      const r = Engine.makeRng(74);
+      const torii = (x, y, s, c) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-78 0L-70 -196H-54L-58 0ZM78 0L70 -196H54L58 0Z" fill="${c}"/><path d="M-84 0h32v-16h-32zM52 0h32v-16h-32z" fill="#1b0f1e"/><path d="M-92 -158H92V-142H-92Z" fill="${c}"/><path d="M-8 -190h16v32h-16z" fill="${c}"/><path d="M-118 -214Q0 -192 118 -214L114 -190Q0 -174 -114 -190Z" fill="${c}"/><path d="M-124 -226Q0 -202 124 -226L118 -212Q0 -190 -118 -212Z" fill="#1b0f1e"/></g>`;
+      const lamp = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><circle cy="-66" r="58" fill="${url('f')}"/><path d="M-20 0h40l-6 -12h-28zM-7 -12h14v-34h-14zM-18 -46h36l-4 -8h-28zM-14 -54h28v-24h-28zM-28 -78h56L8 -96H-8ZM-5 -96h10v-8h-10z" fill="#2c2438"/><path d="M-9 -57h18v-18h-18z" fill="#ffd58a"/></g>`;
+      let petals = '', bloom = '';
+      for (let i = 0; i < 70; i++) petals += `<ellipse cx="${(r() * 800).toFixed(0)}" cy="${(r() * 600).toFixed(0)}" rx="${(2.4 + r() * 4).toFixed(1)}" ry="${(1.4 + r() * 2).toFixed(1)}" transform="rotate(${(r() * 180).toFixed(0)} ${(r() * 8).toFixed(0)} 0)" opacity="${(0.4 + r() * 0.6).toFixed(2)}"/>`;
+      for (let i = 0; i < 120; i++) { const left = i % 2, a = r(), x = left ? a * 250 : 800 - a * 230, y = (left ? 40 : 20) + r() * 110 * (1 - a * 0.55) + a * 40; bloom += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${(9 + r() * 15).toFixed(0)}" fill="${['#f7b9cd', '#ee93b4', '#ffd9e2', '#d9749c'][i % 4]}" opacity="${(0.55 + r() * 0.4).toFixed(2)}"/>`; }
+      return svgEl('0 0 800 600', `<defs>${g('s', [[0, '#1b1b4a'], [.42, '#5a3b7c'], [.68, '#c9688e'], [.84, '#ffae93'], [1, '#ffd9b0']])}${g('m', [[0, '#5a4a86'], [1, '#a0628e']])}${g('n', [[0, '#3a2a55'], [1, '#170f28']])}${g('p', [[0, '#d8b3b0'], [1, '#4b3450']])}
+        ${rg('g', [[0, '#fff3dc', 1], [.2, '#ffd9b8', .8], [1, '#ff9a9a', 0]])}${rg('f', [[0, '#ffe2a0', .9], [.4, '#ffa552', .35], [1, '#ff8a40', 0]])}</defs>
+        <rect width="800" height="600" fill="${url('s')}"/><circle cx="400" cy="300" r="250" fill="${url('g')}"/><circle cx="400" cy="300" r="66" fill="#fff0da"/>
+        <g class="rl-v1"><path d="M0 420L120 330L210 372L330 268L360 262L470 372L560 320L680 380L800 316V600H0Z" fill="${url('m')}" opacity=".85"/></g>
+        <g class="rl-v2"><path d="M0 600V392C80 380 150 420 230 440L340 452H460L570 440C650 420 720 372 800 384V600Z" fill="${url('n')}"/><g fill="#241a3a"><path d="M150 440l34-110 34 110zM196 446l26-86 26 86zM590 446l28-94 28 94zM622 440l36-122 36 122zM90 430l30-90 30 90z"/></g>
+        <path d="M382 452H418L560 600H240Z" fill="${url('p')}"/><path d="M372 466h56M360 480h80M345 498h110M326 520h148M302 548h196M270 582h260" stroke="#3a2745" stroke-width="3" opacity=".7"/>
+        ${torii(400, 456, .42, '#a83a30')}${torii(400, 474, .62, '#c2432f')}${torii(400, 508, .94, '#d9502f')}</g>
+        ${lamp(214, 540, 1.1)}${lamp(586, 540, 1.1)}
+        <g class="rl-v3">${torii(400, 612, 2.02, '#e65a33')}<path d="M0 60C70 66 150 92 236 150M80 74C110 100 128 118 150 150M800 30C730 46 660 74 590 132M720 52C700 84 684 100 660 130" fill="none" stroke="#2a1628" stroke-width="9" stroke-linecap="round"/>${bloom}</g><g fill="#ffd3de">${petals}</g>`, 'rl-vista');
+    }
+    if (id === 'andes') {
+      const r = Engine.makeRng(85);
+      let rays = '', wall = '', cloth = '';
+      for (let i = 0; i < 24; i++) rays += `<path d="M-4 -62L0 ${i % 2 ? -84 : -100}L4 -62Z" transform="rotate(${i * 15})"/>`;
+      for (let row = 0; row < 7; row++) for (let i = 0, x = -20 - r() * 30; x < 820; i++) { const w = 40 + r() * 46; wall += `<path d="M${(x + 3).toFixed(0)} ${476 + row * 20}h${(w - 5).toFixed(0)}l2 3v12l-3 3h${(5 - w).toFixed(0)}l-2 -3v-12z" opacity="${(0.55 + r() * 0.45).toFixed(2)}"/>`; x += w; }
+      const step = (x, y, w, n, d) => { let q = ''; for (let i = 0; i < n; i++) q += `<path d="M${x - i * d} ${y + i * 20}h${w + i * d * 2}v20H${x - i * d}Z" fill="${i % 2 ? '#7f8a86' : '#8d9791'}"/><path d="M${x - i * d} ${y + i * 20}h${w + i * d * 2}v6H${x - i * d}Z" fill="#6f9a4e"/>`; return q; };
+      const rag = ['#b8322e', '#1f8f8a', '#e8b53c', '#2c2438'];
+      for (const [bx, k] of [[34, 1], [690, 0]]) for (let i = 0; i < 17; i++) cloth += `<path d="M${bx} ${60 + i * 22}h76v22h-76z" fill="${rag[(i + k) % 4]}"/>` + (i % 2 ? `<path d="M${bx} ${71 + i * 22}l9.500 -9 9.500 9 9.500 -9 9.500 9 9.500 -9 9.500 9 9.500 -9 9.500 9v3h-76z" fill="${rag[(i + k + 2) % 4]}"/>` : `<path d="M${bx + 30} ${71 + i * 22}l8-8 8 8-8 8z" fill="${rag[(i + k + 2) % 4]}"/>`);
+      const condor = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 4C-10 -8 -30 -14 -56 -8L-66 -2L-54 -2L-62 5L-48 2L-52 9L-36 5C-22 6 -12 10 -6 14L0 24L6 14C12 10 22 6 36 5L52 9L48 2L62 5L54 -2L66 -2L56 -8C30 -14 10 -8 0 4Z"/>`;
+      return svgEl('0 0 800 600', `<defs>${g('s', [[0, '#2b6f9e'], [.4, '#7fb9c9'], [.68, '#f3dfae'], [1, '#fff1cf']])}${g('m', [[0, '#3f6b56'], [.6, '#5c8a72'], [1, '#c9dcd0']])}${g('b', [[0, '#7ba3b0'], [1, '#dbe8e4']])}${g('d', [[0, '#ffe79a'], [.5, '#e9a92e'], [1, '#a8651a']])}${g('w', [[0, '#8f958f'], [1, '#4b5250']])}
+        ${rg('g', [[0, '#fffbe0', 1], [.3, '#ffe39a', .6], [1, '#ffd070', 0]])}</defs>
+        <rect width="800" height="600" fill="${url('s')}"/><circle cx="400" cy="156" r="260" fill="${url('g')}"/>
+        <g class="rl-v1"><path d="M0 330L90 250L180 310L270 220L350 300L560 210L660 290L740 236L800 280V460H0Z" fill="${url('b')}"/></g>
+        <g transform="translate(400 156)" fill="${url('d')}">${rays}<circle r="58"/><circle r="46" fill="#c9851f"/><circle r="42"/><path d="M-22 -10h14v8h-14zM8 -10h14v8H8zM-4 -4h8v16h-8zM-16 20h32v6h-32z" fill="#7a4310"/></g>
+        <g class="rl-v2"><path d="M300 470C330 400 372 300 412 236C428 214 446 216 456 240C486 316 520 400 566 470Z" fill="${url('m')}"/><path d="M412 236C428 214 446 216 456 240C470 276 486 316 502 356C470 330 456 300 444 280C430 320 410 350 380 380C390 330 400 280 412 236Z" fill="#2f5546" opacity=".6"/>
+        <g fill="#fff"><ellipse cx="190" cy="418" rx="230" ry="38" opacity=".9"/><ellipse cx="610" cy="424" rx="250" ry="40" opacity=".92"/><ellipse cx="400" cy="446" rx="300" ry="34"/><ellipse cx="60" cy="396" rx="110" ry="26" opacity=".7"/><ellipse cx="740" cy="394" rx="120" ry="26" opacity=".7"/></g>
+        ${step(330, 392, 140, 5, 34)}<path d="M352 392V340H448V392ZM340 340L400 306L460 340Z" fill="#8b938e"/><path d="M340 340L400 306L460 340L452 344L400 316L348 344Z" fill="#c79a4e"/><path d="M388 392l4-34h16l4 34zM362 352h12l2 14h-16zM426 352h12l2 14h-16z" fill="#22302e"/></g>
+        <g class="rl-v3"><path d="M0 474H800V600H0Z" fill="#3c4442"/><g fill="${url('w')}">${wall}</g><path d="M0 468H800V478H0Z" fill="#6f9a4e"/><path d="M26 52H118V60H26ZM682 52H774V60H682Z" fill="#5a3618"/>${cloth}</g><g fill="#20242c">${condor(560, 104, 1)}${condor(236, 150, .6)}${condor(620, 190, .4)}</g>`, 'rl-vista');
+    }
+    if (id === 'raj') {
+      const r = Engine.makeRng(96);
+      let fan = '', jali = '', strings = '', lotus = '', powder = '';
+      for (let ring = 0; ring < 3; ring++) for (let i = 0, n = 15 - ring * 3; i < n; i++) { const a = -84 + 168 * i / (n - 1), L = 226 - ring * 56; fan += `<g transform="rotate(${a.toFixed(1)})"><path d="M-2 -40L-13 ${20 - L}Q0 ${-L - 16} 13 ${20 - L}L2 -40Z" fill="${ring % 2 ? '#0f7f86' : '#12949a'}" stroke="#0a4f5e" stroke-width="1"/><ellipse cy="${26 - L}" rx="11" ry="14" fill="#e9b13a"/><ellipse cy="${28 - L}" rx="7.500" ry="9.500" fill="#19b3a6"/><circle cy="${30 - L}" r="4.500" fill="#1c2f86"/></g>`; }
+      const dome = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-46 0h92v-9h-92z" fill="#f5b9a4"/><path d="M-38 -9C-50 -44 -22 -62 0 -84C22 -62 50 -44 38 -9Z" fill="${url('d')}"/><path d="M-20 -9C-26 -40 -10 -60 0 -80M20 -9C26 -40 10 -60 0 -80" fill="none" stroke="#a8455a" stroke-width="2"/><path d="M-2 -82h4v-20h-4zM-5 -92h10v5h-10z" fill="#f0c04a"/><path d="M-38 0v46h9V0zM29 0v46h9V0zM-10 0v46h6V0zM5 0v46h6V0z" fill="#e58e80"/></g>`;
+      for (let y = 0; y < 13; y++) for (let x = 0; x < 3; x++) jali += `<path d="M${x * 32 + 16} ${y * 46}l13 12-13 12-13-12zM${x * 32 + 16} ${y * 46 + 28}l7 7-7 7-7-7z"/>`;
+      for (const [x0, x1, y] of [[96, 300, 26], [300, 500, 14], [500, 704, 26]]) for (let i = 0; i <= 16; i++) { const t = i / 16; strings += `<circle cx="${(x0 + (x1 - x0) * t).toFixed(0)}" cy="${(y + Math.sin(t * Math.PI) * 54).toFixed(0)}" r="8.500" fill="${i % 3 ? '#f39a1f' : '#ffcf3d'}"/>`; }
+      for (const [x, y, s] of [[214, 548, 1.1], [330, 574, .8], [596, 552, 1.15], [486, 578, .75], [140, 520, .7], [660, 512, .65]]) lotus += `<g transform="translate(${x} ${y}) scale(${s})"><ellipse cy="7" rx="44" ry="9" fill="#1f7a5c"/><path d="M0 6C-10 -8 -8 -22 0 -30C8 -22 10 -8 0 6ZM0 6C-22 0 -28 -12 -26 -22C-12 -20 -4 -10 0 6ZM0 6C22 0 28 -12 26 -22C12 -20 4 -10 0 6ZM0 6C-26 8 -38 0 -42 -8C-24 -12 -10 -4 0 6ZM0 6C26 8 38 0 42 -8C24 -12 10 -4 0 6Z" fill="#ff9dbb" stroke="#d3557f" stroke-width="1"/></g>`;
+      for (let i = 0; i < 46; i++) powder += `<circle cx="${(r() * 800).toFixed(0)}" cy="${(120 + r() * 420).toFixed(0)}" r="${(1.5 + r() * 3).toFixed(1)}" fill="${['#ff5b8d', '#ffc83d', '#25c4b0', '#ff8a2b'][i % 4]}" opacity="${(0.4 + r() * 0.5).toFixed(2)}"/>`;
+      return svgEl('0 0 800 600', `<defs>${g('s', [[0, '#3a2a6e'], [.36, '#b0527e'], [.62, '#ff9f73'], [.8, '#ffd796'], [1, '#ffe8bf']])}${g('p', [[0, '#f6a994'], [1, '#c2606a']])}${g('d', [[0, '#ffd3bd'], [.5, '#ee8f86'], [1, '#b34d63']])}${g('w', [[0, '#2fb5ae'], [1, '#0b3f5c']])}${g('h', [[0, '#5a1d3e'], [1, '#2b0d26']])}
+        ${rg('g', [[0, '#fff4cc', 1], [.3, '#ffd08a', .6], [1, '#ff9a70', 0]])}${rg('a', [[0, '#ff4f8a', .55], [1, '#ff4f8a', 0]])}${rg('b', [[0, '#ffc02e', .55], [1, '#ffc02e', 0]])}${rg('c', [[0, '#1fc7b8', .5], [1, '#1fc7b8', 0]])}</defs>
+        <rect width="800" height="600" fill="${url('s')}"/><circle cx="400" cy="250" r="290" fill="${url('g')}"/>
+        <g class="rl-v1"><ellipse cx="170" cy="210" rx="170" ry="110" fill="${url('a')}"/><ellipse cx="640" cy="180" rx="180" ry="120" fill="${url('c')}"/><ellipse cx="560" cy="300" rx="150" ry="90" fill="${url('b')}"/></g>
+        <g class="rl-v2">${dome(166, 296, .9)}${dome(634, 296, .9)}${dome(262, 256, 1)}${dome(538, 256, 1)}<path d="M120 336H680V486H120ZM214 298H586V340H214Z" fill="${url('p')}"/><path d="M112 332H688V342H112ZM206 294H594V304H206Z" fill="#ffd9c4"/>
+        <g fill="#7d2f4e">${[140, 186, 232, 540, 586, 632].map(x => `<path d="M${x} 486V404Q${x + 2} 390 ${x + 14} 380Q${x + 26} 390 ${x + 28} 404V486Z"/>`).join('')}</g>
+        <path d="M292 486V262Q300 226 330 212Q360 172 400 160Q440 172 470 212Q500 226 508 262V486Z" fill="#ffd9c4"/><path d="M306 486V268Q312 238 340 224Q366 190 400 178Q434 190 460 224Q488 238 494 268V486Z" fill="${url('h')}"/><g transform="translate(400 452)">${fan}</g>
+        <path d="M372 486C366 440 392 420 392 384C392 360 414 354 418 372L432 380L418 384C420 416 436 440 428 486Z" fill="#1a3fa8"/><circle cx="408" cy="372" r="2.600" fill="#fff"/><path d="M400 360l-7-17M404 358v-18M408 360l7-17" stroke="#19b3a6" stroke-width="2.500"/><circle cx="393" cy="342" r="3" fill="#e9b13a"/><circle cx="404" cy="339" r="3" fill="#e9b13a"/><circle cx="415" cy="342" r="3" fill="#e9b13a"/></g>
+        <path d="M0 486H800V600H0Z" fill="${url('w')}"/><path d="M0 486H800V496H0Z" fill="#ffd9c4"/><path d="M340 510h120M320 530h70M430 534h90M290 556h220" stroke="#b9fff2" stroke-width="2.500" opacity=".5"/>${lotus}
+        <g class="rl-v3"><path d="M0 0H96V600H0ZM704 0H800V600H704Z" fill="#a8455a"/><g fill="#ffd796" opacity=".85">${jali}</g><g fill="#ffd796" opacity=".85" transform="translate(704 0)">${jali}</g><path d="M96 0H104V600H96ZM696 0H704V600H696Z" fill="#f0c04a"/>${strings}</g>${powder}`, 'rl-vista');
     }
     return svgEl('0 0 800 600', `<defs>${g('s', [[0, '#160c1c'], [.35, '#5a2a2c'], [.68, '#d07a3c'], [.85, '#f5c679'], [1, '#f8dca0']])}${g('a', [[0, '#e0a35a'], [1, '#8a4f28']])}${g('d', [[0, '#8f5227'], [1, '#4a2714']])}${g('e', [[0, '#4a2614'], [1, '#160b08']])}
       ${rg('g', [[0, '#fff4cf', 1], [.2, '#ffd98a', .7], [1, '#ff9a4a', 0]])}</defs>
@@ -1582,7 +1653,7 @@ const RelicGame = (() => {
       btn('rl-btn', '', () => { sfx('ui_tap'); howTo(); }, icon('info'), '玩法'),
       btn('rl-btn', '', async () => { sfx('ui_tap'); el.ui.classList.add('is-leaving'); await cineOpening(); renderTitle(); }, icon('film'), '片頭'));
     // On a phone the plates are a strip that is swiped through; on a wide stage
-    // all six stand side by side. Either way the plate in focus is `selRegion`.
+    // all of them hang side by side like banners. Either way the plate in focus is `selRegion`.
     const strip = () => gates.scrollWidth > gates.clientWidth + 4;
     const centreOf = p => p.offsetLeft + p.offsetWidth / 2 - gates.clientWidth / 2;
     const glide = (i, how) => { if (strip()) gates.scrollTo({ left: centreOf(gates.children[i]), behavior: reduced() ? 'auto' : how }); };
@@ -1614,10 +1685,14 @@ const RelicGame = (() => {
       for (let k = 0; max && k <= max; k++) heats.append(btn('rl-heat' + (k === heat ? ' is-on' : ''), '', () => { sfx('ui_tap'); heat = k; draw(); }, HEAT_ZH[k]));
       const lockBtn = btn('rl-btn is-big', '', () => {}, icon('lock'), '尚未開放');
       lockBtn.disabled = true;
-      detail.replaceChildren(h('p', 'rl-tintro', !open ? `擊敗「${regions[selRegion - 1].name}」的守護者後開放` : r.intro),
-        max ? h('div', 'rl-heatbox', heats, h('small', '', heat ? `敵人生命 +${heat * 15}%、傷害 +${heat * 10}%` : '再次挑戰，或提高試煉等級')) : '',
-        run() ? btn('rl-btn is-main is-big', '', () => { sfx('door_open'); resume(); }, icon('compass'), away ? `繼續${regionDef(run().region).name}的遠征` : `繼續遠征・第 ${floorNow(run())} 層`)
-          : open ? btn('rl-btn is-main is-big', '', () => { sfx('door_open'); startRun(r.id, heat); }, icon('compass'), '踏上遠征') : lockBtn);
+      // Far regions hand out a stronger start; say so, or nobody would ever know.
+      const kit = Engine.outfit(r), ups = kit.deck.filter(x => x.up).length, life = kit.max - HERO_HP, step = Engine.heatStep(r.no);
+      const boon = !run() && (ups || life) ? h('p', 'rl-tboon', icon('up'), h('span', '', '遠征歷練：', h('b', '', `${ups} 張`), '起始牌已精煉，生命上限 ', h('b', '', `+${life}`), kit.relics.length ? ['，隨身帶 ', h('b', '', `${kit.relics.length} 件`), '遺物'] : null)) : '';
+      const trial = max ? h('div', 'rl-heatbox', heats, h('small', '', heat ? `敵人生命 +${heat * step[0]}%、傷害 +${heat * step[1]}%` : '再次挑戰，或提高試煉等級')) : '';
+      const start = run() ? btn('rl-btn is-main is-big', '', () => { sfx('door_open'); resume(); }, icon('compass'), away ? `繼續${regionDef(run().region).name}的遠征` : `繼續遠征・第 ${floorNow(run())} 層`)
+        : open ? btn('rl-btn is-main is-big', '', () => { sfx('door_open'); startRun(r.id, heat); }, icon('compass'), '踏上遠征') : lockBtn;
+      detail.replaceChildren(en('p', 'rl-ten', r.en), h('p', 'rl-tintro', open ? r.intro : `擊敗「${regions[selRegion - 1].name}」的守護者後開放`), boon,
+        h('div', 'rl-tgo', trial, start));
       if (load && open) {
         setBackdrop(r.id);
         // flicking past a region must not build it
@@ -1698,11 +1773,12 @@ const RelicGame = (() => {
   /* ================= run ================= */
   function startRun(regionId, heat = 0, seed, quick) {
     save.runs++;
-    const kit = Engine.outfit(regionDef(regionId));
-    save.run = { region: regionId, heat, seed: seed === undefined ? Math.floor(Math.random() * 4294967295) : seed >>> 0, path: [],
-      max: kit.max, hp: kit.max, gold: 40, deck: kit.deck, relics: [], pend: null, miss: [], newMaster: [],
+    const runSeed = seed === undefined ? Math.floor(Math.random() * 4294967295) : seed >>> 0, kit = Engine.outfit(regionDef(regionId), runSeed);
+    save.run = { region: regionId, heat, seed: runSeed, path: [],
+      max: kit.max, hp: kit.max, gold: 40, deck: kit.deck, relics: kit.relics, pend: null, miss: [], newMaster: [],
       stat: { right: 0, wrong: 0, foes: 0, xp: 0, gems: 0 } };
     save.run.deck.forEach(c => sawCard(c.id));
+    kit.relics.forEach(id => { if (!save.seenRelics.includes(id)) save.seenRelics.push(id); });
     persist();
     return quick ? renderMap() : introRun(regionDef(regionId));
   }
@@ -1851,7 +1927,7 @@ const RelicGame = (() => {
     scope.cleanup.push(() => { GameEngine.setDeferLevelUp(false); el.stage.classList.remove('is-foeturn', 'is-asking', 'is-bighand'); });
     const rng = nodeRng(kind);
     const foes = Engine.encounter(region, r.path.length, kind, rng);
-    const B = Engine.newBattle({ deck: r.deck, hp: r.hp, max: r.max, relics: r.relics, foes, heat: r.heat, rng, mastery: save.mastery });
+    const B = Engine.newBattle({ deck: r.deck, hp: r.hp, max: r.max, relics: r.relics, foes, heat: r.heat, regionNo: region.no, rng, mastery: save.mastery });
     // `solved`: cards answered in this battle — their full sentence may be shown.
     const V = battle = { B, kind, busy: true, sel: null, aim: false, foes: new Map(), cards: new Map(), solved: new Set(), gap: '' };
     const secret = c => !mastered(c.id) && !V.solved.has(c.id);
@@ -2620,8 +2696,8 @@ const RelicGame = (() => {
   }
 
   /* ================= puzzle chambers ================= */
-  const DATA_PUZ = ['riddle', 'plates', 'beam', 'cipher', 'scales', 'sundial', 'bridge', 'bells'];
-  const LATE_TIER = [2, 3, 3]; // chamber tier in regions 4, 5, 6
+  const DATA_PUZ = ['riddle', 'plates', 'beam', 'cipher', 'scales', 'sundial', 'bridge', 'bells', 'wheels', 'abacus', 'urns', 'knots', 'oracle', 'tablet'];
+  const LATE_TIER = [2, 3, 3]; // chamber tier in regions 4, 5, 6 and again in 7, 8, 9
   const puzzleTypes = () => (typeof RelicPuzzles !== 'undefined' && Array.isArray(RelicPuzzles.types) ? RelicPuzzles.types : [])
     .filter(t => !DATA_PUZ.includes(t) || (PUZ()[t] || []).length);
   const puzzleReady = () => art.ok() && typeof RelicPuzzles !== 'undefined' && typeof RelicPuzzles.start === 'function' && puzzleTypes().length > 0;
@@ -2646,7 +2722,7 @@ const RelicGame = (() => {
     }
     if (!tier) {
       const t = region.tiers || [region.no];
-      tier = region.no > 3 ? LATE_TIER[Math.min(region.no, 6) - 4] : rng() < (r.path.length >= 3 ? 0.45 : 0.2) ? t[t.length - 1] : t[0];
+      tier = region.no > 3 ? LATE_TIER[(region.no - 4) % 3] : rng() < (r.path.length >= 3 ? 0.45 : 0.2) ? t[t.length - 1] : t[0];
     }
     await until(setMode('puzzle', { type }), 6000);
     if (!puzzleReady()) { puzzleFallback(); return; }
@@ -2715,6 +2791,7 @@ const RelicGame = (() => {
         h('p', '', win ? `${ENEMIES()[region.boss].name}倒下了，${region.name}重歸寧靜。` : `你走到了${region.name}的第 ${Math.min(FLOORS, r.path.length + 1)} 層。學會的搭配詞都還在。`)),
       h('div', 'rl-cells', cell(r.stat.foes, '擊倒敵人'), cell(total ? Math.round(r.stat.right / total * 100) + '%' : '—', '首答正確'), cell('+' + r.stat.xp, 'XP'), cell('+' + r.stat.gems, '寶石')),
       next ? h('p', 'rl-unlock', icon('key'), `新的秘境開放：${next.name}`) : null,
+      win && o.first && !r.heat && region.no === REGIONS().length ? h('p', 'rl-unlock is-final', icon('boss'), `${STEP_ZH[region.no - 1]}座秘境的守護者，都已倒下`) : null,
       win && o.first && r.heat < 3 ? h('p', 'rl-unlock', icon('burn'), `${region.name}可以挑戰「${HEAT_ZH[r.heat + 1]}」了`) : null,
       r.newMaster.length ? h('div', 'rl-review', h('h4', '', `這次精通了 ${r.newMaster.length} 張`), r.newMaster.map(id => phraseRow(id))) : null,
       r.miss.length ? h('div', 'rl-review', h('h4', '', '出發前再聽一次'), r.miss.slice(-8).map(id => phraseRow(id))) : null,
