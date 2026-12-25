@@ -76,3 +76,4 @@ $RECYCLE.BIN/
 *.msp
 *.lnk
 .preview/
+__pycache__/
