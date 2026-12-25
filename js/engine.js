@@ -683,6 +683,45 @@ const GameEngine = (() => {
     checkDailyQuests();
   }
 
+  // ---- 秘境遠征 (relic expedition) ----
+  // A phrase completed correctly on the first try (the only thing that counts
+  // toward the daily quest — it is the learning act of the game).
+  function recordRelicPhrase() {
+    state.relicPhrases = (state.relicPhrases || 0) + 1;
+    state.dailyRelic = (state.dailyRelic || 0) + 1;
+    save();
+    checkAchievements();
+    checkDailyQuests();
+  }
+  function recordRelicBattle() {
+    state.relicBattles = (state.relicBattles || 0) + 1;
+    save();
+    checkAchievements();
+  }
+  // stars 1-3; three stars also feeds the flawless counter
+  function recordRelicPuzzle(stars) {
+    state.relicPuzzles = (state.relicPuzzles || 0) + 1;
+    if (stars >= 3) state.relicPuzzles3 = (state.relicPuzzles3 || 0) + 1;
+    save();
+    checkAchievements();
+  }
+  // regionNo = 1-based index of the region whose guardian fell; heat = 0-3
+  function recordRelicClear(regionNo, heat) {
+    state.relicClears = (state.relicClears || 0) + 1;
+    if (regionNo > (state.relicRegions || 0)) state.relicRegions = regionNo;
+    if ((heat || 0) > (state.relicHeat || 0)) state.relicHeat = heat;
+    save();
+    checkAchievements();
+  }
+  // n = number of phrases mastered so far (monotonic)
+  function recordRelicMastery(n) {
+    if (n > (state.relicMastered || 0)) {
+      state.relicMastered = n;
+      save();
+      checkAchievements();
+    }
+  }
+
   // ---- Order Up! (英語打工大亂鬥) ----
   function recordOrderServed() {
     state.orderServed = (state.orderServed || 0) + 1;
@@ -1492,7 +1531,7 @@ const GameEngine = (() => {
     recordPetCatch, recordPetGym, recordTypingWord, recordTutorLesson, recordDetectiveCase, recordFishCatch,
     recordFishLegendary, recordFishDistinct,
     recordWizardCast, recordWizardLevel, recordWizardSolution,
-    recordRhythmSong, recordRhythmFC, recordRhythmPerfectGauge, recordWizardFlawless, recordAlchemyWord, recordOrderServed, recordOrderShop, recordLifeScene, recordLifeServed,
+    recordRhythmSong, recordRhythmFC, recordRhythmPerfectGauge, recordWizardFlawless, recordAlchemyWord, recordOrderServed, recordOrderShop, recordRelicPhrase, recordRelicBattle, recordRelicPuzzle, recordRelicClear, recordRelicMastery, recordLifeScene, recordLifeServed,
     recordBuilder, recordBuilderLandmark, recordSpeak,
     recordTowerWord, recordTowerBoss,
     recordRpgTalk, recordRpgChapter,

@@ -198,6 +198,14 @@ const HubView = (() => {
         ? ORDER_WORLDS.reduce((n, w) => n + w.shops.length, 0) : 45;
       setBadge('order', served > 0 ? `🛎️ ${served} 單　🏪 ${open}/${total}` : '');
     } catch { setBadge('order', ''); }
+
+    // ---- relic: english_savior_relic → expeditions won + phrases mastered ----
+    try {
+      const rl = readJSON('english_savior_relic') || {};
+      const wins = Number(rl.wins) || 0;
+      const mastered = rl.mastery ? Object.values(rl.mastery).filter(n => Number(n) >= 3).length : 0;
+      setBadge('relic', (wins > 0 || mastered > 0) ? `🧭 ${wins} 勝　🃏 ${mastered} 精通` : '');
+    } catch { setBadge('relic', ''); }
   }
 
   function refresh() {

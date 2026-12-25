@@ -1,0 +1,2688 @@
+/* ===== 秘境遠征 (Relic Expedition) — RelicGame =====
+   A roguelike deck-builder where every card is an English collocation with one
+   word missing. This file owns the run flow, the combat rules and all DOM UI.
+   The 3D stage (RelicArt), the puzzle chambers (RelicPuzzles), the sound
+   (RelicAudio) and the content (RELIC_*) are separate modules, and every one of
+   them is optional at run time: without WebGL the battles fall back to a drawn
+   backdrop with enemy medallions, without audio the game is simply silent.
+
+   Layout of this file
+     1. ENGINE  — pure rules over plain state objects; no DOM, no timers. Every
+                  action returns a list of events the UI plays back.
+     2. ORNAMENT — inline SVG: icons, card plates, enemy medallions, vistas.
+     3. SHELL   — stage layers, scopes (timers that die with their screen).
+     4. CINEMA  — letterbox, title cards, subtitles, skip.
+     5. SCREENS — title, map, battle, rewards, camp, merchant, treasure, result.
+
+   The language rule: a wrong rune is never called "not English". The question is
+   always "which word makes the phrase that means 【zh】", and the feedback states
+   what the phrase IS.
+
+   Save: localStorage `english_savior_relic`
+     { v, runs, wins, unlocked, heat, best, mastery, seenCards, seenRelics, puz,
+       tut, run } — run is null or a node-boundary snapshot; the map itself is
+     regenerated from the seed, never stored.
+*/
+
+const RelicGame = (() => {
+  const SAVE_KEY = 'english_savior_relic';
+  const HERO_HP = 60;
+  const HAND_SIZE = 5;
+  const HAND_MAX = 10;
+  const FLOORS = 7;
+  const MASTER_AT = 3;
+  const ENRAGE_TURN = 14;   // from here on enemies grow stronger, so no battle can stall forever
+  const MIN_DECK = 6;
+
+  const isLocal = typeof location !== 'undefined' &&
+    /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname || '');
+
+  /* ---------- content access (tolerates missing data files) ---------- */
+  const REGIONS = () => (typeof RELIC_REGIONS !== 'undefined' ? RELIC_REGIONS : []);
+  const ENEMIES = () => (typeof RELIC_ENEMIES !== 'undefined' ? RELIC_ENEMIES : {});
+  const RELICS = () => (typeof RELIC_RELICS !== 'undefined' ? RELIC_RELICS : []);
+  const CARDS = () => (typeof RELIC_CARDS !== 'undefined' ? RELIC_CARDS : []);
+  const PUZ = () => (typeof RELIC_PUZ !== 'undefined' ? RELIC_PUZ : {});
+  const CINE = () => (typeof RELIC_CINE !== 'undefined' ? RELIC_CINE : {});
+  const REWARDS = () => (typeof RELIC_REWARDS !== 'undefined' ? RELIC_REWARDS : {
+    phraseXp: [8, 10, 12], battleGems: [2, 3, 4], eliteGems: [4, 6, 8], puzzleXp: [15, 20, 25],
+    bossXp: [60, 90, 120], bossGems: [12, 16, 20], askXp: 10 });
+
+  let cardIndex = null;
+  function cardDef(id) {
+    if (!cardIndex) cardIndex = new Map(CARDS().map(c => [c.id, c]));
+    return cardIndex.get(id);
+  }
+  const relicDef = id => RELICS().find(r => r.id === id);
+  const regionDef = id => REGIONS().find(r => r.id === id);
+
+  /* ================================================================
+     1. ENGINE
+     ================================================================ */
+  const Engine = (() => {
+    function hashSeed(...parts) {
+      let h = 0x811c9dc5;
+      const s = parts.join('|');
+      for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+      return h >>> 0;
+    }
+    function makeRng(seed) {
+      let a = seed >>> 0;
+      return () => {
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+    const rint = (rng, a, b) => a + Math.floor(rng() * (b - a + 1));
+    const pick = (rng, arr) => arr[Math.floor(rng() * arr.length)];
+    function shuffle(rng, arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    /* ----- cards ----- */
+    const NUMBER_KEYS = ['dmg', 'block', 'heal', 'burn', 'thorns'];
+    const COUNT_KEYS = ['draw', 'energy', 'nextEnergy', 'weak', 'vuln', 'str'];
+
+    function baseFx(card) {
+      const def = cardDef(card.id);
+      return def ? { ...def.fx, ...(card.up ? def.up : null) } : {};
+    }
+    function costOf(card) {
+      const def = cardDef(card.id);
+      if (!def) return 0;
+      return card.up && def.up && typeof def.up.cost === 'number' ? def.up.cost : def.cost;
+    }
+    // mode: 'right' | 'missed' (half, but never nothing) | 'mastered' (+25%)
+    function fxFor(card, mode, bonus) {
+      const fx = baseFx(card);
+      delete fx.cost;
+      const missMul = (bonus && bonus.miss) || 0.5;
+      const mastMul = 1.25 + ((bonus && bonus.mastered) || 0);
+      if (mode === 'mastered') NUMBER_KEYS.forEach(k => { if (fx[k]) fx[k] = Math.ceil(fx[k] * mastMul - 1e-9); });
+      if (mode === 'missed') {
+        NUMBER_KEYS.concat(COUNT_KEYS).forEach(k => { if (fx[k]) fx[k] = Math.max(1, Math.ceil(fx[k] * missMul - 1e-9)); });
+      }
+      return fx;
+    }
+    const needsTarget = fx => !fx.all && !!(fx.dmg || fx.burn || fx.weak || fx.vuln);
+
+    /* ----- relic hooks -----
+       A relic is { hook, fx }. Hooked relics fire `applyRelicFx`; passive ones are
+       read with `passive(B, key)`, which sums that key over every passive relic. */
+    function relicsOn(B, hook) { return B.relics.map(relicDef).filter(r => r && r.hook === hook); }
+    function passiveOf(ids, key) {
+      return ids.reduce((s, id) => {
+        const r = relicDef(id);
+        const v = r && r.hook === 'passive' && r.fx ? r.fx[key] : 0;
+        return s + (v === true ? 1 : Number(v) || 0);
+      }, 0);
+    }
+    const passive = (B, key) => passiveOf(B.relics, key);
+
+    /* ----- battle state ----- */
+    function newBattle(o) {
+      const heat = o.heat || 0;
+      const B = {
+        rng: o.rng, relics: o.relics || [], heat, mastery: o.mastery || {},
+        hero: { hp: o.hp, max: o.max, block: 0, str: 0, weak: 0, vuln: 0, burn: 0, thorns: 0 },
+        foes: [], draw: [], hand: [], discard: [], exhaust: [],
+        energy: 0, maxEnergy: 3 + passiveOf(o.relics || [], 'maxEnergy'), nextEnergy: 0,
+        turn: 0, played: 0, playedTurn: 0, corrects: 0, over: null, gold: 0, used: {},
+      };
+      o.foes.forEach((id, i) => {
+        const d = ENEMIES()[id];
+        const hp = Math.round(rint(o.rng, d.hp[0], d.hp[1]) * (1 + 0.15 * heat));
+        B.foes.push({ uid: 'f' + i, id, hp, max: hp, block: 0, str: 0, weak: 0, vuln: 0, burn: 0, stun: 0,
+          step: d.ai === 'random' ? rint(o.rng, 0, d.pattern.length - 1) : (d.boss || d.elite ? 0 : i % d.pattern.length),
+          dead: false, asked: false, askDue: false });
+      });
+      B.draw = shuffle(o.rng, o.deck.map((c, i) => ({ u: 'c' + i, id: c.id, up: !!c.up })));
+      return B;
+    }
+    const foeDef = f => ENEMIES()[f.id];
+    const alive = B => B.foes.filter(f => !f.dead);
+    const foeBy = (B, uid) => B.foes.find(f => f.uid === uid && !f.dead);
+    const stepOf = f => foeDef(f).pattern[f.step % foeDef(f).pattern.length];
+    const heatDmg = (B, v) => Math.round(v * (1 + 0.1 * B.heat));
+
+    function foeAttack(B, f, v) {
+      let n = heatDmg(B, v) + f.str;
+      if (f.weak > 0) n *= 0.75;
+      if (B.hero.vuln > 0) n *= 1.5;
+      return Math.max(0, Math.floor(n + 1e-9));
+    }
+    function heroAttack(B, base, f) {
+      let n = base + B.hero.str;
+      if (B.hero.weak > 0) n *= 0.75;
+      if (f && f.vuln > 0) n *= 1.5;
+      return Math.max(0, Math.floor(n + 1e-9));
+    }
+
+    // What the UI shows over an enemy's head.
+    function intentOf(B, f) {
+      if (f.stun > 0) return { t: 'stun' };
+      const s = stepOf(f);
+      if (s.t === 'atk') {
+        const n = foeAttack(B, f, s.v || 0), hits = s.hits || 1;
+        return { t: 'atk', n, hits, big: n * hits >= 14, extra: !!(s.weak || s.vuln || s.burn) };
+      }
+      if (s.t === 'blk') return { t: 'blk', n: s.v || 0 };
+      if (s.t === 'buff') return { t: 'buff', n: s.str || 0 };
+      if (s.t === 'burn') return { t: 'burn', n: s.v || s.burn || 0 };
+      return { t: 'debuff', weak: s.weak || 0, vuln: s.vuln || 0 };
+    }
+
+    const heroSnap = B => ({ hp: B.hero.hp, max: B.hero.max, block: B.hero.block, str: B.hero.str,
+      weak: B.hero.weak, vuln: B.hero.vuln, burn: B.hero.burn, thorns: B.hero.thorns, energy: B.energy });
+    const foeSnap = f => ({ uid: f.uid, hp: f.hp, max: f.max, block: f.block, str: f.str, weak: f.weak,
+      vuln: f.vuln, burn: f.burn, stun: f.stun });
+
+    function checkWin(B, ev) {
+      if (!B.over && B.foes.every(f => f.dead)) { B.over = 'win'; ev.push({ t: 'win' }); }
+      return !!B.over;
+    }
+    function killFoe(B, f, ev) {
+      if (f.dead) return;
+      f.hp = 0; f.dead = true; f.askDue = false;
+      ev.push({ t: 'foeDie', uid: f.uid });
+      if (!checkWin(B, ev)) relicsOn(B, 'onKill').forEach(r => applyRelicFx(B, r, ev));
+      else relicsOn(B, 'onKill').forEach(r => { // last kill: only what outlives the battle
+        if (r.fx.heal) healHero(B, r.fx.heal, ev);
+        if (r.fx.gold) B.gold += r.fx.gold;
+      });
+    }
+    function hurtFoe(B, f, amount, ev, kind) {
+      if (f.dead || B.over) return;
+      const blocked = kind === 'burn' ? 0 : Math.min(f.block, amount);
+      f.block -= blocked;
+      const dmg = Math.min(f.hp, amount - blocked);
+      f.hp -= dmg;
+      ev.push({ t: 'foeHit', uid: f.uid, dmg: amount - blocked, blocked, kind: kind || 'hit', heavy: amount - blocked >= 12, foe: foeSnap(f) });
+      if (f.hp <= 0) { killFoe(B, f, ev); return; }
+      const d = foeDef(f);
+      if (d.boss && !f.asked && d.asks && d.asks.length && f.hp <= f.max / 2) {
+        f.asked = true; f.askDue = true;
+        ev.push({ t: 'ask', uid: f.uid });
+      }
+    }
+    function hurtHero(B, amount, ev, kind) {
+      if (B.over) return;
+      const h = B.hero;
+      const blocked = kind === 'burn' ? 0 : Math.min(h.block, amount);
+      h.block -= blocked;
+      const dmg = amount - blocked;
+      h.hp = Math.max(0, h.hp - dmg);
+      if (h.hp <= 0 && passive(B, 'revive') && !B.used.revive) {
+        B.used.revive = true;
+        const v = passive(B, 'revive');
+        h.hp = Math.max(1, v > 1 ? v : Math.round(h.max * v));
+        ev.push({ t: 'heroHit', dmg, blocked, kind: kind || 'hit', hero: heroSnap(B) });
+        ev.push({ t: 'revive', hero: heroSnap(B) });
+        return;
+      }
+      ev.push({ t: 'heroHit', dmg, blocked, kind: kind || 'hit', hero: heroSnap(B) });
+      if (h.hp <= 0) { B.over = 'lose'; ev.push({ t: 'lose' }); }
+    }
+    function healHero(B, n, ev) {
+      const before = B.hero.hp;
+      B.hero.hp = Math.min(B.hero.max, B.hero.hp + n);
+      ev.push({ t: 'heal', n: B.hero.hp - before, hero: heroSnap(B) });
+    }
+    function drawCards(B, n, ev) {
+      for (let i = 0; i < n; i++) {
+        if (B.hand.length >= HAND_MAX) break;
+        if (!B.draw.length) {
+          if (!B.discard.length) break;
+          B.draw = shuffle(B.rng, B.discard);
+          B.discard = [];
+          ev.push({ t: 'shuffle', n: B.draw.length });
+        }
+        const c = B.draw.pop();
+        B.hand.push(c);
+        ev.push({ t: 'draw', u: c.u, card: c, left: B.draw.length, disc: B.discard.length });
+      }
+    }
+    function applyStatus(B, f, fx, ev) {
+      ['weak', 'vuln', 'burn'].forEach(k => {
+        if (fx[k] && !f.dead) { f[k] += fx[k]; ev.push({ t: 'foeStatus', uid: f.uid, k, n: fx[k], foe: foeSnap(f) }); }
+      });
+    }
+    function applySelf(B, fx, ev) {
+      if (fx.block) { B.hero.block += fx.block; ev.push({ t: 'block', n: fx.block, hero: heroSnap(B) }); }
+      if (fx.heal) healHero(B, fx.heal, ev);
+      ['str', 'thorns'].forEach(k => {
+        if (fx[k]) { B.hero[k] += fx[k]; ev.push({ t: 'heroStatus', k, n: fx[k], hero: heroSnap(B) }); }
+      });
+      if (fx.energy) { B.energy += fx.energy; ev.push({ t: 'energy', n: fx.energy, energy: B.energy }); }
+      if (fx.nextEnergy) { B.nextEnergy += fx.nextEnergy; ev.push({ t: 'nextEnergy', n: fx.nextEnergy }); }
+      if (fx.draw) drawCards(B, fx.draw, ev);
+    }
+    // A relic firing in battle. Offensive numbers hit every enemy.
+    function applyRelicFx(B, r, ev) {
+      if (B.over) return;
+      const fx = r.fx || {};
+      ev.push({ t: 'relic', id: r.id });
+      if (fx.gold) B.gold += fx.gold;
+      if (fx.dmg) alive(B).forEach(f => hurtFoe(B, f, fx.dmg, ev, 'relic'));
+      if (B.over) return;
+      if (fx.weak || fx.vuln || fx.burn) alive(B).forEach(f => applyStatus(B, f, fx, ev));
+      // Energy granted before the first turn has to survive that turn's refill.
+      const early = B.turn === 0;
+      applySelf(B, { block: fx.block, heal: fx.heal, str: fx.str, thorns: fx.thorns, energy: early ? 0 : fx.energy,
+        nextEnergy: (fx.nextEnergy || 0) + (early ? fx.energy || 0 : 0), draw: fx.draw }, ev);
+    }
+    // `once: true` limits a relic to the first time in each battle.
+    function fireRelics(B, hook, ev) {
+      relicsOn(B, hook).forEach(r => {
+        const fx = r.fx || {};
+        if (fx.once && B.used[r.id]) return;
+        B.used[r.id] = true;
+        applyRelicFx(B, r, ev);
+      });
+    }
+
+    function startBattle(B) {
+      const ev = [];
+      fireRelics(B, 'battleStart', ev);
+      if (!B.over) startTurn(B, ev);
+      return ev;
+    }
+    function startTurn(B, ev) {
+      B.turn++;
+      B.playedTurn = 0;
+      const h = B.hero;
+      if (B.turn > 1 && h.block && !passive(B, 'keepBlock')) h.block = 0;
+      ev.push({ t: 'turn', turn: B.turn, hero: heroSnap(B) });
+      if (h.burn > 0) { const n = h.burn; h.burn--; hurtHero(B, n, ev, 'burn'); }
+      if (B.over) return;
+      B.energy = B.maxEnergy + B.nextEnergy;
+      B.nextEnergy = 0;
+      ev.push({ t: 'energy', n: 0, energy: B.energy });
+      drawCards(B, HAND_SIZE + passive(B, 'handSize') + (B.turn === 1 ? passive(B, 'firstDraw') : 0), ev);
+      fireRelics(B, 'turnStart', ev);
+    }
+
+    function costNow(B, card) {
+      const c = costOf(card);
+      return passive(B, 'freeFirst') && B.played === 0 ? 0 : c;
+    }
+    const isMastered = (B, id) => (B.mastery[id] || 0) >= MASTER_AT;
+    const canPlay = (B, card) => !B.over && !!cardDef(card.id) && costNow(B, card) <= B.energy;
+    const bonusOf = B => ({ miss: passive(B, 'miss') || 0, mastered: passive(B, 'mastered') || 0 });
+
+    // Play the hand card `u`. mode is decided by the caller (the rune prompt).
+    function playCard(B, u, target, mode) {
+      const i = B.hand.findIndex(c => c.u === u);
+      if (i < 0 || !canPlay(B, B.hand[i])) return null;
+      const card = B.hand[i], def = cardDef(card.id);
+      const fx = fxFor(card, mode, bonusOf(B));
+      const ev = [];
+      B.energy -= costNow(B, card);
+      B.hand.splice(i, 1);
+      B.played++; B.playedTurn++;
+      let f = foeBy(B, target);
+      if (!f && needsTarget(fx)) f = alive(B)[0];
+      ev.push({ t: 'play', u: card.u, card, mode, uid: f ? f.uid : null, energy: B.energy, kind: def.kind });
+      const goesAway = fx.exhaust || def.kind === 'power';
+      // The card has left the hand before anything resolves, so its own draw
+      // can never reshuffle it straight back.
+      if (mode === 'right') { B.corrects++; fireRelics(B, 'onCorrect', ev); }
+      if (mode === 'mastered') fireRelics(B, 'onMastered', ev);
+      const targets = () => (fx.all ? alive(B) : f && !f.dead ? [f] : []);
+      if (fx.dmg && !B.over) {
+        for (let k = 0; k < (fx.hits || 1); k++) {
+          const ts = targets();
+          if (!ts.length) break;
+          if (ts.length > 1) ev.push({ t: 'sweep' });
+          ts.forEach(t => hurtFoe(B, t, heroAttack(B, fx.dmg, t), ev));
+          if (B.over) break;
+        }
+      }
+      if (!B.over) targets().forEach(t => applyStatus(B, t, fx, ev));
+      if (!B.over) applySelf(B, fx, ev);
+      else if (fx.heal) healHero(B, fx.heal, ev);
+      (goesAway ? B.exhaust : B.discard).push(card);
+      ev.push({ t: 'settle', u: card.u, exhaust: !!goesAway, disc: B.discard.length });
+      return ev;
+    }
+
+    // The guardian's question. Right → it loses its next action.
+    function answerAsk(B, uid, right) {
+      const ev = [], f = foeBy(B, uid);
+      if (!f) return ev;
+      f.askDue = false;
+      if (right) { f.stun = 1; ev.push({ t: 'stun', uid, foe: foeSnap(f) }); }
+      return ev;
+    }
+
+    function endTurn(B) {
+      const ev = [];
+      if (B.over) return ev;
+      const h = B.hero;
+      ev.push({ t: 'endTurn' });
+      if (h.weak > 0) h.weak--;
+      while (B.hand.length) B.discard.push(B.hand.pop());
+      ev.push({ t: 'discardHand', disc: B.discard.length, hero: heroSnap(B) });
+      const vulnBefore = h.vuln;
+      for (const f of B.foes) {
+        if (f.dead) continue;
+        if (f.block) { f.block = 0; ev.push({ t: 'foeSync', foe: foeSnap(f) }); }
+        if (f.burn > 0) { const n = f.burn; f.burn--; hurtFoe(B, f, n, ev, 'burn'); }
+        if (B.over) return ev;
+        if (f.dead) continue;
+        if (f.stun > 0) {
+          f.stun--;
+          ev.push({ t: 'stunned', uid: f.uid });
+        } else {
+          foeAct(B, f, ev);
+          if (B.over) return ev;
+          if (f.dead) continue;
+          nextStep(B, f);
+        }
+        if (f.weak > 0) f.weak--;
+        if (f.vuln > 0) f.vuln--;
+        ev.push({ t: 'foeSync', foe: foeSnap(f) });
+      }
+      // vulnerable put on the hero this round must survive into the next one
+      if (h.vuln > 0 && h.vuln <= vulnBefore) h.vuln--;
+      if (B.turn >= ENRAGE_TURN) {
+        alive(B).forEach(f => { f.str += 2; ev.push({ t: 'foeStatus', uid: f.uid, k: 'str', n: 2, foe: foeSnap(f), rage: true }); });
+      }
+      startTurn(B, ev);
+      return ev;
+    }
+    function nextStep(B, f) {
+      const d = foeDef(f), n = d.pattern.length;
+      if (d.ai === 'random' && n > 1) f.step = (f.step + 1 + Math.floor(B.rng() * (n - 1))) % n;
+      else f.step = (f.step + 1) % n;
+    }
+    function foeAct(B, f, ev) {
+      const s = stepOf(f), h = B.hero;
+      ev.push({ t: 'foeAct', uid: f.uid, step: s });
+      if (s.t === 'atk') {
+        const hits = s.hits || 1;
+        for (let k = 0; k < hits; k++) {
+          ev.push({ t: 'foeLunge', uid: f.uid, k });
+          hurtHero(B, foeAttack(B, f, s.v || 0), ev);
+          if (B.over) return;
+          if (h.thorns > 0) hurtFoe(B, f, h.thorns, ev, 'thorns');
+          if (f.dead || B.over) return;
+        }
+      }
+      if (s.t === 'blk' || s.block) {
+        f.block += Math.round((s.t === 'blk' ? s.v || 0 : s.block) * (1 + 0.1 * B.heat));
+        ev.push({ t: 'foeBlock', uid: f.uid, foe: foeSnap(f) });
+      }
+      if (s.str) { f.str += s.str; ev.push({ t: 'foeStatus', uid: f.uid, k: 'str', n: s.str, foe: foeSnap(f) }); }
+      ['weak', 'vuln'].forEach(k => {
+        if (s[k]) { h[k] += s[k]; ev.push({ t: 'heroStatus', k, n: s[k], bad: true, hero: heroSnap(B) }); }
+      });
+      const burn = s.t === 'burn' ? s.v || s.burn : s.burn;
+      if (burn) { h.burn += burn; ev.push({ t: 'heroStatus', k: 'burn', n: burn, bad: true, hero: heroSnap(B) }); }
+    }
+
+    /* ----- the map ----- */
+    // Floors 0-6. Neighbouring floors are joined by a "staircase" walk, which
+    // gives every node a way in and a way out and can never cross two paths.
+    function makeMap(seed, regionId) {
+      const rng = makeRng(hashSeed(seed, regionId, 'map'));
+      const widths = [rint(rng, 2, 3), rint(rng, 3, 4), rint(rng, 3, 4), rint(rng, 3, 4), 3, 2, 1];
+      const map = widths.map((w, f) => Array.from({ length: w }, (_, i) => ({
+        k: f === 0 ? 'battle' : f === 5 ? 'camp' : f === 6 ? 'boss' : '',
+        x: w === 1 ? 0.5 : (i + 0.5) / w + (rng() - 0.5) * 0.35 / w,
+        y: f === 6 || f === 0 ? 0 : (rng() - 0.5) * 0.3,
+        to: [],
+      })));
+      for (let f = 0; f < 6; f++) {
+        const n = map[f].length, m = map[f + 1].length;
+        let i = 0, j = 0;
+        map[f][0].to.push(0);
+        while (i < n - 1 || j < m - 1) {
+          const canI = i < n - 1, canJ = j < m - 1;
+          const r = rng();
+          if (canI && canJ && r < 0.45) { i++; j++; }
+          else if (canI && (!canJ || r < 0.72)) i++;
+          else j++;
+          map[f][i].to.push(j);
+        }
+      }
+      // kinds for floors 1-4
+      const plan = [
+        ['puzzle', 'battle', 'battle', rng() < 0.5 ? 'merchant' : 'battle'],
+        ['battle', 'puzzle', rng() < 0.5 ? 'elite' : 'battle', 'battle'],
+        ['elite', 'battle', 'puzzle', 'treasure'],
+        ['battle', 'merchant', rng() < 0.5 ? 'elite' : 'battle'],
+      ];
+      for (let f = 1; f <= 4; f++) {
+        const kinds = shuffle(rng, plan[f - 1].slice(0, map[f].length));
+        map[f].forEach((n, i) => { n.k = kinds[i]; });
+      }
+      // every starting point must be able to reach a puzzle chamber by floor 4
+      map[0].forEach(start => {
+        let layer = start.to, found = false, last = null;
+        for (let f = 1; f <= 3 && !found; f++) {
+          found = layer.some(i => map[f][i].k === 'puzzle');
+          last = { f, layer };
+          layer = [...new Set(layer.flatMap(i => map[f][i].to))];
+        }
+        if (!found) map[last.f][last.layer[0]].k = 'puzzle';
+      });
+      return map;
+    }
+    // Nodes the player may step onto next.
+    function openNodes(map, path) {
+      const f = path.length;
+      if (f >= FLOORS) return [];
+      return f === 0 ? map[0].map((_, i) => i) : map[f - 1][path[f - 1]].to.slice();
+    }
+    function pathValid(map, path) {
+      const walked = [];
+      return path.length < FLOORS && path.every(i => {
+        const ok = openNodes(map, walked).includes(i);
+        walked.push(i);
+        return ok;
+      });
+    }
+
+    /* ----- encounters & offers ----- */
+    const HP_BUDGET = [38, 58, 66];
+    function encounter(region, floor, kind, rng) {
+      if (kind === 'boss') return [region.boss];
+      if (kind === 'elite') return [pick(rng, region.elites)];
+      const avg = id => { const h = ENEMIES()[id].hp; return (h[0] + h[1]) / 2; };
+      const budget = HP_BUDGET[region.no - 1] * (floor === 0 ? 0.75 : 0.95 + floor * 0.09);
+      const out = [];
+      let sum = 0;
+      const cap = floor === 0 ? 2 : 3;
+      while (out.length < cap) {
+        const fits = region.enemies.filter(id => sum + avg(id) <= budget * 1.15 && out.filter(o => o === id).length < 2);
+        if (!fits.length) break;
+        const id = pick(rng, fits);
+        out.push(id); sum += avg(id);
+        if (sum >= budget * 0.8) break;
+      }
+      if (!out.length) out.push(region.enemies.slice().sort((a, b) => avg(a) - avg(b))[0]);
+      return out;
+    }
+    const RARITY_W = { common: 62, rare: 30, epic: 8 };
+    const RARITY_W_HI = { common: 30, rare: 50, epic: 20 };
+    function offerCards(region, n, rng, o = {}) {
+      const tiers = region.tiers && region.tiers.length ? region.tiers : [1];
+      const have = new Set(o.deck || []);
+      const pool = CARDS().filter(c => c.rarity !== 'starter' && tiers.includes(c.tier) && (!o.rarity || o.rarity.includes(c.rarity)));
+      const W = o.high ? RARITY_W_HI : RARITY_W;
+      const out = [];
+      while (out.length < n) {
+        const left = pool.filter(c => !out.includes(c.id));
+        if (!left.length) break;
+        const w = left.map(c => (W[c.rarity] || 1) * (have.has(c.id) ? 0.15 : 1) *
+          (c.tier === tiers[0] ? 1 : 0.33) *
+          (out.length === n - 1 && !out.some(id => cardDef(id).kind === 'attack') && c.kind === 'attack' ? 3 : 1));
+        let r = rng() * w.reduce((a, b) => a + b, 0), i = 0;
+        while (i < left.length - 1 && (r -= w[i]) > 0) i++;
+        out.push(left[i].id);
+      }
+      return out;
+    }
+    function offerRelic(owned, rng, skip = []) {
+      const W = { common: 60, rare: 30, epic: 10 };
+      const pool = RELICS().filter(r => !owned.includes(r.id) && !skip.includes(r.id));
+      if (!pool.length) return null;
+      let r = rng() * pool.reduce((s, x) => s + (W[x.rarity] || 30), 0);
+      for (const x of pool) { r -= W[x.rarity] || 30; if (r <= 0) return x.id; }
+      return pool[pool.length - 1].id;
+    }
+    function starterDeck() {
+      return CARDS().filter(c => c.rarity === 'starter').map(c => ({ id: c.id, up: false }));
+    }
+
+    return { hashSeed, makeRng, rint, pick, shuffle, baseFx, costOf, fxFor, needsTarget, newBattle, startBattle,
+      playCard, endTurn, answerAsk, canPlay, costNow, isMastered, bonusOf, intentOf, heroAttack, alive, foeBy, passiveOf,
+      makeMap, openNodes, pathValid, encounter, offerCards, offerRelic, starterDeck, heroSnap, foeSnap,
+      _killAll: B => { const ev = []; alive(B).slice().forEach(f => killFoe(B, f, ev)); return ev; } };
+  })();
+
+  /* ================================================================
+     2. ORNAMENT — every picture in the UI is inline SVG built here.
+     All strings are constants or numbers; nothing from data or the save is
+     ever concatenated into markup.
+     ================================================================ */
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  let svgSeq = 0;
+  function svgEl(viewBox, inner, cls) {
+    const s = document.createElementNS(SVG_NS, 'svg');
+    s.setAttribute('viewBox', viewBox);
+    s.setAttribute('aria-hidden', 'true');
+    s.setAttribute('focusable', 'false');
+    if (cls) s.setAttribute('class', cls);
+    s.innerHTML = inner;
+    return s;
+  }
+  const safeHex = c => (/^#[0-9a-f]{3,8}$/i.test(c || '') ? c : '#c79a4b');
+
+  /* ----- icons (24 grid, currentColor) ----- */
+  const L = d => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const F = (d, o) => `<path d="${d}" fill="currentColor"${o ? ` opacity="${o}"` : ''}/>`;
+  const C = (x, y, r, fill) => (fill ? `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor"/>` :
+    `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="currentColor" stroke-width="1.5"/>`);
+  const ICONS = {
+    // intents, statuses, card kinds
+    attack: F('M20.5 3.5l-1.2 5.2-8.6 8.4-3.8-3.8 8.4-8.6z') + L('M5.2 12.6l6.2 6.2M7.6 16.4L4 20'),
+    guard: F('M12 2.8l7.6 2.7v5.8c0 4.7-3.1 8.1-7.6 10-4.5-1.9-7.6-5.3-7.6-10V5.5z', .28) + L('M12 2.8l7.6 2.7v5.8c0 4.7-3.1 8.1-7.6 10-4.5-1.9-7.6-5.3-7.6-10V5.5zM12 6.5v10.5M8.4 10.2h7.2'),
+    skill: L('M2.5 12C5 7.8 8.2 5.7 12 5.7s7 2.1 9.5 6.3c-2.5 4.2-5.7 6.3-9.5 6.3S5 16.2 2.5 12z') + C(12, 12, 3) + C(12, 12, 1.1, 1),
+    power: C(12, 12, 4) + F('M12 1.5l1.7 4.6h-3.4zM12 22.5l-1.7-4.6h3.4zM1.5 12l4.6-1.7v3.4zM22.5 12l-4.6 1.7v-3.4zM4.6 4.6l4.4 2-2.4 2.4zM19.4 19.4l-4.4-2 2.4-2.4zM4.6 19.4l2-4.4 2.4 2.4zM19.4 4.6l-2 4.4-2.4-2.4z'),
+    burn: F('M12.5 2c.6 3.4 5.7 5.7 5.7 11.2A6.3 6.3 0 0 1 12 21.5a6.3 6.3 0 0 1-6.2-6.4c0-2.8 1.5-4.5 2.6-6 .2 1.5.8 2.4 1.7 2.9C9.8 8.1 10.3 4.5 12.5 2z') ,
+    weak: L('M5 4l5.5 6-2 2.6 5.5 7.4M19 5l-4 4.5M20 11.5h-4M8 20l-3-2.5') + F('M14 20l.6-4 3.2 2.3z'),
+    vuln: L('M12 2.8l7.6 2.7v5.8c0 4.7-3.1 8.1-7.6 10-4.5-1.9-7.6-5.3-7.6-10V5.5z') + L('M13 3.5l-3 5.5 4.5 2.5-4 9'),
+    str: F('M12 3l6.5 7h-3.7v4.2H9.2V10H5.5z') + L('M8 18h8M9.5 21h5'),
+    thorns: L('M12 21V3M12 8L7 4.5M12 8l5-3.5M12 13.5L5.5 10M12 13.5l6.5-3.5M12 19l-6-3.5M12 19l6-3.5'),
+    stun: L('M12 12a1.5 1.5 0 1 1 1.5 1.5A4 4 0 1 1 16 10a6.5 6.5 0 1 1-6.5-5.5'),
+    energy: F('M13.5 2L5 13.5h5.5L9 22l9.5-12.5H13z'),
+    heart: F('M12 20.5C5.5 16 3 12.7 3 9.2A4.7 4.7 0 0 1 7.7 4.5c1.8 0 3.4 1 4.3 2.6.9-1.6 2.5-2.6 4.3-2.6A4.7 4.7 0 0 1 21 9.2c0 3.5-2.5 6.8-9 11.3z'),
+    draw: L('M7 3.5h10v14H7zM4.5 6.5v14h10') + F('M12 7l2.2 3.5L12 14l-2.2-3.5z'),
+    discard: L('M6 6.5l9.5-2.6 3.7 13.6-9.6 2.6zM4 9.5l-1 .3 3 11') + L('M10 10.5l5 5M14.8 9.2l-4 6.8'),
+    // map nodes
+    battle: L('M4 4l11.5 11.5M20 4L8.5 15.5M13.5 17.5l4-4M10.5 17.5l-4-4M16.5 16.5L20 20M7.5 16.5L4 20'),
+    elite: F('M12 3c-2 2.6-5.5 2.6-8 1.5.2 3.2.5 5 1.2 7C6.6 15.5 9 19 12 21.5c3-2.5 5.4-6 6.8-10 .7-2 1-3.8 1.2-7-2.5 1.1-6 1.1-8-1.5z', .3) + L('M12 3c-2 2.6-5.5 2.6-8 1.5.2 3.2.5 5 1.2 7C6.6 15.5 9 19 12 21.5c3-2.5 5.4-6 6.8-10 .7-2 1-3.8 1.2-7-2.5 1.1-6 1.1-8-1.5zM7.5 10l3 1.5M16.5 10l-3 1.5M10 16h4'),
+    puzzle: C(12, 12, 8.5) + C(12, 12, 4.5) + L('M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4') + F('M12 9.8l2.2 2.2-2.2 2.2L9.8 12z'),
+    camp: F('M12 3c.5 2.8 4.3 4.6 4.3 8.9A4.3 4.3 0 0 1 12 16.3a4.3 4.3 0 0 1-4.3-4.4c0-2 1-3.2 1.9-4.3.2 1.1.6 1.7 1.2 2.1C10.7 7.3 10.7 5 12 3z') + L('M4 20.5l16-4M4 16.5l16 4'),
+    merchant: L('M12 3v17.5M8 20.5h8M4.5 6.5h15M4.5 6.5L2 13h5zM19.5 6.5L17 13h5z') + F('M2 13h5a2.5 2.5 0 0 1-5 0zM17 13h5a2.5 2.5 0 0 1-5 0z') + C(12, 4, 1.2, 1),
+    treasure: L('M3.5 11V8.5A4 4 0 0 1 7.5 4.5h9a4 4 0 0 1 4 4V11M3 11h18v8.5H3zM7 4.5V19.5M17 4.5V19.5') + F('M10 9.5h4v5l-2 1.5-2-1.5z'),
+    boss: F('M3 8l4 3 5-7.5 5 7.5 4-3-1.8 9H4.8z', .3) + L('M3 8l4 3 5-7.5 5 7.5 4-3-1.8 9H4.8zM5.5 20.5h13') + C(12, 13, 1.6, 1),
+    // chrome
+    coin: C(12, 12, 8.7) + C(12, 12, 6) + F('M12 8l1.2 2.7 2.8.3-2.1 1.9.6 2.9L12 14.3l-2.5 1.5.6-2.9L8 11l2.8-.3z'),
+    sound: F('M4 9.5h3.5L12 5.5v13l-4.5-4H4z') + L('M15 9.3a4 4 0 0 1 0 5.4M17.5 6.8a7.5 7.5 0 0 1 0 10.4'),
+    info: C(12, 12, 8.7) + L('M12 11v5.5') + C(12, 7.8, 1, 1),
+    book: L('M12 6c-2-1.5-5-2-8.5-1.8v13.6c3.5-.2 6.5.3 8.5 1.8 2-1.5 5-2 8.5-1.8V4.2C17 4 14 4.5 12 6zM12 6v13.6'),
+    menu: L('M4.5 7h15M4.5 12h15M4.5 17h15'),
+    close: L('M6 6l12 12M18 6L6 18'),
+    lock: L('M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5') + F('M5.5 10.5h13v10h-13z', .3) + L('M5.5 10.5h13v10h-13zM12 14.5v2.5'),
+    film: L('M3.5 5h17v14h-17zM7.5 5v14M16.5 5v14M3.5 9.7h4M3.5 14.3h4M16.5 9.7h4M16.5 14.3h4'),
+    play: F('M8 5l11 7-11 7z'),
+    arrow: L('M5 12h14M13 6l6 6-6 6'),
+    check: L('M5 12.5l4.5 4.5L19 7'),
+    trash: L('M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5'),
+    up: L('M12 20V5M6 11l6-6 6 6'),
+    hand: F('M9 11V4.5a1.5 1.5 0 0 1 3 0V10l5.5 1.2c1.3.3 2 1.2 1.8 2.5l-.8 4.8a3 3 0 0 1-3 2.5h-3.7a3 3 0 0 1-2.3-1L5.5 15.5c-1-1.3.6-2.8 1.9-1.9L9 14.8z'),
+    // relics
+    scarab: L('M12 7v13M12 7c-3.5 0-5.5 2.8-5.5 6.5S9 20.5 12 20.5s5.5-3.3 5.5-7S15.5 7 12 7zM6.8 11L3.5 9M6.5 14.5H3M7.5 17.8L4.5 20M17.2 11l3.3-2M17.5 14.5H21M16.5 17.8l3 2.2') + C(12, 5, 2),
+    eye: L('M2.5 11C5 7.5 8.2 6 12 6s7 1.5 9.5 5c-2.5 3.5-5.7 5-9.5 5s-7-1.5-9.5-5zM9.5 15.8L8 21M14 15.9c.5 2.6 2 4 4.5 4.1M3 6c2.5-2.3 5.5-3.3 9-3.3s6.5 1 9 3.3') + C(12, 11, 2.3, 1),
+    ankh: L('M12 11.5c-2.5-2-4-4-4-5.7a4 4 0 0 1 8 0c0 1.7-1.5 3.7-4 5.7zM12 11.5V21.5M5.5 13.5h13'),
+    lotus: L('M12 4c2.5 3 3.5 5.5 3.5 8.2S14 17.5 12 19c-2-1.5-3.5-4.1-3.5-6.8S9.5 7 12 4zM8.7 9.5C6.5 8.3 4.7 8 3 8.2c.3 5 3.5 9 9 10.8M15.3 9.5c2.2-1.2 4-1.5 5.7-1.3-.3 5-3.5 9-9 10.8M5 21.5h14'),
+    feather: L('M4 20.5C8 13 12.5 8.5 18 6M6.5 16.5c-1-6 4-12.5 13.5-13.5.5 8-4 14.5-11.5 13.5zM9.5 12.5L9 9.5M12.5 9.7l-.2-3.2M11.5 14l3.5.3M14.5 11l3.3.2'),
+    mask: F('M5 4.5c4.5-1.7 9.5-1.7 14 0 .5 7-1.5 13-7 17-5.5-4-7.5-10-7-17z', .28) + L('M5 4.5c4.5-1.7 9.5-1.7 14 0 .5 7-1.5 13-7 17-5.5-4-7.5-10-7-17zM8 10c1-.8 2-.8 3 0M13 10c1-.8 2-.8 3 0M12 10.5V14M9.5 17c1.6-1 3.4-1 5 0'),
+    jade: C(12, 12, 8.7) + C(12, 12, 3) + L('M12 3.3v3M12 17.7v3M3.3 12h3M17.7 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2'),
+    sun: C(12, 12, 4.2, 1) + L('M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2'),
+    moon: F('M15.5 3A9.3 9.3 0 1 0 21 15.8 8 8 0 0 1 15.5 3z') + F('M18.5 7l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z'),
+    lamp: L('M3 11.5c2 .2 3.5 1 4.5 2.5h9c1.5 0 3-1.2 3.5-3l1.5-.5M7.5 14c0 2.5 1.7 4 4.5 4s4.7-1.5 4.7-4M9.5 18l-1.5 3h8l-1.5-3M9 14c.3-2 1.5-3 3-3s2.7 1 3 3M12 11V9') + F('M3 9.5c-1-1.6.6-2.3.3-4 1.7 1 2.2 2.9.7 4z'),
+    key: C(8, 8, 4.5) + L('M11.2 11.2L20 20M16.5 16.5l2.5-2.5M18.5 18.5l2-2') + C(8, 8, 1.3, 1),
+    compass: C(12, 12, 8.7) + F('M16.5 7.5l-3 6-6 3 3-6z') + L('M12 3.3v1.5M12 19.2v1.5M3.3 12h1.5M19.2 12h1.5'),
+    hourglass: L('M6 3h12M6 21h12M7.5 3c0 5 4.5 6 4.5 9s-4.5 4-4.5 9M16.5 3c0 5-4.5 6-4.5 9s4.5 4 4.5 9') + F('M9.5 7h5L12 10.5zM8.7 20c.5-2.5 2-3.5 3.3-3.5s2.8 1 3.3 3.5z'),
+    dagger: F('M20.5 3.5l-2 6-8 7.5-3.5-3.5L14.5 5.5z') + L('M5.5 12l6.5 6.5M7.7 16.3L4 20'),
+    scroll: L('M6 4h11a2.5 2.5 0 0 1 2.5 2.5V8H15M6 4a2 2 0 0 0-2 2v2h4M8 6v12.5A2.5 2.5 0 0 1 5.5 21H15a2.5 2.5 0 0 0 2.5-2.5V8M10.5 11h4.5M10.5 14.5H15'),
+  };
+  const icon = (name, cls) => svgEl('0 0 24 24', ICONS[name] || ICONS.info, 'rl-i' + (cls ? ' ' + cls : ''));
+
+  /* ----- card art: a rosette grown from the card id, so no two plates match ----- */
+  function star(cx, cy, r, n, k, rot) {
+    const pt = i => {
+      const a = rot + (i / n) * Math.PI * 2;
+      return (cx + Math.cos(a) * r).toFixed(1) + ' ' + (cy + Math.sin(a) * r).toFixed(1);
+    };
+    let d = '';
+    const g = (a, b) => (b ? g(b, a % b) : a);
+    const loops = g(n, k);
+    for (let s = 0; s < loops; s++) {
+      for (let i = 0; i <= n / loops; i++) d += (i ? 'L' : 'M') + pt((s + i * k) % n);
+      d += 'Z';
+    }
+    return d;
+  }
+  function sigil(id) {
+    const rng = Engine.makeRng(Engine.hashSeed('sigil', id));
+    const n = [6, 7, 8, 9, 10, 12][Math.floor(rng() * 6)];
+    const k = 2 + Math.floor(rng() * (Math.floor((n - 1) / 2) - 1));
+    const rot = -Math.PI / 2;
+    const p = (d, w, o) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" opacity="${o}"/>`;
+    let s = p(star(0, 0, 46, n, k, rot), 0.9, 0.75) + p(star(0, 0, 46, n, 1, rot), 0.6, 0.45);
+    s += p(star(0, 0, 33, n, Math.max(2, k - 1), rot + Math.PI / n), 0.7, 0.55);
+    let petals = '';
+    const petal = 1 + Math.floor(rng() * 3);
+    const inner = rng() < 0.5 ? 20 : 25;
+    for (let i = 0; i < n; i++) {
+      const deg = (i / n) * 360;
+      petals += `<g transform="rotate(${deg.toFixed(1)})">` + (petal) + '</g>';
+    }
+    const shape = { 1: `<path d="M0 -46Q7 -34 0 ${-inner}Q-7 -34 0 -46Z" fill="none" stroke="currentColor" stroke-width=".7" opacity=".7"/>`,
+      2: '<circle cx="0" cy="-39" r="3.2" fill="currentColor" opacity=".55"/><path d="M0 -56L2 -50L0 -47L-2 -50Z" fill="currentColor" opacity=".6"/>',
+      3: `<path d="M-6 -30Q0 -54 6 -30" fill="none" stroke="currentColor" stroke-width=".7" opacity=".75"/><circle cx="0" cy="-52" r="1.5" fill="currentColor" opacity=".7"/>` };
+    s += petals.replace(/>([123])<\/g>/g, (_, x) => '>' + shape[x] + '</g>');
+    s += '<circle r="50" fill="none" stroke="currentColor" stroke-width=".5" opacity=".5"/><circle r="17.5" fill="var(--k-deep)" stroke="currentColor" stroke-width="1"/>';
+    return s;
+  }
+
+  // One window shape per kind — the silhouette alone tells attack from guard.
+  const WINDOW = {
+    attack: 'M44 176V108C44 82 70 66 100 44C130 66 156 82 156 108V176Z',
+    guard: 'M66 52H134L160 80V146L134 176H66L40 146V80Z',
+    skill: 'M100 46A66 66 0 1 1 99.9 46Z',
+    power: 'M100 42L118 62L145 58L143 86L166 104L148 124L154 152L126 154L110 178H90L74 154L46 152L52 124L34 104L57 86L55 58L82 62Z',
+  };
+  const CORNER = '<path d="M9 40V20Q9 9 20 9H40" /><path d="M14 46V24Q14 14 24 14H46" stroke-width=".7" opacity=".7"/><path d="M14 14Q26 16 27 27Q16 26 14 14Z" fill="var(--c-gold)" fill-opacity=".35" stroke-width=".8"/><circle cx="31" cy="31" r="1.7" fill="var(--c-gold)" stroke="none"/>';
+  function plate(kind) {
+    const u = 'rlg' + (++svgSeq);
+    const w = WINDOW[kind] || WINDOW.skill;
+    const corners = [['', 1], ['translate(200 0) scale(-1 1)', 1], ['translate(0 290) scale(1 -1)', 1], ['translate(200 290) scale(-1 -1)', 1]]
+      .map(c => `<g transform="${c[0]}">${CORNER}</g>`).join('');
+    return `<defs>
+      <linearGradient id="${u}a" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#2a201a"/><stop offset=".45" stop-color="#17110e"/><stop offset="1" stop-color="#0d0a09"/></linearGradient>
+      <radialGradient id="${u}b" cx=".5" cy=".42" r=".62"><stop offset="0" stop-color="var(--k-lit)"/><stop offset=".55" stop-color="var(--k-mid)"/><stop offset="1" stop-color="var(--k-deep)"/></radialGradient>
+      <linearGradient id="${u}c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe7b0"/><stop offset=".35" stop-color="var(--c-gold)"/><stop offset=".65" stop-color="#8a6430"/><stop offset="1" stop-color="#e9cd8b"/></linearGradient>
+      </defs>
+      <rect x="1.5" y="1.5" width="197" height="287" rx="11" fill="url(#${u}a)" stroke="url(#${u}c)" stroke-width="3"/>
+      <rect x="6" y="6" width="188" height="278" rx="7" fill="none" stroke="var(--k-mid)" stroke-width="1.2" opacity=".9"/>
+      <g fill="none" stroke="var(--c-gold)" stroke-width="1.3">${corners}</g>
+      <path d="${w}" fill="url(#${u}b)" stroke="url(#${u}c)" stroke-width="2.6"/>
+      <path d="${w}" fill="none" stroke="#fff3cf" stroke-width=".7" opacity=".35" transform="translate(100 110) scale(.93) translate(-100 -110)"/>
+      <path d="M22 226H76M124 226H178" stroke="var(--c-gold)" stroke-width=".9" opacity=".7"/>`;
+  }
+
+  /* ----- enemy medallions (used when there is no WebGL) ----- */
+  const BODIES = {
+    golem: '<path d="M50 14l12 6 2 12-6 6h-16l-6-6 2-12zM30 40l14-4h12l14 4 10 8 4 22-10 4-4-16-4 10 2 22H52l-2-14-2 14H32l2-22-4-10-4 16-10-4 4-22z"/>',
+    beetle: '<path d="M50 16c7 0 11 5 11 11l-3 5h-16l-3-5c0-6 4-11 11-11zM34 36h32c7 8 9 18 7 29-2 13-11 22-23 24-12-2-21-11-23-24-2-11 0-21 7-29z"/><path d="M27 42L13 33M25 55H9M28 70l-13 9M73 42l14-9M75 55h16M72 70l13 9M44 17L36 8M56 17l8-9" fill="none" stroke-width="4" stroke-linecap="round"/><path d="M50 37v50" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="2"/>',
+    serpent: '<path d="M50 5C61 5 67 11 68 20C82 25 88 40 78 54C73 61 64 64 60 69C74 69 90 73 90 83C90 93 70 97 50 97S10 93 10 83C10 73 26 69 40 69C36 64 27 61 22 54C12 40 18 25 32 20C33 11 39 5 50 5Z"/><path d="M50 40V70M42 46h16M41 52h18M43 58h14M45 64h10M24 81c12-5 40-5 52 0M20 87c14 5 46 5 60 0" fill="none" stroke="#000" stroke-opacity=".42" stroke-width="1.8"/><path d="M46 31l4 4 4-4" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="1.8"/>',
+    feline: '<path d="M28 12l12 12h20l12-12 4 24c0 12-6 20-14 24l14 12-2 18H26l-2-18 14-12c-8-4-14-12-14-24z"/><path d="M46 44h8l-4 5z" fill="#000" fill-opacity=".5"/>',
+    wraith: '<path d="M50 8c15 0 24 12 24 28 0 9 2 15 8 24l-10-2 4 16-12-7-3 19-11-11-11 11-3-19-12 7 4-16-10 2c6-9 8-15 8-24C26 20 35 8 50 8z"/><path d="M36 30c3-9 25-9 28 0 1 12-6 22-14 22s-15-10-14-22z" fill="#000" fill-opacity=".55"/>',
+    idol: '<path d="M26 12h48l-4 14 4 6v26l-8 8v8h12v14H22V74h12v-8l-8-8V32l4-6z"/><path d="M38 56h24v5H38z" fill="#000" fill-opacity=".5"/><path d="M34 12L50 3l16 9" fill="none" stroke-width="3"/>',
+    automaton: '<path d="M38 12h24v16l-5 5H43l-5-5zM30 36h40v28H30zM20 38h8v26h-8zM72 38h8v26h-8zM35 67h11v21H35zM54 67h11v21H54z"/><circle cx="50" cy="50" r="9" fill="#000" fill-opacity=".45"/><path d="M50 41v18M41 50h18M44 44l12 12M56 44L44 56" fill="none" stroke-width="1.6"/><path d="M50 12V5" fill="none" stroke-width="3"/>',
+    bird: '<path d="M50 12c8 0 13 6 13 13l9 5-9 3c1 5 4 9 9 12l20-12c0 24-12 40-30 44l-4 12-8-8-8 8-4-12C20 73 8 57 8 33l20 12c6-4 9-9 9-15 0-11 5-18 13-18z"/>',
+  };
+  const EYES = { golem: [[45, 26], [55, 26]], beetle: [[45, 25], [55, 25]], serpent: [[43, 19], [57, 19]], feline: [[41, 36], [59, 36]],
+    wraith: [[44, 34], [56, 34]], idol: [[39, 40], [61, 40]], automaton: [[45, 22], [55, 22]], bird: [[52, 22]] };
+  function medallion(look) {
+    const l = look || {}, u = 'rlm' + (++svgSeq);
+    const c1 = safeHex(l.c1), c2 = safeHex(l.c2), glow = safeHex(l.glow);
+    const body = BODIES[l.kind] || BODIES.idol;
+    // slanted slits, never round pupils: these are carvings with something lit inside
+    const eyes = (EYES[l.kind] || EYES.idol).map((e, i, all) => {
+      const tilt = all.length < 2 ? 12 : e[0] < 50 ? 16 : -16;
+      return `<circle cx="${e[0]}" cy="${e[1]}" r="8" fill="url(#${u}g)"/><path d="M-5 0Q0 -3 5 0Q0 2.4 -5 0Z" fill="#fffbe8" stroke="none" transform="translate(${e[0]} ${e[1]}) rotate(${tilt})"/>`;
+    }).join('');
+    let ticks = '';
+    for (let i = 0; i < 24; i++) ticks += `<path d="M60 4.5v${i % 2 ? 3 : 6}" transform="rotate(${i * 15} 60 60)"/>`;
+    const crest = l.crest ? `<path d="${star(60, 60, 47, 12, 5, 0)}" fill="none" stroke="${glow}" stroke-width=".6" opacity=".5"/>` : '';
+    return svgEl('0 0 120 120', `<defs>
+      <radialGradient id="${u}b" cx=".5" cy=".4" r=".65"><stop offset="0" stop-color="${c2}" stop-opacity=".55"/><stop offset=".7" stop-color="#120d0c"/><stop offset="1" stop-color="#070505"/></radialGradient>
+      <linearGradient id="${u}f" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="${c2}"/><stop offset=".35" stop-color="${c1}"/><stop offset="1" stop-color="#0b0808"/></linearGradient>
+      <radialGradient id="${u}g"><stop offset="0" stop-color="${glow}"/><stop offset=".4" stop-color="${glow}" stop-opacity=".55"/><stop offset="1" stop-color="${glow}" stop-opacity="0"/></radialGradient>
+      <linearGradient id="${u}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe7b0"/><stop offset=".5" stop-color="#8a6430"/><stop offset="1" stop-color="#e9cd8b"/></linearGradient></defs>
+      <circle cx="60" cy="60" r="57" fill="#0c0908" stroke="url(#${u}r)" stroke-width="2.5"/>
+      <g stroke="#c99a4a" stroke-width="1" opacity=".8">${ticks}</g>
+      <circle cx="60" cy="60" r="48" fill="url(#${u}b)" stroke="url(#${u}r)" stroke-width="1.5"/>${crest}
+      <g transform="translate(17 18) scale(.86)" fill="url(#${u}f)" stroke="${c2}" stroke-width="1.1" stroke-linejoin="round">${body}</g>
+      <g transform="translate(17 18) scale(.86)">${eyes}</g>`, 'rl-medal');
+  }
+
+  /* ----- vistas: the drawn backdrop, also the region plates on the title ----- */
+  function vista(id) {
+    const v = vistaSvg(id);
+    v.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+    return v;
+  }
+  function vistaSvg(id) {
+    const u = 'rlv' + (++svgSeq);
+    const g = (n, stops, v) => `<linearGradient id="${u}${n}" x1="0" y1="0" x2="0" y2="1">` +
+      stops.map(s => `<stop offset="${s[0]}" stop-color="${s[1]}"${s[2] !== undefined ? ` stop-opacity="${s[2]}"` : ''}/>`).join('') + '</linearGradient>' + (v || '');
+    const rg = (n, stops) => `<radialGradient id="${u}${n}">` +
+      stops.map(s => `<stop offset="${s[0]}" stop-color="${s[1]}" stop-opacity="${s[2]}"/>`).join('') + '</radialGradient>';
+    const url = n => `url(#${u}${n})`;
+    if (id === 'jungle') {
+      const leaf = (x, y, r, s) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})"><path d="M0 0C30 -20 90 -30 150 0C90 22 30 18 0 0Z"/><path d="M0 0L150 0" stroke="#0d3227" stroke-width="2"/></g>`;
+      return svgEl('0 0 800 600', `<defs>${g('s', [[0, '#04110f'], [.45, '#0f3f38'], [.8, '#4f9c84'], [1, '#98cdb0']])}
+        ${g('m', [[0, '#a9e0c6', 0], [.5, '#a9e0c6', .5], [1, '#a9e0c6', 0]])}${g('t', [[0, '#3c6b5a'], [1, '#0f2b26']])}${g('n', [[0, '#1a4438'], [1, '#071511']])}
+        ${rg('g', [[0, '#e6ffe0', .9], [.3, '#a7f0c4', .4], [1, '#a7f0c4', 0]])}</defs>
+        <rect width="800" height="600" fill="${url('s')}"/><circle cx="410" cy="250" r="250" fill="${url('g')}"/>
+        <g class="rl-v1"><path d="M0 400C90 330 160 360 240 320C330 280 420 350 520 310C620 280 700 340 800 300V600H0Z" fill="#2c6455" opacity=".7"/>
+        <path d="M270 470V430H300V390H330V350H358V312H382V286H438V312H462V350H490V390H520V430H550V470Z" fill="${url('t')}"/>
+        <path d="M396 470V312H424V470Z" fill="#6fae93" opacity=".5"/><path d="M398 312V294H422V312Z" fill="#06120f"/><path d="M376 286L380 268H440L444 286Z" fill="#33604f"/></g>
+        <rect y="360" width="800" height="120" fill="${url('m')}"/>
+        <g class="rl-v2"><path d="M0 470C120 440 180 480 300 465C420 450 560 485 800 450V600H0Z" fill="${url('n')}"/>
+        <path d="M96 600V210C96 190 122 190 122 210V600ZM690 600V180C690 158 724 158 724 180V600Z" fill="#0a211b"/>
+        <path d="M122 260C170 250 190 300 184 380M690 240C640 236 610 280 618 350" fill="none" stroke="#123a2e" stroke-width="5"/></g>
+        <g class="rl-v3" fill="#04100d">${leaf(-20, 560, -38, 1.7)}${leaf(-30, 480, -14, 1.5)}${leaf(-10, 610, -62, 1.8)}${leaf(820, 560, 216, 1.8)}${leaf(830, 470, 192, 1.5)}${leaf(800, 620, 240, 1.9)}${leaf(-20, 40, 24, 1.5)}${leaf(820, 30, 158, 1.6)}</g>`, 'rl-vista');
+    }
+    if (id === 'bazaar') {
+      let stars = '', wins = '';
+      const r = Engine.makeRng(77);
+      for (let i = 0; i < 70; i++) stars += `<circle cx="${(r() * 800).toFixed(0)}" cy="${(r() * 330).toFixed(0)}" r="${(0.5 + r() * 1.3).toFixed(1)}" opacity="${(0.3 + r() * 0.7).toFixed(2)}"/>`;
+      for (let i = 0; i < 26; i++) { const x = 60 + r() * 680, y = 400 + r() * 90; wins += `<path d="M${x.toFixed(0)} ${y.toFixed(0)}v-9a4 4 0 0 1 8 0v9z"/>`; }
+      const dome = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-40 0V-26C-44 -56 -20 -66 0 -92C20 -66 44 -56 40 -26V0Z"/><path d="M-1.5 -92V-108H1.5V-92Z"/><path d="M0 -118a5 5 0 1 0 4 8a6 6 0 0 1 -4 -8z"/></g>`;
+      const minaret = (x, h) => `<path d="M${x - 11} 600V${600 - h}H${x + 11}V600ZM${x - 16} ${600 - h}H${x + 16}V${592 - h}H${x - 16}ZM${x - 8} ${592 - h}V${562 - h}C${x - 8} ${550 - h} ${x} ${548 - h} ${x} ${536 - h}C${x} ${548 - h} ${x + 8} ${550 - h} ${x + 8} ${562 - h}V${592 - h}Z"/>`;
+      return svgEl('0 0 800 600', `<defs>${g('s', [[0, '#050720'], [.5, '#1a2160'], [.82, '#4c3a86'], [1, '#b06a63']])}${g('a', [[0, '#1b2768'], [1, '#0a0e30']])}${g('b', [[0, '#141c4e'], [1, '#060820']])}
+        ${rg('g', [[0, '#fff3d0', .9], [.35, '#cbd2ff', .35], [1, '#8f9cf0', 0]])}${rg('l', [[0, '#ffcf7a', .95], [.3, '#ff9d3c', .5], [1, '#ff9d3c', 0]])}</defs>
+        <rect width="800" height="600" fill="${url('s')}"/><g fill="#eef0ff">${stars}</g>
+        <circle cx="520" cy="185" r="170" fill="${url('g')}"/><circle cx="520" cy="185" r="66" fill="#fbf0d2"/><circle cx="502" cy="172" r="12" fill="#e3d2ab" opacity=".5"/><circle cx="540" cy="205" r="18" fill="#e3d2ab" opacity=".4"/>
+        <g class="rl-v1" fill="${url('a')}"><path d="M0 600V450H90V430H170V460H250V420H330V445H430V425H540V455H620V432H720V452H800V600Z"/>${dome(210, 440, 1)}${dome(600, 440, .8)}${dome(400, 432, 1.45)}${minaret(300, 300)}${minaret(505, 330)}</g>
+        <g fill="#ffbf66" opacity=".85">${wins}</g>
+        <g class="rl-v2" fill="${url('b')}"><path d="M0 600V505H120V490H260V515H380V500H520V520H660V495H800V600Z"/>${dome(90, 500, .8)}${minaret(705, 260)}</g>
+        <g class="rl-v3"><path d="M0 0H800V600H748V330C790 250 760 130 640 96C560 74 470 60 400 14C330 60 240 74 160 96C40 130 10 250 52 330V600H0Z" fill="#050615"/>
+        <path d="M748 600V330C790 250 760 130 640 96C560 74 470 60 400 14C330 60 240 74 160 96C40 130 10 250 52 330V600" fill="none" stroke="#c79a4b" stroke-width="3" opacity=".7"/>
+        <g fill="#c79a4b"><path d="M176 92V190" stroke="#c79a4b" stroke-width="1.5"/><path d="M176 186l16 18-6 34h-20l-6-34z"/><path d="M624 92V150" stroke="#c79a4b" stroke-width="1.5"/><path d="M624 146l13 15-5 28h-16l-5-28z"/></g>
+        <circle cx="176" cy="214" r="70" fill="${url('l')}"/><circle cx="624" cy="170" r="58" fill="${url('l')}"/></g>`, 'rl-vista');
+    }
+    return svgEl('0 0 800 600', `<defs>${g('s', [[0, '#160c1c'], [.35, '#5a2a2c'], [.68, '#d07a3c'], [.85, '#f5c679'], [1, '#f8dca0']])}${g('a', [[0, '#e0a35a'], [1, '#8a4f28']])}${g('d', [[0, '#8f5227'], [1, '#4a2714']])}${g('e', [[0, '#4a2614'], [1, '#160b08']])}
+      ${rg('g', [[0, '#fff4cf', 1], [.2, '#ffd98a', .7], [1, '#ff9a4a', 0]])}</defs>
+      <rect width="800" height="600" fill="${url('s')}"/><circle cx="470" cy="352" r="270" fill="${url('g')}"/><circle cx="470" cy="352" r="42" fill="#ffd98c"/>
+      <g class="rl-v1"><path d="M170 430L330 220L490 430Z" fill="${url('a')}"/><path d="M330 220L490 430H372Z" fill="#6d3b20" opacity=".75"/><path d="M470 430L570 300L670 430Z" fill="#c98a4b"/><path d="M570 300L670 430H598Z" fill="#6d3b20" opacity=".7"/><path d="M60 430L130 340L200 430Z" fill="#b87840"/></g>
+      <g class="rl-v2"><path d="M0 430C120 395 220 430 340 418C470 404 600 440 800 402V600H0Z" fill="${url('d')}"/><path d="M0 500C160 450 300 500 430 480C580 458 680 500 800 470V600H0Z" fill="#5b2f18"/>
+      <path d="M430 480C400 500 380 520 372 560C330 520 250 500 160 482C250 490 340 492 430 480Z" fill="#8f5227" opacity=".55"/></g>
+      <g class="rl-v3" fill="${url('e')}"><path d="M0 0H110V24H96V600H0ZM800 0H690V24H704V600H800Z"/><path d="M0 24H122V40H0ZM800 24H678V40H800ZM0 560H118V600H0ZM800 560H682V600H800Z"/>
+      <path d="M0 600V572C180 540 300 590 470 566C620 548 700 580 800 562V600Z"/></g>
+      <g fill="none" stroke="#c98f4a" stroke-opacity=".28" stroke-width="2"><path d="M22 80V540M74 80V540M726 80V540M778 80V540"/><path d="M34 110h28M34 150c10-14 18-14 28 0M34 190h28v20H34zM48 236v40M36 250h24M34 310c10 14 18 14 28 0M48 340l14 24H34zM34 400h28M738 110h28M738 150c10-14 18-14 28 0M738 190h28v20h-28zM752 236v40M740 250h24M738 310c10 14 18 14 28 0M752 340l14 24h-28zM738 400h28"/></g>`, 'rl-vista');
+  }
+
+  // The hairline rule with a diamond that sits under every heading.
+  const rule = cls => svgEl('0 0 240 12', '<path d="M2 6H104M136 6H238" stroke="currentColor" stroke-width="1"/><path d="M120 1l5 5-5 5-5-5zM110 4l2 2-2 2-2-2zM130 4l2 2-2 2-2-2z" fill="currentColor"/>', 'rl-rule' + (cls ? ' ' + cls : ''));
+  const compassRose = () => svgEl('-60 -60 120 120', `<circle r="54" fill="none" stroke="currentColor" stroke-width=".8"/><circle r="46" fill="none" stroke="currentColor" stroke-width=".5" stroke-dasharray="2 3"/>
+    <path d="${star(0, 0, 46, 16, 7, 0)}" fill="none" stroke="currentColor" stroke-width=".35" opacity=".6"/>
+    <path d="M0 -52L7 -7L0 0L-7 -7ZM52 0L7 7L0 0L7 -7ZM0 52L-7 7L0 0L7 7ZM-52 0L-7 -7L0 0L-7 7Z" fill="currentColor" opacity=".55"/><path d="M0 -52L7 -7L0 0ZM52 0L7 7L0 0ZM0 52L-7 7L0 0ZM-52 0L-7 -7L0 0Z" fill="currentColor"/>`, 'rl-rose');
+
+  /* ================================================================
+     3. SHELL — save, stage layers, scopes, wrappers around the other modules
+     ================================================================ */
+  const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let speed = 1;            // __relicTest.fast() shortens every wait
+  let save = null;
+  let el = {};              // stage layers
+  let screen = '';          // current screen name
+  let shown = false;        // zone visible
+  let artTried = false;
+  let battle = null;        // live battle view, see section 5
+  let selRegion = 0;
+
+  /* ----- save ----- */
+  const clampInt = (v, a, b, d) => (Number.isFinite(Number(v)) ? Math.min(b, Math.max(a, Math.floor(Number(v)))) : d);
+  const strList = (a, ok) => (Array.isArray(a) ? [...new Set(a.filter(x => typeof x === 'string' && ok(x)))] : []);
+  function blankSave() {
+    return { v: 1, runs: 0, wins: 0, unlocked: 1, heat: {}, mastery: {}, seenCards: [], seenRelics: [], puz: {}, tut: {}, run: null };
+  }
+  function cleanPend(p) {
+    if (!p || typeof p !== 'object') return null;
+    const card = id => !!cardDef(id), relic = id => !!relicDef(id);
+    if (p.t === 'camp') return { t: 'camp' };
+    if (p.t === 'shop') {
+      const list = (a, ok) => (Array.isArray(a) ? a.filter(x => x && ok(x.id)).slice(0, 6)
+        .map(x => ({ id: x.id, price: clampInt(x.price, 0, 999, 50), sold: !!x.sold })) : []);
+      return { t: 'shop', cards: list(p.cards, card), relics: list(p.relics, relic), removed: !!p.removed };
+    }
+    if (p.t === 'reward') {
+      return { t: 'reward', from: ['battle', 'elite', 'puzzle', 'treasure'].includes(p.from) ? p.from : 'battle',
+        gold: clampInt(p.gold, 0, 999, 0), gems: clampInt(p.gems, 0, 99, 0), xp: clampInt(p.xp, 0, 999, 0),
+        stars: clampInt(p.stars, 0, 3, 0), relic: relic(p.relic) ? p.relic : null,
+        pickRelic: relic(p.pickRelic) ? p.pickRelic : null, cards: strList(p.cards, card).slice(0, 5) };
+    }
+    return null;
+  }
+  function cleanRun(r) {
+    if (!r || typeof r !== 'object') return null;
+    const region = regionDef(r.region);
+    if (!region || region.no > save.unlocked) return null;
+    const seed = clampInt(r.seed, 0, 4294967295, 0);
+    const path = Array.isArray(r.path) ? r.path.map(x => clampInt(x, 0, 9, 0)) : [];
+    if (!Engine.pathValid(Engine.makeMap(seed, region.id), path)) return null;
+    const deck = Array.isArray(r.deck) ? r.deck.filter(c => c && cardDef(c.id)).slice(0, 80).map(c => ({ id: c.id, up: !!c.up })) : [];
+    if (!deck.some(c => cardDef(c.id).kind === 'attack')) return null;
+    const max = clampInt(r.max, 10, 200, HERO_HP);
+    const st = r.stat || {};
+    return { region: region.id, heat: clampInt(r.heat, 0, 3, 0), seed, path, max, hp: clampInt(r.hp, 1, max, max),
+      gold: clampInt(r.gold, 0, 9999, 0), deck, relics: strList(r.relics, id => !!relicDef(id)), pend: cleanPend(r.pend),
+      miss: strList(r.miss, id => !!cardDef(id)), newMaster: strList(r.newMaster, id => !!cardDef(id)),
+      stat: { right: clampInt(st.right, 0, 9999, 0), wrong: clampInt(st.wrong, 0, 9999, 0), foes: clampInt(st.foes, 0, 999, 0),
+        xp: clampInt(st.xp, 0, 99999, 0), gems: clampInt(st.gems, 0, 9999, 0) } };
+  }
+  function loadSave() {
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { /* corrupt → fresh */ }
+    save = blankSave();
+    save.tut.seenIntro = {};
+    if (!raw || typeof raw !== 'object') return;
+    const n = Math.max(1, REGIONS().length);
+    save.runs = clampInt(raw.runs, 0, 1e6, 0);
+    save.wins = clampInt(raw.wins, 0, 1e6, 0);
+    save.unlocked = clampInt(raw.unlocked, 1, n, 1);
+    REGIONS().forEach(r => { const h = raw.heat && clampInt(raw.heat[r.id], 0, 4, 0); if (h) save.heat[r.id] = h; });
+    Object.keys(raw.mastery || {}).forEach(id => { if (cardDef(id)) save.mastery[id] = clampInt(raw.mastery[id], 0, MASTER_AT, 0); });
+    save.seenCards = strList(raw.seenCards, id => !!cardDef(id));
+    save.seenRelics = strList(raw.seenRelics, id => !!relicDef(id));
+    Object.keys(raw.puz || {}).slice(0, 12).forEach(k => {
+      const p = raw.puz[k];
+      if (/^[a-z]{3,12}$/.test(k) && p) save.puz[k] = { n: clampInt(p.n, 0, 1e6, 0), stars3: clampInt(p.stars3, 0, 1e6, 0), last: clampInt(p.last, 0, 1e9, 0) };
+    });
+    const t = raw.tut || {};
+    ['seenOpening', 'c1', 'c2', 'c3'].forEach(k => { if (t[k]) save.tut[k] = true; });
+    REGIONS().forEach(r => { if (t.seenIntro && t.seenIntro[r.id]) save.tut.seenIntro[r.id] = true; });
+    save.run = cleanRun(raw.run);
+  }
+  function persist() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* storage full or blocked: play on */ }
+  }
+  const masteredCount = () => Object.values(save.mastery).filter(n => n >= MASTER_AT).length;
+  const mastered = id => (save.mastery[id] || 0) >= MASTER_AT;
+  function sawCard(id) { if (!save.seenCards.includes(id)) save.seenCards.push(id); }
+
+  /* ----- DOM helper: strings become text nodes, never markup ----- */
+  function h(tag, cls, ...kids) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    kids.flat().forEach(k => { if (k !== null && k !== undefined && k !== false) e.append(k instanceof Node ? k : String(k)); });
+    return e;
+  }
+  function btn(cls, label, fn, ...kids) {
+    const b = h('button', cls, ...kids);
+    b.type = 'button';
+    if (label) b.setAttribute('aria-label', label);
+    b.addEventListener('click', e => { e.stopPropagation(); fn(e); });
+    return b;
+  }
+
+  /* ----- scopes: every timer and flow belongs to a screen and dies with it ----- */
+  let scope = null;
+  const newScope = () => ({ alive: true, timers: new Set(), cleanup: [] });
+  function endScope() {
+    if (!scope) return;
+    scope.alive = false;
+    scope.timers.forEach(clearTimeout);
+    scope.cleanup.forEach(fn => { try { fn(); } catch (e) { console.warn('relic cleanup', e); } });
+  }
+  function later(ms, fn) {
+    const s = scope;
+    const id = setTimeout(() => { s.timers.delete(id); if (s.alive) fn(); }, ms * speed);
+    s.timers.add(id);
+    return id;
+  }
+  const wait = ms => new Promise(r => later(ms, r));
+  // Await something another module promised: gives up after `max`, and never
+  // resumes at all if the player has moved to another screen meanwhile.
+  function until(p, max) {
+    const s = scope;
+    return new Promise(res => {
+      let done = false;
+      const f = v => { if (!done && s.alive) { done = true; res(v); } };
+      Promise.resolve(p).then(f, () => f());
+      if (max) later(max, f);
+    });
+  }
+  // Switch to a new screen: kills the old one's timers and clears its DOM.
+  function go(name) {
+    cineAbort();
+    endScope();
+    closePops();
+    scope = newScope();
+    screen = name;
+    el.stage.dataset.screen = name;
+    el.ui.className = 'rl-ui';
+    el.ui.replaceChildren();
+    el.foes.replaceChildren();
+    el.fx.replaceChildren();
+    el.pz.replaceChildren();
+    el.pz.classList.remove('is-on');
+    battle = null;
+    return scope;
+  }
+
+  /* ----- wrappers: nothing here may throw when a module is a stub ----- */
+  const art = {
+    ok() { try { return typeof RelicArt !== 'undefined' && !!RelicArt.ok && !!RelicArt.ok(); } catch { return false; } },
+    call(name, ...a) {
+      if (!art.ok() || typeof RelicArt[name] !== 'function') return undefined;
+      try { return RelicArt[name](...a); } catch (e) { console.warn('RelicArt.' + name, e); return undefined; }
+    },
+  };
+  const snd = {
+    has: n => typeof RelicAudio !== 'undefined' && typeof RelicAudio[n] === 'function',
+    call(n, ...a) { if (!shown || !snd.has(n)) return undefined; try { return RelicAudio[n](...a); } catch (e) { console.warn('RelicAudio.' + n, e); return undefined; } },
+    stop(n, ...a) { if (snd.has(n)) try { RelicAudio[n](...a); } catch { /* silent */ } },
+  };
+  const sfx = (name, o) => snd.call('sfx', name, o);
+  const say = (text, o) => Promise.resolve(snd.call('say', text, { interrupt: true, ...o })).catch(() => {});
+  // Flavour lines are optional: only spoken when the recorded voice has them.
+  const flavour = (text, voice) => { if (snd.call('hasClip', text, voice)) say(text, { voice }); };
+  // null = silence (the guardian's entrance, a defeat): the cue has the stage.
+  const music = id => { if (shown && typeof MusicManager !== 'undefined') { if (id) MusicManager.play(id); else MusicManager.stop(); } };
+  const run = () => save.run;
+  const xpOf = key => { const v = REWARDS()[key]; const no = run() ? regionDef(run().region).no : 1; return Array.isArray(v) ? v[no - 1] : v; };
+  function gainXP(n) { if (n > 0) { if (run()) run().stat.xp += n; GameEngine.addXP(n); } }
+  function gainGems(n) { if (n > 0) { if (run()) run().stat.gems += n; GameEngine.addGems(n); } }
+
+  /* ----- stage ----- */
+  function buildShell() {
+    const root = document.getElementById('rl-root');
+    if (!root) return false;
+    const stage = h('div', 'rl-stage');
+    el = { root, stage };
+    [['back', 'rl-back'], ['art', 'rl-art'], ['shade', 'rl-shade'], ['foes', 'rl-foes'], ['pz', 'rl-pz'], ['ui', 'rl-ui'],
+      ['top', 'rl-top'], ['fx', 'rl-fx'], ['pop', 'rl-pops'], ['grain', 'rl-grain'], ['cine', 'rl-cine']]
+      .forEach(([k, c]) => { el[k] = h('div', c); stage.append(el[k]); });
+    ['grain', 'shade', 'back'].forEach(k => el[k].setAttribute('aria-hidden', 'true'));
+    root.replaceChildren(stage);
+    stage.classList.add('rl-noart');
+    return true;
+  }
+  // The site HUD is sticky and wraps to three rows on a phone; the stage takes
+  // exactly what is left under it.
+  function fitHud() {
+    const hud = document.getElementById('hud');
+    const zone = document.getElementById('zone-relic');
+    if (hud && zone) zone.style.setProperty('--rl-hud', hud.offsetHeight + 'px');
+  }
+  let backId = '';
+  function setBackdrop(id) {
+    el.stage.dataset.region = id;
+    const r = regionDef(id);
+    if (r) el.stage.style.setProperty('--rl-accent', safeHex(r.accent));
+    if (art.ok() || backId === id) return;
+    backId = id;
+    const old = [...el.back.children], v = h('div', 'rl-back-in', vista(id));
+    el.back.append(v);
+    setTimeout(() => old.forEach(o => o.remove()), 1200);
+  }
+  function syncArt() {
+    const ok = art.ok();
+    el.stage.classList.toggle('rl-noart', !ok);
+    if (ok) { el.back.replaceChildren(); backId = ''; }
+  }
+  function startArt() {
+    if (artTried) return;
+    artTried = true;
+    try {
+      if (typeof RelicArt !== 'undefined' && RelicArt.init && RelicArt.init(el.art) && RelicArt.onLost) RelicArt.onLost(onArtLost);
+    } catch (e) { console.warn('RelicArt.init', e); }
+    syncArt();
+  }
+  function onArtLost() {
+    syncArt();
+    setBackdrop(el.stage.dataset.region || 'dunes');
+    if (screen === 'battle' && battle) battle.rebuildFoes();
+    if (screen === 'puzzle' && run()) puzzleFallback();
+  }
+  function loadRegion(id) {
+    setBackdrop(id);
+    if (!art.ok()) return Promise.resolve();
+    return Promise.resolve(art.call('setRegion', id)).catch(e => console.warn('setRegion', e));
+  }
+  function setMode(mode, o) { el.stage.dataset.mode = mode; return Promise.resolve(art.call('setMode', mode, o)).catch(() => {}); }
+
+  // client → stage coordinates; body zoom (Aa 字體大小) scales the rect
+  function stagePoint(e) {
+    const r = el.stage.getBoundingClientRect(), k = r.width / el.stage.offsetWidth || 1;
+    return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k };
+  }
+  function boxOf(node) {
+    const r = el.stage.getBoundingClientRect(), b = node.getBoundingClientRect(), k = r.width / el.stage.offsetWidth || 1;
+    return { x: (b.left - r.left) / k, y: (b.top - r.top) / k, w: b.width / k, h: b.height / k };
+  }
+  const portrait = () => el.stage.offsetWidth < el.stage.offsetHeight * 0.8;
+
+  // One-off transform/opacity animation; a no-op for reduced motion.
+  function anim(node, frames, ms, easing = 'cubic-bezier(.2,.7,.2,1)', extra) {
+    if (!node || !node.animate || reduced()) return null;
+    return node.animate(frames, { duration: ms * Math.max(speed, 0.01), easing, ...extra });
+  }
+
+  /* ----- popups ----- */
+  const pops = [];
+  function pop(cls, content, o = {}) {
+    const box = h('div', 'rl-pop ' + cls);
+    const panel = h('div', 'rl-pop-panel');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    if (o.title) panel.append(h('div', 'rl-pop-head', h('h3', '', o.title), rule()));
+    panel.append(...[content].flat());
+    const me = { box, panel, onClose: o.onClose, closable: o.closable !== false,
+      close() {
+        const i = pops.indexOf(me);
+        if (i < 0) return;
+        pops.splice(i, 1);
+        box.classList.add('is-out');
+        setTimeout(() => box.remove(), 220);
+        if (me.onClose) me.onClose();
+      } };
+    if (me.closable) {
+      panel.append(btn('rl-x', '關閉', () => { sfx('ui_back'); me.close(); }, icon('close')));
+      box.addEventListener('click', e => { if (e.target === box) me.close(); });
+    }
+    // The tap that opened this can still deliver its own click — onto whatever
+    // now sits under the finger, e.g. a rune. Swallow real clicks for a moment.
+    const born = performance.now();
+    box.addEventListener('click', e => {
+      if (e.isTrusted && e.detail > 0 && performance.now() - born < 350) { e.stopPropagation(); e.preventDefault(); }
+    }, true);
+    box.append(panel);
+    el.pop.append(box);
+    pops.push(me);
+    return me;
+  }
+  function closePops() { pops.length = 0; if (el.pop) el.pop.replaceChildren(); }
+
+  // short notice inside the stage (the site toasts are for XP and gems)
+  function notice(text) {
+    const n = h('div', 'rl-notice', text);
+    el.fx.querySelectorAll('.rl-notice').forEach(x => x.remove());
+    el.fx.append(n);
+    setTimeout(() => n.remove(), 1900);
+  }
+
+  /* ================================================================
+     4. CINEMA — the 2D half of every sequence. RelicArt.cine() plays the
+     picture; this layer adds letterbox, title cards, subtitles and skip, and
+     runs the same beats on the drawn backdrop when there is no WebGL.
+     ================================================================ */
+  const CINE_LEN = { opening: 30, region_intro: 13.5, region_short: 4.6, boss_intro: 8, boss_ask: 2, victory: 9.5, defeat: 5.2 };
+  let cine = null;
+
+  function cineBeatTime(name, labels, dflt) {
+    let beats = [];
+    try { beats = art.ok() && RelicArt.cineBeats ? RelicArt.cineBeats(name) || [] : []; } catch { /* use ours */ }
+    for (const l of labels) { const b = beats.find(x => x.label === l); if (b) return { t: b.t, known: true }; }
+    return { t: dflt, known: false };
+  }
+
+  // o: { regionId, uid, short, cue, len, bars, items: [{ on: [labels], t, title?, run(c) }] } → Promise<skipped>
+  function playCine(name, o) {
+    cineAbort();
+    const shot = { regionId: o.regionId, uid: o.uid, short: !!o.short };
+    const s = scope;
+    const len = o.len || CINE_LEN[name] || 6;
+    return new Promise(resolve => {
+      const layer = el.cine;
+      layer.replaceChildren();
+      const c = { timers: [], done: false, voice: Promise.resolve(), talking: 0, layer };
+      cine = c;
+      const bars = o.bars !== false;
+      if (bars) layer.append(h('div', 'rl-bar rl-bar-t'), h('div', 'rl-bar rl-bar-b'));
+      c.cards = h('div', 'rl-cine-cards');
+      c.subs = h('div', 'rl-subs');
+      c.subs.setAttribute('aria-live', 'polite');
+      const skipBtn = btn('rl-skip', '跳過動畫', () => finish(true), '跳過', icon('play'), icon('play'));
+      layer.append(h('div', 'rl-prep', compassRose(), h('p', '', '展開古老的地圖')), c.cards, c.subs, skipBtn);
+      layer.className = 'rl-cine is-on' + (bars ? ' has-bars' : '') + (art.ok() ? '' : ' is-drawn');
+      layer.dataset.cine = name;
+      el.stage.classList.add('is-cine');
+      let hideSkip = 0;
+      c.skipOn = () => skipBtn.classList.contains('is-on');
+      c.reveal = () => {
+        skipBtn.classList.add('is-on');
+        clearTimeout(hideSkip);
+        hideSkip = setTimeout(() => skipBtn.classList.remove('is-on'), 3500);
+      };
+      layer.onpointerdown = c.reveal;
+      const T = (ms, fn) => c.timers.push(setTimeout(() => { if (!c.done) fn(); }, ms * speed));
+      c.T = T;
+
+      function cleanup(skipped) {
+        c.done = true;
+        if (cine === c) cine = null;
+        c.timers.forEach(clearTimeout);
+        clearTimeout(hideSkip);
+        layer.onpointerdown = null;
+        el.stage.classList.remove('is-cine');
+        if (skipped) { art.call('cineSkip'); snd.stop('cueStop'); snd.stop('stopVoice'); }
+      }
+      function finish(skipped) {
+        if (c.done) return;
+        cleanup(skipped);
+        layer.classList.add('is-out');
+        const seq = String(Number(layer.dataset.seq || 0) + 1);
+        layer.dataset.seq = seq;
+        setTimeout(() => { if (layer.dataset.seq === seq && !cine) { layer.className = 'rl-cine'; layer.replaceChildren(); } }, 700);
+        if (s.alive) resolve(skipped);
+      }
+      c.finish = finish;
+      c.abort = () => { if (!c.done) { cleanup(true); layer.className = 'rl-cine'; layer.replaceChildren(); } };
+
+      const items = (o.items || []).map(i => ({ ...i, fired: false }));
+      const fire = i => { if (!i.fired && !c.done) { i.fired = true; i.run(c); } };
+
+      if (reduced()) {
+        // straight to the end state, holding on the title card
+        art.call('cine', name, shot);
+        art.call('cineSkip');
+        items.filter(i => i.title).forEach(fire);
+        T(1800, () => finish(false));
+        return;
+      }
+      // Build the worlds first, behind black: a cue that starts before its
+      // picture can never be caught up with.
+      const prep = art.call('cinePrep', name, shot);
+      layer.classList.add('is-prep');
+      Promise.resolve(prep).catch(() => {}).then(() => { if (!c.done) { layer.classList.remove('is-prep'); roll(); } });
+      function roll() {
+      if (o.cue) snd.call('cue', o.cue);
+      const picture = art.call('cine', name, { ...shot,
+        onBeat: label => items.forEach(i => { if (i.on && i.on.includes(label)) fire(i); }) });
+      // A live picture's own beats lead, however slowly the device draws them;
+      // the clock only runs items the picture has no beat for.
+      const live = !!(picture && picture.then);
+      items.forEach(i => {
+        const b = live ? cineBeatTime(name, i.on || [], i.t) : { t: i.t, known: false };
+        if (!b.known) T(b.t * 1000, () => fire(i));
+      });
+      let pictureDone = !live;
+      if (live) picture.then(() => { pictureDone = true; }, () => { pictureDone = true; });
+      const t0 = Date.now();
+      const poll = () => {
+        const t = (Date.now() - t0) / 1000 / Math.max(speed, 0.01);
+        const over = live ? pictureDone : t >= len;
+        if (live && pictureDone) items.forEach(fire); // whatever a cut-short picture never reached
+        if ((over && items.every(i => i.fired) && !c.talking) || t > (live ? len * 2 : len) + 9) return finish(false);
+        T(120, poll);
+      };
+      T(300, poll);
+      }
+    });
+  }
+  function cineAbort() { if (cine) cine.abort(); }
+  // Subtitles follow the voice, one line at a time, and always stay long enough to read.
+  function narrate(c, line, voice = 'keeper') {
+    if (!line) return;
+    c.talking++;
+    c.voice = c.voice.then(() => new Promise(res => {
+      if (c.done) return res();
+      const en = h('p', 'rl-sub-en', line.en);
+      en.lang = 'en';
+      const sub = h('div', 'rl-sub', en, h('p', 'rl-sub-zh', line.zh));
+      c.subs.replaceChildren(sub);
+      const minT = new Promise(r => c.T(1300 + line.en.length * 48, r));
+      Promise.all([minT, say(line.en, { voice })]).then(() => {
+        if (c.done) return res();
+        sub.classList.add('is-out');
+        c.T(380, () => { c.talking--; res(); });
+      });
+    }));
+  }
+  const spread = text => {
+    const chars = [...text], mid = (chars.length - 1) / 2, w = h('span', 'rl-spread');
+    w.setAttribute('aria-label', text);
+    chars.forEach((ch, i) => {
+      const s = h('span', '', ch === ' ' ? '\u00a0' : ch);
+      s.style.setProperty('--d', (i - mid).toFixed(1));
+      s.setAttribute('aria-hidden', 'true');
+      w.append(s);
+    });
+    return w;
+  };
+  function titleCard(c, o) {
+    c.cards.replaceChildren(h('div', 'rl-tcard ' + (o.cls || ''),
+      o.over ? h('p', 'rl-tcard-over', o.over) : null, rule('is-top'),
+      h('h2', 'rl-tcard-zh', spread(o.zh)), o.en ? h('p', 'rl-tcard-en', spread(o.en)) : null, rule('is-bot')));
+    if (o.hold) c.T(o.hold, () => { const k = c.cards.firstElementChild; if (k) k.classList.add('is-out'); });
+  }
+
+  /* ----- the sequences ----- */
+  async function cineOpening() {
+    const lines = CINE().opening || [];
+    const place = (c, id) => {
+      c.layer.classList.add('is-lit');
+      if (!art.ok()) setBackdrop(id);
+      const r = regionDef(id);
+      if (!r) return;
+      const p = h('div', 'rl-place', h('span', '', r.en), h('small', '', r.name));
+      c.cards.replaceChildren(p);
+      c.T(4200, () => p.classList.add('is-out'));
+    };
+    await playCine('opening', { cue: 'cue_opening', items: [
+      { on: ['dunes'], t: 3, run: c => place(c, 'dunes') },
+      { on: ['line1'], t: 3.6, run: c => narrate(c, lines[0]) },
+      { on: ['jungle'], t: 10.5, run: c => place(c, 'jungle') },
+      { on: ['line2'], t: 11, run: c => narrate(c, lines[1]) },
+      { on: ['bazaar'], t: 18, run: c => place(c, 'bazaar') },
+      { on: ['line3'], t: 18.3, run: c => narrate(c, lines[2]) },
+      { on: ['line4'], t: 22, run: c => narrate(c, lines[3]) },
+      { on: ['title'], t: 26, title: true, run: c => { c.layer.classList.add('is-lit'); titleCard(c, { zh: '秘境遠征', en: 'RELIC EXPEDITION', cls: 'is-logo' }); } },
+    ] });
+    save.tut.seenOpening = true;
+    persist();
+  }
+  async function cineRegion(region) {
+    const seen = save.tut.seenIntro[region.id];
+    const D = CINE()[region.id] || {};
+    const card = c => titleCard(c, { over: '第' + '一二三四五'[region.no - 1] + '境', zh: region.name, en: region.en.toUpperCase(), hold: seen ? 0 : 5200 });
+    const lines = D.intro || [];
+    await playCine('region_intro', seen ? { regionId: region.id, short: true, len: CINE_LEN.region_short, cue: 'cue_title_hit', items: [
+      { on: ['name'], t: 0.5, title: true, run: card },
+      { on: ['line1'], t: 1.1, run: c => narrate(c, D.short) },
+    ] } : { regionId: region.id, cue: 'cue_region_' + region.id, items: [
+      { on: ['name'], t: 3.5, title: true, run: card },
+      { on: ['line1'], t: 5, run: c => narrate(c, lines[0]) },
+      { on: ['line2'], t: 8.8, run: c => narrate(c, lines[1]) },
+    ] });
+    save.tut.seenIntro[region.id] = true;
+    persist();
+  }
+  async function cineBoss(region, uid) {
+    const d = ENEMIES()[region.boss], D = CINE()[region.id] || {};
+    await playCine('boss_intro', { regionId: region.id, uid, cue: 'cue_boss', items: [
+      { on: ['line1', 'dark'], t: 0.6, run: c => narrate(c, D.boss) },
+      { on: ['name'], t: 4.2, title: true, run: c => titleCard(c, { over: '守護者', zh: d.name, en: d.en.toUpperCase(), cls: 'is-boss' }) },
+      { on: ['roar'], t: 5.6, run: () => { sfx('boss_roar'); pulse('dark'); shake(9); } },
+    ] });
+  }
+  async function cineVictory(region, uid) {
+    const D = CINE()[region.id] || {};
+    await playCine('victory', { regionId: region.id, uid, cue: 'cue_victory', items: [
+      { on: ['impact'], t: 0.3, run: () => pulse('gold') },
+      { on: ['line1'], t: 1.6, run: c => narrate(c, D.win) },
+      { on: ['reveal', 'title'], t: 4.2, title: true, run: c => titleCard(c, { over: region.name, zh: '守護者倒下', en: 'THE GUARDIAN FALLS' }) },
+    ] });
+  }
+  async function cineDefeat(region) {
+    const lines = CINE().defeat || [];
+    const line = lines[Math.floor(Math.random() * lines.length)];
+    await playCine('defeat', { regionId: region.id, cue: 'cue_defeat', items: [
+      { on: ['line1'], t: 0.8, run: c => narrate(c, line) },
+      { on: ['name', 'title'], t: 2.2, title: true, run: c => titleCard(c, { zh: '遠征到此為止', en: 'THE EXPEDITION ENDS HERE', cls: 'is-defeat' }) },
+    ] });
+  }
+  // Through the doorway: the picture pushes in, dust sweeps across, and the
+  // next screen is already standing when it clears.
+  async function travel(mode, modeOpts) {
+    el.ui.classList.add('is-leaving');
+    sfx('map_move');
+    if (reduced()) { await wait(200); return; }
+    snd.call('cue', 'cue_travel');
+    const moving = art.call('cine', 'travel', { regionId: run() && run().region, mode, modeOpts });
+    if (!art.ok()) { // the 3D travel shot brings its own sand and mist
+      const dust = h('div', 'rl-dust', h('i'), h('i'), h('i'));
+      el.grain.before(dust);
+      setTimeout(() => dust.remove(), 2300);
+    }
+    await wait(260);
+    if (moving && moving.then) await until(moving, 2200);
+    else { el.back.classList.add('is-push'); setTimeout(() => el.back.classList.remove('is-push'), 900); await wait(720); }
+  }
+  // The card rises, foil sweeps across it, the seal comes down.
+  async function cineMastery(id) {
+    sfx('card_master');
+    snd.call('cue', 'cue_mastery');
+    const seal = h('div', 'rl-seal', svgEl('-50 -50 100 100', `<path d="${star(0, 0, 47, 16, 7, 0)}" fill="#8e2f2a" stroke="#f0c777" stroke-width="1.5"/><circle r="31" fill="#6f1f1d" stroke="#f0c777" stroke-width="1.5"/>`), h('b', '', '精通'));
+    const c = cardEl({ id, up: false }, { full: true, mastered: true });
+    const box = h('div', 'rl-mastery', h('div', 'rl-mastery-rays'), h('div', 'rl-mastery-card', c, seal),
+      h('p', 'rl-mastery-tx', h('strong', '', cardDef(id).phrase), h('span', '', '已精通：之後直接打出，威力 +25%')));
+    el.pop.append(box);
+    await wait(reduced() ? 1200 : 2100);
+    box.classList.add('is-out');
+    setTimeout(() => box.remove(), 300);
+  }
+
+  /* ----- screen-edge feedback ----- */
+  function pulse(kind) {
+    const p = h('div', 'rl-pulse is-' + kind);
+    el.fx.append(p);
+    setTimeout(() => p.remove(), 900);
+  }
+  function shake(px) {
+    [el.ui, el.foes].concat(art.ok() ? [] : [el.back]).forEach(n =>
+      anim(n, [0, -1, 0.8, -0.6, 0.35, 0].map((k, i) => ({ transform: `translate(${(k * px).toFixed(1)}px, ${(k * px * (i % 2 ? 0.4 : -0.4)).toFixed(1)}px)` })), 340, 'linear'));
+  }
+
+  /* ================================================================
+     5. SCREENS
+     ================================================================ */
+  const KIND_ZH = { attack: '攻擊', guard: '守護', skill: '技法', power: '秘儀' };
+  const RARITY_ZH = { starter: '基本', common: '普通', rare: '稀有', epic: '傳說' };
+  const NODE_ZH = { battle: '戰鬥', elite: '強敵', puzzle: '機關室', camp: '營地', merchant: '行商', treasure: '寶藏', boss: '守護者' };
+  const STATUS = {
+    str: ['力量', n => `每次攻擊多造成 ${n} 點傷害`], weak: ['虛弱', n => `造成的傷害減少 25%，剩 ${n} 回合`],
+    vuln: ['易傷', n => `受到的傷害增加 50%，剩 ${n} 回合`], burn: ['灼燒', n => `回合開始時受到 ${n} 點傷害，之後減 1`],
+    thorns: ['荊棘', n => `攻擊者受到 ${n} 點傷害`], stun: ['暈眩', () => '跳過下一次行動'],
+  };
+  const en = (tag, cls, ...kids) => { const e = h(tag, cls, ...kids); e.lang = 'en'; return e; };
+
+  /* ----- card plates ----- */
+  // The phrase as nodes, with the gap either filled (gold) or left as a slot.
+  function phraseNodes(def, hide, text) {
+    const src = text || def.phrase;
+    const at = text ? src.toLowerCase().indexOf(def.phrase.toLowerCase()) : 0;
+    const re = new RegExp('(^|[^A-Za-z])(' + def.gap.replace(/[^A-Za-z']/g, '') + ')(?![A-Za-z])', 'i');
+    const m = at >= 0 ? src.slice(at).match(re) : null;
+    if (!m) return [src];
+    const i = at + m.index + m[1].length;
+    const g = h('span', hide ? 'rl-gap' : 'rl-gap is-full', hide ? '\u2002'.repeat(Math.max(3, Math.min(4, def.gap.length))) : src.slice(i, i + def.gap.length));
+    return [src.slice(0, i), g, src.slice(i + def.gap.length)];
+  }
+  // Rules text with live numbers, marked when mastery/strength/weakness moved them.
+  function rulesNodes(def, fx, base) {
+    return def.text.split(/(\{\w+\})/).map(part => {
+      const m = part.match(/^\{(\w+)\}$/);
+      if (!m) return part;
+      const v = fx[m[1]], b = base ? base[m[1]] : v;
+      return h('b', v > b ? 'is-more' : v < b ? 'is-less' : '', v === undefined ? '' : v);
+    });
+  }
+  function pipsEl(n) {
+    const p = h('span', 'rl-card-pips');
+    for (let i = 0; i < MASTER_AT; i++) p.append(h('i', i < n ? 'on' : ''));
+    return p;
+  }
+  // o: { full: show the missing word, fx, cost, mastered }
+  function cardEl(card, o = {}) {
+    const def = cardDef(card.id);
+    const mast = o.mastered !== undefined ? o.mastered : mastered(card.id);
+    const base = Engine.baseFx(card);
+    const fx = o.fx || (mast ? Engine.fxFor(card, 'mastered') : base);
+    const cost = o.cost !== undefined ? o.cost : Engine.costOf(card);
+    const e = h('div', `rl-card k-${def.kind} r-${def.rarity}` + (mast ? ' is-mastered' : '') + (card.up ? ' is-up' : ''));
+    const len = def.phrase.length;
+    e.append(svgEl('0 0 200 290', plate(def.kind), 'rl-card-frame'),
+      svgEl('-60 -60 120 120', sigil(def.id), 'rl-card-sigil'), icon(def.kind, 'rl-card-kind'),
+      h('div', 'rl-card-cost' + (cost < Engine.costOf(card) ? ' is-less' : ''), h('span', '', cost)),
+      h('div', 'rl-card-zh' + (def.zh.length > 6 ? ' len-l' : ''), def.zh, card.up ? h('sup', '', '+') : null),
+      en('div', 'rl-card-en' + (len > 22 ? ' len-xl' : len > 15 ? ' len-l' : len > 13 ? ' len-s len-m' : ' len-s'), h('span', '', phraseNodes(def, !(o.full || mast)))),
+      h('div', 'rl-card-tx' + (def.text.length > 34 ? ' len-l' : ''), h('span', '', rulesNodes(def, fx, base))),
+      pipsEl(mast ? MASTER_AT : save.mastery[card.id] || 0));
+    if (mast) e.append(h('div', 'rl-card-foil', h('i')));
+    return e;
+  }
+  const cardLabel = def => `${def.zh}，${KIND_ZH[def.kind]}`;
+
+  // Everything about one card: the whole phrase, an example, a note.
+  function inspectBody(card, hide, actions) {
+    const def = cardDef(card.id);
+    return h('div', 'rl-ins', cardEl(card, { full: !hide }), h('div', 'rl-ins-side',
+      h('p', 'rl-ins-kind', `${KIND_ZH[def.kind]}・${RARITY_ZH[def.rarity]}` + (card.up ? '・已精煉' : '')),
+      h('h3', 'rl-ins-zh', def.zh), en('p', 'rl-ins-en', phraseNodes(def, hide)),
+      rule(), h('p', 'rl-ins-cap', '例句'), en('p', 'rl-ins-ex', phraseNodes(def, hide, def.ex)),
+      hide ? h('p', 'rl-ins-note', '打出這張牌、補上缺少的字之後，就能看到完整例句。')
+        : h('div', 'rl-ins-btns', btn('rl-btn', '', () => say(def.phrase), icon('sound'), '搭配詞'), btn('rl-btn', '', () => say(def.ex), icon('sound'), '例句'), actions || null),
+      !hide && def.note ? h('p', 'rl-ins-note', def.note) : null));
+  }
+  function inspect(card, o = {}) { sfx('ui_tap'); return pop('is-inspect', inspectBody(card, !!o.hide)); }
+  function deckView(cards, title, o = {}) {
+    const grid = h('div', 'rl-grid');
+    const me = pop('is-deck', [grid], { title: `${title}（${cards.length}）` });
+    cards.slice().sort((a, b) => cardDef(a.id).kind.localeCompare(cardDef(b.id).kind) || Engine.costOf(a) - Engine.costOf(b)).forEach(c => {
+      const hide = o.hide ? o.hide(c) : false;
+      grid.append(btn('rl-cardbtn', cardLabel(cardDef(c.id)), () => (o.onPick ? o.onPick(c, me) : inspect(c, { hide })), cardEl(c, { full: !hide })));
+    });
+    if (!cards.length) grid.append(h('p', 'rl-empty', '這裡沒有牌。'));
+    return me;
+  }
+  function relicBadge(id, cls) {
+    const r = relicDef(id);
+    return h('span', `rl-relic q-${r.rarity} ${cls || ''}`, icon(r.icon));
+  }
+  function relicView() {
+    const list = h('div', 'rl-relics');
+    run().relics.forEach(id => { const r = relicDef(id); list.append(h('div', 'rl-relicrow', relicBadge(id), h('div', '', h('strong', '', r.name), h('small', '', r.en), h('p', '', r.desc)))); });
+    if (!run().relics.length) list.append(h('p', 'rl-empty', '還沒有遺物。擊敗強敵、打開寶藏、解開機關都有機會得到。'));
+    pop('is-relics', list, { title: '隨身遺物' });
+  }
+
+  /* ----- top bar ----- */
+  const floorNow = r => Math.max(1, Math.min(FLOORS, r.path.length + (r.pend ? 0 : 1)));
+  function drawTop() {
+    const r = run();
+    const on = !!r && !['title', 'result', 'idle', 'opening', 'intro'].includes(screen);
+    el.top.classList.toggle('is-on', on);
+    if (!on) { el.top.replaceChildren(); return; }
+    const relics = btn('rl-top-relics', '隨身遺物', () => { sfx('ui_tap'); relicView(); });
+    if (r.relics.length) r.relics.slice(-6).forEach(id => relics.append(relicBadge(id)));
+    else relics.append(icon('scarab'));
+    relics.append(h('em', '', r.relics.length));
+    el.top.replaceChildren(
+      h('div', 'rl-top-place', h('strong', '', regionDef(r.region).name), h('small', '', `第 ${floorNow(r)} / ${FLOORS} 層` + (r.heat ? `・試煉 ${r.heat}` : ''))),
+      h('div', 'rl-top-stat is-hp', icon('heart'), h('span', '', `${r.hp}/${r.max}`)),
+      h('div', 'rl-top-stat is-gold', icon('coin'), h('span', '', r.gold)),
+      h('span', 'rl-top-gap'), relics,
+      btn('rl-top-btn', '牌組', () => { sfx('ui_tap'); deckView(r.deck, '目前牌組', { hide: c => screen === 'battle' && !mastered(c.id) }); }, icon('draw'), h('span', '', r.deck.length)),
+      btn('rl-top-btn', '選單', () => { sfx('ui_tap'); menuPop(); }, icon('menu')));
+  }
+  function menuPop() {
+    const mid = screen === 'battle' || screen === 'puzzle';
+    const me = pop('is-menu', h('div', 'rl-menu',
+      btn('rl-btn is-wide', '', () => me.close(), '繼續遠征'),
+      btn('rl-btn is-wide', '', () => { me.close(); howTo(); }, '玩法說明'),
+      btn('rl-btn is-wide', '', () => { me.close(); renderTitle(); }, '回到標題', h('small', '', mid ? '這一站會重新開始' : '進度已保存')),
+      btn('rl-btn is-wide is-danger', '', () => {
+        me.close();
+        const ask = pop('is-menu', h('div', 'rl-menu', h('p', '', '放棄後，這次遠征就結束了。已得到的經驗值和精通進度都會保留。'),
+          btn('rl-btn is-wide is-danger', '', () => { ask.close(); endRun(true); }, '確定放棄'),
+          btn('rl-btn is-wide', '', () => ask.close(), '再想想')), { title: '放棄這次遠征？' });
+      }, '放棄遠征')), { title: '選單' });
+  }
+
+  /* ================= title ================= */
+  const HEAT_ZH = ['原始路線', '試煉一', '試煉二', '試煉三'];
+  function renderTitle() {
+    go('title');
+    GameEngine.setDeferLevelUp(false);
+    drawTop();
+    const regions = REGIONS();
+    if (!regions.length || !CARDS().length) { el.ui.append(h('p', 'rl-empty', '遠征資料還沒有準備好。')); return; }
+    if (run()) selRegion = regions.findIndex(r => r.id === run().region);
+    else selRegion = Math.min(selRegion, save.unlocked - 1);
+    let heat = 0;
+    const gates = h('div', 'rl-gates'), detail = h('div', 'rl-tdetail');
+    const foot = h('div', 'rl-tfoot',
+      btn('rl-btn', '', () => { sfx('ui_tap'); codex(); }, icon('book'), '圖鑑'),
+      btn('rl-btn', '', () => { sfx('ui_tap'); howTo(); }, icon('info'), '玩法'),
+      btn('rl-btn', '', async () => { sfx('ui_tap'); el.ui.classList.add('is-leaving'); await cineOpening(); renderTitle(); }, icon('film'), '片頭'));
+    regions.forEach((r, i) => {
+      const open = r.no <= save.unlocked, best = save.heat[r.id] || 0;
+      const b = btn('rl-gate' + (open ? '' : ' is-locked'), open ? r.name : r.name + '（未開放）', () => {
+        if (!open) { sfx('ui_back'); notice(`擊敗「${regions[i - 1].name}」的守護者後開放`); return; }
+        if (run() && run().region !== r.id) { notice('先完成或放棄目前的遠征'); return; }
+        if (i === selRegion) return;
+        sfx('ui_tap'); selRegion = i; heat = 0; draw(true);
+      }, h('div', 'rl-gate-pic', vista(r.id)), h('div', 'rl-gate-in',
+        h('span', 'rl-gate-no', ['I', 'II', 'III', 'IV', 'V'][r.no - 1]), h('strong', '', r.name), h('small', '', r.en),
+        open ? (best ? h('span', 'rl-gate-best', icon('boss'), best > 1 ? `已通過試煉 ${best - 1}` : '守護者已倒下') : null)
+          : h('span', 'rl-gate-best is-lock', icon('lock'), '尚未開放')));
+      gates.append(b);
+    });
+    function draw(load) {
+      const r = regions[selRegion], max = run() ? 0 : Math.min(3, save.heat[r.id] || 0);
+      [...gates.children].forEach((p, i) => p.classList.toggle('is-sel', i === selRegion));
+      const heats = h('div', 'rl-heats');
+      for (let k = 0; max && k <= max; k++) heats.append(btn('rl-heat' + (k === heat ? ' is-on' : ''), '', () => { sfx('ui_tap'); heat = k; draw(); }, HEAT_ZH[k]));
+      detail.replaceChildren(h('p', 'rl-tintro', r.intro),
+        max ? h('div', 'rl-heatbox', heats, h('small', '', heat ? `敵人生命 +${heat * 15}%、傷害 +${heat * 10}%` : '再次挑戰，或提高試煉等級')) : '',
+        run() ? btn('rl-btn is-main is-big', '', () => { sfx('door_open'); resume(); }, icon('compass'), `繼續遠征・第 ${floorNow(run())} 層`)
+          : btn('rl-btn is-main is-big', '', () => { sfx('door_open'); startRun(r.id, heat); }, icon('compass'), '踏上遠征'));
+      if (load) {
+        setBackdrop(r.id);
+        music(r.music && r.music.explore);
+        snd.call('ambience', r.id);
+        later(200, () => loadRegion(r.id).then(() => { if (screen === 'title' && regions[selRegion] === r) setMode('title'); }));
+      }
+    }
+    el.ui.append(h('div', 'rl-title', h('div', 'rl-logo', h('h1', '', spread('秘境遠征')), h('div', 'rl-logo-en', h('span', '', 'RELIC EXPEDITION')), rule()), gates, detail, foot));
+    draw(true);
+  }
+
+  function howTo() {
+    const row = (ic, t, d) => h('div', 'rl-how', icon(ic), h('div', '', h('strong', '', t), h('p', '', d)));
+    pop('is-how', h('div', 'rl-hows',
+      row('scroll', '每張牌都缺一個字', '打出牌時，選出能組成那個意思的字。第一次就選對，威力完整；選錯只剩一半，但牌不會浪費。'),
+      row('sun', '精通', '同一張牌連續答對 3 次就會「精通」，永久有效：不必再作答，威力 +25%。中途選錯會從頭累計。'),
+      row('attack', '看懂敵人的意圖', '敵人頭上的圖示，是牠下一步要做的事。數字是你會受到的傷害。'),
+      row('guard', '格擋', '先抵擋傷害，但只維持到你的下個回合開始。'),
+      row('burn', '狀態', '灼燒：回合開始時受傷，每回合減 1。虛弱：傷害 -25%。易傷：受到的傷害 +50%。'),
+      row('compass', '路線', '每次遠征 7 層，路線、獎勵、機關都不同。第 6 層是營地，第 7 層是守護者。'),
+      h('p', 'rl-how-keys', '長按卡片可以看例句。鍵盤：1–9 出牌、1–4 選字、E 結束回合')), { title: '玩法' });
+  }
+
+  function codex() {
+    const list = h('div', 'rl-codex'), tabs = h('div', 'rl-tabs');
+    const total = CARDS().length, defs = { learn: '練習中', done: '已精通', relic: '遺物' };
+    let tab = 'learn';
+    pop('is-codex', [h('p', 'rl-codex-sum', `精通 ${masteredCount()} / ${total}　・　見過 ${save.seenCards.length} / ${total}　・　勝利 ${save.wins} 次`), tabs, list], { title: '圖鑑' });
+    function draw() {
+      tabs.replaceChildren(...Object.keys(defs).map(k => btn('rl-tab' + (k === tab ? ' is-on' : ''), '', () => { sfx('ui_tap'); tab = k; draw(); }, defs[k])));
+      list.replaceChildren();
+      list.scrollTop = 0;
+      if (tab === 'relic') {
+        RELICS().forEach(r => {
+          const seen = save.seenRelics.includes(r.id);
+          list.append(h('div', 'rl-relicrow' + (seen ? '' : ' is-unseen'), seen ? relicBadge(r.id) : h('span', 'rl-relic', icon('lock')),
+            h('div', '', h('strong', '', seen ? r.name : '尚未發現'), seen ? h('small', '', r.en) : null, seen ? h('p', '', r.desc) : null)));
+        });
+        return;
+      }
+      const rows = CARDS().filter(c => (tab === 'done' ? mastered(c.id) : save.seenCards.includes(c.id) && !mastered(c.id)));
+      rows.sort((a, b) => (save.mastery[b.id] || 0) - (save.mastery[a.id] || 0) || a.tier - b.tier);
+      rows.forEach(d => list.append(phraseRow(d.id, true)));
+      if (!rows.length) list.append(h('p', 'rl-empty', tab === 'done' ? '同一張牌連續答對 3 次，就會收進這裡。' : '出發後見到的搭配詞，會記錄在這裡。'));
+    }
+    draw();
+  }
+  function phraseRow(id, pips) {
+    const d = cardDef(id);
+    return h('div', 'rl-cxrow' + (mastered(id) ? ' is-mastered' : ''),
+      btn('rl-cx-main', '', () => inspect({ id, up: false }), en('strong', '', phraseNodes(d, false)), h('span', '', d.zh), pips ? pipsEl(save.mastery[id] || 0) : null),
+      btn('rl-cx-say', '聽 ' + d.phrase, () => say(d.phrase), icon('sound')));
+  }
+
+  /* ================= run ================= */
+  function startRun(regionId, heat = 0, seed, quick) {
+    save.runs++;
+    save.run = { region: regionId, heat, seed: seed === undefined ? Math.floor(Math.random() * 4294967295) : seed >>> 0, path: [],
+      max: HERO_HP, hp: HERO_HP, gold: 40, deck: Engine.starterDeck(), relics: [], pend: null, miss: [], newMaster: [],
+      stat: { right: 0, wrong: 0, foes: 0, xp: 0, gems: 0 } };
+    save.run.deck.forEach(c => sawCard(c.id));
+    persist();
+    return quick ? renderMap() : introRun(regionDef(regionId));
+  }
+  async function introRun(region) {
+    go('intro');
+    drawTop();
+    const veil = h('div', 'rl-veil', compassRose(), h('p', '', '展開地圖…'));
+    el.ui.append(veil);
+    await until(loadRegion(region.id), 20000);
+    veil.classList.add('is-out');
+    music(region.music && region.music.explore);
+    snd.call('ambience', region.id);
+    await cineRegion(region);
+    renderMap();
+  }
+  function resume() {
+    if (!run()) { renderTitle(); return; }
+    const region = regionDef(run().region);
+    loadRegion(region.id);
+    snd.call('ambience', region.id);
+    const p = run().pend;
+    if (!p) renderMap();
+    else if (p.t === 'camp') renderCamp();
+    else if (p.t === 'shop') renderShop();
+    else renderReward();
+  }
+  const nodeRng = salt => Engine.makeRng(Engine.hashSeed(run().seed, run().region, run().path.length, pickedNode, salt || ''));
+  const addGold = n => { const g = Math.round(n * (1 + Engine.passiveOf(run().relics, 'goldPct') / 100)); run().gold += g; return g; };
+  function gainRelic(id) {
+    const r = run(), d = relicDef(id);
+    if (!d || r.relics.includes(id)) return;
+    r.relics.push(id);
+    if (!save.seenRelics.includes(id)) save.seenRelics.push(id);
+    const up = d.hook === 'passive' ? Number(d.fx.maxHp) || 0 : 0;
+    if (up) { r.max += up; r.hp += up; }
+  }
+  // Out-of-battle relic hooks (campRest, onPuzzle): only heal and gold mean anything there.
+  function fireRunHook(hook) {
+    const out = { heal: 0, gold: 0 };
+    run().relics.map(relicDef).filter(d => d && d.hook === hook).forEach(d => { out.heal += d.fx.heal || 0; out.gold += d.fx.gold || 0; });
+    return out;
+  }
+  function healRun(n) { const r = run(), b = r.hp; r.hp = Math.min(r.max, r.hp + n); return r.hp - b; }
+
+  /* ================= map ================= */
+  const nodeKind = k => (k === 'puzzle' && !puzzleReady() ? 'treasure' : k);
+  function renderMap() {
+    go('map');
+    GameEngine.setDeferLevelUp(false);
+    GameEngine.flushPendingLevelUps();
+    const r = run(), region = regionDef(r.region);
+    setBackdrop(region.id);
+    setMode('map');
+    drawTop();
+    music(region.music && region.music.explore);
+    snd.call('ambience', region.id);
+    const map = Engine.makeMap(r.seed, region.id), open = Engine.openNodes(map, r.path);
+    const chart = h('div', 'rl-chart');
+    el.ui.append(h('div', 'rl-map', h('div', 'rl-map-head', h('h2', '', region.name), h('small', '', region.en), rule()), compassRose(), chart,
+      h('p', 'rl-map-foot', r.path.length ? '選擇下一站' : '選擇遠征的起點')));
+    let chosen = false, tall = portrait();
+    function draw(first) {
+      const pos = (f, n) => {
+        const main = 0.05 + (f / (FLOORS - 1)) * 0.89 + n.y * 0.05, cross = 0.03 + n.x * 0.94;
+        return tall ? { x: cross * 100, y: (1 - main) * 100 } : { x: main * 100, y: cross * 100 };
+      };
+      let lines = '';
+      map.forEach((layer, f) => layer.forEach((n, i) => {
+        const a = pos(f, n);
+        n.to.forEach(j => {
+          const b = pos(f + 1, map[f + 1][j]);
+          const walked = r.path[f] === i && r.path[f + 1] === j;
+          const next = r.path.length === f + 1 && r.path[f] === i;
+          const past = f + 1 < r.path.length || (f < r.path.length && r.path[f] !== i);
+          const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+          const d = tall ? `M${a.x} ${a.y}C${a.x} ${my} ${b.x} ${my} ${b.x} ${b.y}` : `M${a.x} ${a.y}C${mx} ${a.y} ${mx} ${b.y} ${b.x} ${b.y}`;
+          lines += `<path class="${walked ? 'is-walked' : next ? 'is-next' : past ? 'is-past' : ''}" style="--f:${f}" d="${d}" vector-effect="non-scaling-stroke"/>`;
+        });
+      }));
+      const svg = svgEl('0 0 100 100', lines, 'rl-routes');
+      svg.setAttribute('preserveAspectRatio', 'none');
+      chart.replaceChildren(svg);
+      chart.classList.toggle('is-first', !!first);
+      map.forEach((layer, f) => layer.forEach((n, i) => {
+        const p = pos(f, n), k = nodeKind(n.k);
+        const can = f === r.path.length && open.includes(i), done = r.path[f] === i;
+        const b = btn(`rl-node n-${k}` + (can ? ' is-open' : done ? ' is-done' : f < r.path.length ? ' is-past' : ''),
+          `第 ${f + 1} 層 ${NODE_ZH[k]}`, () => { if (can && !chosen) { chosen = true; b.classList.add('is-chosen'); enterNode(i, k); } },
+          h('span', 'rl-node-disc', icon(done ? 'check' : k)), h('span', 'rl-node-tag', NODE_ZH[k]));
+        b.disabled = !can;
+        b.style.left = p.x + '%'; b.style.top = p.y + '%';
+        b.style.setProperty('--f', f);
+        chart.append(b);
+      }));
+    }
+    draw(true);
+    const ro = new ResizeObserver(() => { if (portrait() !== tall) { tall = portrait(); draw(); } });
+    ro.observe(el.stage);
+    scope.cleanup.push(() => ro.disconnect());
+    sfx('map_reveal');
+  }
+  let pickedNode = 0;
+  async function enterNode(i, kind) {
+    pickedNode = i;
+    sfx('node_enter');
+    await wait(260);
+    await travel({ battle: 'battle', elite: 'battle', boss: 'boss', camp: 'camp', merchant: 'merchant', treasure: 'treasure', puzzle: 'puzzle' }[kind] || 'map');
+    startNode(kind);
+  }
+  function startNode(kind) {
+    const r = run(), region = regionDef(r.region);
+    if (kind === 'battle' || kind === 'elite' || kind === 'boss') { startBattle(kind); return; }
+    if (kind === 'puzzle') { startPuzzle(); return; }
+    const rng = nodeRng(kind);
+    commitNode();
+    if (kind === 'camp') r.pend = { t: 'camp' };
+    else if (kind === 'merchant') r.pend = makeShop(region, rng);
+    else {
+      const relic = Engine.offerRelic(r.relics, rng);
+      r.pend = { t: 'reward', from: 'treasure', gold: addGold(12 + Engine.rint(rng, 0, 8)), gems: 0, xp: 0, stars: 0, relic, pickRelic: null, cards: [] };
+      if (relic) gainRelic(relic);
+    }
+    persist();
+    if (kind === 'camp') renderCamp(); else if (kind === 'merchant') renderShop(); else renderReward();
+  }
+  // A node is finished: this is the only place the path grows.
+  function commitNode() { if (run().path.length < FLOORS - 1) run().path.push(pickedNode); }
+
+  /* ================= battle ================= */
+  const battleGold = (region, kind, rng) => (kind === 'elite' ? 28 : 14) + Engine.rint(rng, 0, 7) + (region.no - 1) * 2;
+  const INTENT_ICON = i => ({ atk: 'attack', blk: 'guard', buff: 'str', burn: 'burn', stun: 'stun', debuff: i.weak ? 'weak' : 'vuln' }[i.t]);
+  function intentText(i) {
+    if (i.t === 'stun') return '暈眩中，跳過這次行動';
+    if (i.t === 'atk') return i.hits > 1 ? `準備攻擊 ${i.hits} 次，每次 ${i.n} 點傷害` : `準備攻擊，造成 ${i.n} 點傷害`;
+    if (i.t === 'blk') return `準備防禦，獲得 ${i.n} 點格擋`;
+    if (i.t === 'buff') return '準備強化自己，提高力量';
+    if (i.t === 'burn') return `準備讓你灼燒 ${i.n} 層`;
+    return i.weak ? '準備讓你虛弱（傷害 -25%）' : '準備讓你易傷（受傷 +50%）';
+  }
+
+  function startBattle(kind) {
+    const r = run(), region = regionDef(r.region);
+    go('battle');
+    GameEngine.setDeferLevelUp(true);
+    scope.cleanup.push(() => { GameEngine.setDeferLevelUp(false); el.stage.classList.remove('is-foeturn', 'is-asking'); });
+    const rng = nodeRng(kind);
+    const foes = Engine.encounter(region, r.path.length, kind, rng);
+    const B = Engine.newBattle({ deck: r.deck, hp: r.hp, max: r.max, relics: r.relics, foes, heat: r.heat, rng, mastery: save.mastery });
+    // `solved`: cards answered in this battle — their full sentence may be shown.
+    const V = battle = { B, kind, busy: true, sel: null, aim: false, foes: new Map(), cards: new Map(), solved: new Set(), gap: '' };
+    const secret = c => !mastered(c.id) && !V.solved.has(c.id);
+    drawTop();
+
+    /* --- frame --- */
+    const bar = () => { const o = { fill: h('div', 'rl-bar-fill'), ghost: h('div', 'rl-bar-ghost'), tx: h('span', 'rl-bar-tx') }; o.root = h('div', 'rl-hpbar', o.ghost, o.fill, o.tx); return o; };
+    const badge = () => h('div', 'rl-blockbadge', icon('guard'), h('b', '', 0));
+    const field = h('div', 'rl-field');
+    V.hand = h('div', 'rl-hand');
+    V.hp = bar(); V.block = badge(); V.stat = h('div', 'rl-stats');
+    V.orb = h('div', 'rl-orb', svgEl('-50 -50 100 100', `<defs><radialGradient id="rlorb" cx=".4" cy=".35"><stop offset="0" stop-color="#ffd98a"/><stop offset=".5" stop-color="#b3622a"/><stop offset="1" stop-color="#4a1a12"/></radialGradient></defs><circle r="47" fill="#140d0a" stroke="#c99a4a" stroke-width="2"/><path d="${star(0, 0, 45, 12, 5, 0)}" fill="none" stroke="#c99a4a" stroke-width=".7" opacity=".55"/><circle r="31" fill="url(#rlorb)" stroke="#fbe7b0" stroke-width="1.5"/>`), h('b', '', '0'));
+    V.orb.setAttribute('aria-label', '能量');
+    V.end = btn('rl-end', '結束回合', () => endTurn(), h('span', '', '結束回合'));
+    V.drawPile = btn('rl-pile is-draw', '抽牌堆', () => { sfx('ui_tap'); deckView(B.draw, '抽牌堆', { hide: secret }); }, icon('draw'), h('b', '', 0));
+    V.discPile = btn('rl-pile is-disc', '棄牌堆', () => { sfx('ui_tap'); deckView(B.discard, '棄牌堆', { hide: secret }); }, icon('discard'), h('b', '', 0));
+    V.hint = h('p', 'rl-aimhint', '選擇目標');
+    V.heroBox = h('div', 'rl-hero', V.block, V.hp.root, V.stat);
+    el.ui.append(V.hint, V.heroBox, V.hand, V.orb, V.end, V.drawPile, V.discPile);
+    field.addEventListener('click', e => {
+      const uid = art.call('pickEnemy', e.clientX, e.clientY);
+      if (uid && Engine.foeBy(B, uid)) onFoe(uid); else if (V.sel) select(null);
+    });
+
+    /* --- hero & counters --- */
+    function setBar(b, s) {
+      const p = Math.max(0, s.hp / s.max);
+      b.fill.style.transform = b.ghost.style.transform = `scaleX(${p.toFixed(4)})`;
+      b.tx.textContent = `${s.hp} / ${s.max}`;
+      return p;
+    }
+    function statusRow(box, s) {
+      box.replaceChildren(...['str', 'thorns', 'burn', 'weak', 'vuln', 'stun'].filter(k => s[k] > 0)
+        .map(k => btn(`rl-st s-${k}`, `${STATUS[k][0]} ${s[k]}`, () => notice(`${STATUS[k][0]}：${STATUS[k][1](s[k])}`), icon(k), h('b', '', s[k]))));
+    }
+    function setBlock(b, n) { b.classList.toggle('is-on', n > 0); if (n > 0) b.lastChild.textContent = n; }
+    function heroSync(s) { V.heroBox.classList.toggle('is-low', setBar(V.hp, s) <= 0.3); setBlock(V.block, s.block); statusRow(V.stat, s); }
+    function energy(n) { V.orb.lastChild.textContent = n; V.orb.classList.toggle('is-empty', n <= 0); }
+    function piles(d, x) { if (d !== undefined) V.drawPile.lastChild.textContent = d; if (x !== undefined) V.discPile.lastChild.textContent = x; }
+
+    /* --- enemies --- */
+    function buildFoes() {
+      V.foes.clear();
+      el.foes.replaceChildren(field); // under the medallions, or it would swallow every tap on them
+      const drawn = !art.ok();
+      Engine.alive(B).forEach(f => {
+        const d = ENEMIES()[f.id];
+        const o = { uid: f.uid, idx: B.foes.indexOf(f), bar: bar(), block: badge(), stat: h('div', 'rl-stats') };
+        o.root = h('div', `rl-foe${d.boss ? ' is-boss' : d.elite ? ' is-elite' : ''}`);
+        o.intent = btn('rl-intent', '', () => { if (V.sel) onFoe(f.uid); else notice(intentText(Engine.intentOf(B, f))); });
+        o.body = btn('rl-foe-body', d.name, () => onFoe(f.uid), drawn ? medallion(d.look) : h('span'), h('i', 'rl-foe-ring'));
+        o.body.style.setProperty('--glow', safeHex(d.look && d.look.glow));
+        o.root.append(o.body, o.intent, h('div', 'rl-foe-plate', h('p', 'rl-foe-name', d.name, h('small', '', d.en)), h('div', 'rl-foe-hp', o.block, o.bar.root), o.stat));
+        el.foes.append(o.root);
+        V.foes.set(f.uid, o);
+        foeSync(Engine.foeSnap(f));
+      });
+      el.foes.dataset.n = B.foes.length;
+      place(true);
+      intents();
+    }
+    V.rebuildFoes = buildFoes;
+    function foeSync(s) {
+      const o = V.foes.get(s.uid);
+      if (!o) return;
+      setBar(o.bar, s); setBlock(o.block, s.block); statusRow(o.stat, s);
+    }
+    function intents() {
+      V.foes.forEach((o, uid) => {
+        const f = Engine.foeBy(B, uid);
+        if (!f) return;
+        const i = Engine.intentOf(B, f);
+        o.intent.className = `rl-intent i-${i.t}` + (i.big ? ' is-big' : '');
+        o.intent.setAttribute('aria-label', intentText(i));
+        o.intent.replaceChildren(icon(INTENT_ICON(i)), i.t === 'atk' ? h('b', '', i.n, i.hits > 1 ? h('small', '', `×${i.hits}`) : null) : i.t === 'blk' || i.t === 'burn' ? h('b', '', i.n) : '');
+      });
+    }
+    // Where a figure stands, in stage pixels: from the 3D stage, or the drawn layout.
+    function spot(o) {
+      const W = el.stage.offsetWidth, H = el.stage.offsetHeight;
+      const handTop = V.heroBox.offsetTop || H * 0.68;
+      const s = art.call('enemyScreenPos', o.uid);
+      let x, y, top;
+      if (s) { ({ x, y, top } = s); } else {
+        const n = B.foes.length, i = o.idx, d = ENEMIES()[B.foes[i].id];
+        x = W * (n === 1 ? 0.5 : n === 2 ? [0.29, 0.71][i] : [0.18, 0.5, 0.82][i]);
+        const size = Math.min(W * (n === 1 ? 0.6 : n === 2 ? 0.4 : 0.3), H * (d.boss ? 0.42 : 0.33));
+        y = 60 + (handTop - 60) * 0.47 + size / 2 - (n === 3 && i === 1 ? H * 0.03 : 0); top = y - size;
+      }
+      return { x: Math.max(58, Math.min(W - 58, x)), y: Math.min(y, handTop - 80), top: Math.max(top, 96) };
+    }
+    function place(force) {
+      V.foes.forEach(o => {
+        const p = spot(o);
+        if (!force && o.p && Math.abs(o.p.x - p.x) < 0.6 && Math.abs(o.p.y - p.y) < 0.6 && Math.abs(o.p.top - p.top) < 0.6) return;
+        const hgt = Math.max(70, p.y - p.top);
+        o.p = p;
+        o.root.style.transform = `translate(${p.x.toFixed(1)}px, ${p.top.toFixed(1)}px)`;
+        if (force || !o.h || Math.abs(o.h - hgt) > 6) { o.h = hgt; o.root.style.setProperty('--h', hgt.toFixed(0) + 'px'); }
+      });
+    }
+    const onFrame = () => place(false);
+    art.call('onFrame', onFrame);
+    const ro = new ResizeObserver(() => { place(true); layout(); });
+    ro.observe(el.stage);
+    scope.cleanup.push(() => { ro.disconnect(); art.call('offFrame', onFrame); art.call('clearStage'); });
+
+    /* --- hand --- */
+    function layout() {
+      const n = B.hand.length, any = n && V.cards.get(B.hand[0].u);
+      V.end.classList.toggle('is-ready', !V.busy && !B.hand.some(c => Engine.canPlay(B, c)));
+      if (!any) return;
+      const W = V.hand.clientWidth, cw = any.offsetWidth, tall = portrait();
+      const gap = n > 1 ? Math.min(cw * 0.9, (W - cw - 6) / (n - 1)) : 0;
+      const mid = (n - 1) / 2, selI = B.hand.findIndex(c => c.u === V.sel);
+      B.hand.forEach((c, i) => {
+        const e = V.cards.get(c.u);
+        if (!e || e.dataset.drag) return;
+        const k = i - mid, sel = i === selI;
+        let x = k * gap, y = Math.abs(k) ** 1.7 * (tall ? 2.4 : 3.6), s = 1;
+        if (selI >= 0 && !sel) x += Math.sign(i - selI) * Math.max(0, cw * 0.62 - gap * 0.35) * (Math.abs(i - selI) === 1 ? 1 : 0.6);
+        if (sel) {
+          y = -cw * (tall ? 0.62 : 0.42); s = tall ? 1.42 : 1.22;
+          const lim = Math.max(0, (W - cw * s) / 2 - 2);
+          x = Math.max(-lim, Math.min(lim, x));
+        }
+        e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${sel ? 0 : (k * Math.min(4, 16 / n)).toFixed(2)}deg) scale(${s})`;
+        e.style.zIndex = sel ? 40 : 10 + i;
+        e.classList.toggle('is-sel', sel);
+        e.classList.toggle('is-off', !Engine.canPlay(B, c));
+      });
+    }
+    // What the numbers on a hand card depend on: redraw only when that changes.
+    const sig = c => [mastered(c.id), save.mastery[c.id] || 0, B.hero.str, B.hero.weak > 0, Engine.costNow(B, c), V.solved.has(c.id)].join();
+    function refreshHand() {
+      B.hand.forEach(c => { const e = V.cards.get(c.u); if (e && e.dataset.sig !== sig(c)) fillCard(e, c); });
+      layout(); energy(B.energy);
+    }
+    function liveFx(c) {
+      const fx = Engine.fxFor(c, mastered(c.id) ? 'mastered' : 'right', Engine.bonusOf(B));
+      if (fx.dmg) fx.dmg = Engine.heroAttack(B, fx.dmg);
+      return fx;
+    }
+    function fillCard(e, c) {
+      e.dataset.sig = sig(c);
+      e.replaceChildren(cardEl(c, { fx: liveFx(c), cost: Engine.costNow(B, c) }), btn('rl-card-info', '卡片說明', () => inspect(c, { hide: secret(c) }), icon('info')));
+    }
+    function addCard(c, delay) {
+      const e = h('div', 'rl-hcard');
+      e.tabIndex = 0;
+      e.setAttribute('role', 'button');
+      e.setAttribute('aria-label', cardLabel(cardDef(c.id)));
+      fillCard(e, c);
+      e.style.transform = `translate(${-V.hand.clientWidth / 2}px, 30px) rotate(-24deg) scale(.3)`;
+      e.style.opacity = '0';
+      V.hand.append(e);
+      V.cards.set(c.u, e);
+      bindCard(e, c);
+      later(delay, () => { sfx('card_draw'); e.style.opacity = ''; layout(); });
+    }
+    function select(u) { V.sel = u; V.aim = false; V.hint.classList.remove('is-on'); el.foes.classList.remove('is-aim'); layout(); }
+    function bindCard(e, c) {
+      let sx = 0, sy = 0, drag = false, down = false, hold = 0;
+      const overHand = p => { const b = boxOf(V.hand); return p.y < b.y + b.h * 0.15; };
+      // Touch: the first tap lifts the card so it can be read, the second plays it.
+      const tap = type => {
+        if (V.busy) return;
+        if (type !== 'mouse' && V.sel !== c.u) { sfx('card_pick'); select(c.u); return; }
+        tryPlay(c.u);
+      };
+      e.addEventListener('pointerenter', ev => { if (ev.pointerType === 'mouse' && !V.busy && !V.aim && !drag && V.sel !== c.u) { select(c.u); sfx('ui_hover'); } });
+      e.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse' && !V.aim && !drag && V.sel === c.u) select(null); });
+      e.addEventListener('pointerdown', ev => {
+        if (V.busy || ev.button || ev.target.closest('.rl-card-info')) return;
+        down = true; drag = false; const p = stagePoint(ev); sx = p.x; sy = p.y;
+        try { e.setPointerCapture(ev.pointerId); } catch { /* synthetic event */ }
+        clearTimeout(hold);
+        hold = setTimeout(() => { if (down && !drag) { down = false; inspect(c, { hide: secret(c) }); } }, 520);
+      });
+      e.addEventListener('pointermove', ev => {
+        if (!down) return;
+        const p = stagePoint(ev), dx = p.x - sx, dy = p.y - sy;
+        if (!drag && Math.hypot(dx, dy) > 12) { drag = true; clearTimeout(hold); e.dataset.drag = '1'; e.classList.add('is-drag'); V.sel = c.u; e.style.zIndex = 60; }
+        if (!drag) return;
+        const b = boxOf(V.hand), t = dropTarget(p, c);
+        e.style.transform = `translate(${(p.x - b.x - b.w / 2).toFixed(1)}px, ${(p.y - b.y - b.h + e.offsetHeight * 0.55).toFixed(1)}px) rotate(${Math.max(-10, Math.min(10, dx * 0.03)).toFixed(1)}deg) scale(1.05)`;
+        V.foes.forEach((o, uid) => o.root.classList.toggle('is-target', uid === t && overHand(p)));
+        e.classList.toggle('is-armed', overHand(p));
+      });
+      const up = ev => {
+        clearTimeout(hold);
+        if (!down) return;
+        down = false;
+        if (!drag) { if (ev.type === 'pointerup') tap(ev.pointerType); return; }
+        drag = false;
+        const p = stagePoint(ev);
+        delete e.dataset.drag; e.classList.remove('is-drag', 'is-armed');
+        V.foes.forEach(o => o.root.classList.remove('is-target'));
+        if (ev.type === 'pointerup' && !V.busy && overHand(p)) { V.sel = null; tryPlay(c.u, dropTarget(p, c)); } else select(null);
+      };
+      e.addEventListener('pointerup', up);
+      e.addEventListener('pointercancel', up);
+      e.addEventListener('contextmenu', ev => ev.preventDefault());
+      e.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === e) { ev.preventDefault(); ev.stopPropagation(); tap('mouse'); } });
+    }
+    function dropTarget(p, c) {
+      if (!Engine.needsTarget(Engine.baseFx(c))) return undefined;
+      let best, bd = 1e9;
+      V.foes.forEach((o, uid) => { if (!Engine.foeBy(B, uid)) return; const d = Math.hypot(o.p.x - p.x, (o.p.top + o.p.y) / 2 - p.y); if (d < bd) { bd = d; best = uid; } });
+      return best;
+    }
+    function onFoe(uid) {
+      if (V.busy) return;
+      if (V.sel) { tryPlay(V.sel, uid); return; }
+      const f = Engine.foeBy(B, uid);
+      if (f) notice(`${ENEMIES()[f.id].name}：${intentText(Engine.intentOf(B, f))}`);
+    }
+
+    /* --- playing a card --- */
+    async function tryPlay(u, target) {
+      if (V.busy || B.over) return false;
+      const c = B.hand.find(x => x.u === u), e = V.cards.get(u);
+      if (!c || !e) return false;
+      if (!Engine.canPlay(B, c)) {
+        sfx('card_fizzle'); notice('能量不足');
+        anim(e.firstElementChild, [{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }], 260);
+        anim(V.orb, [{ transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], 300);
+        select(null);
+        return false;
+      }
+      const living = Engine.alive(B);
+      if (Engine.needsTarget(Engine.baseFx(c)) && !target) {
+        if (living.length > 1) { select(u); V.aim = true; V.hint.classList.add('is-on'); el.foes.classList.add('is-aim'); sfx('card_pick'); return false; }
+        target = living[0].uid;
+      }
+      V.busy = true;
+      select(null);
+      coachOff();
+      e.classList.add('is-away');
+      let mode = 'mastered';
+      if (!mastered(c.id)) {
+        mode = await askRune(c, liveFx(c), V);
+        if (!mode) { e.classList.remove('is-away'); V.busy = false; layout(); return false; }
+      } else say(cardDef(c.id).phrase);
+      const sealed = scoreRune(c, mode, V);
+      sfx('card_play');
+      const ev = Engine.playCard(B, u, target, mode);
+      if (!ev) { e.classList.remove('is-away'); V.busy = false; layout(); return false; }
+      V.cards.delete(u);
+      flyCard(e, mode);
+      layout();
+      await playEvents(ev);
+      if (sealed) await cineMastery(c.id);
+      return settleUp(true);
+    }
+    V.tryPlay = tryPlay;
+    // After any action: the guardian may interrupt, the battle may be over.
+    async function settleUp(played) {
+      const due = B.foes.find(f => f.askDue && !f.dead);
+      if (due && !B.over) await bossAsk(due);
+      if (B.over) { finish(); return true; }
+      V.busy = false;
+      refreshHand(); intents();
+      if (played && !save.tut.c3) coach('c3', '能量用完就結束回合。敵人頭上的圖示，是牠接下來要做的事。', V.end);
+      return true;
+    }
+    function flyCard(e, mode) {
+      e.classList.remove('is-away');
+      e.classList.add('is-flying');
+      const b = boxOf(V.hand), up = -(b.y + b.h - el.stage.offsetHeight * 0.5) + e.offsetHeight * 0.3, k = mode === 'missed' ? 0.75 : 1.12;
+      e.style.zIndex = 70;
+      anim(e, [
+        { transform: `translate(0, ${up}px) scale(${k})`, opacity: 1 },
+        { transform: `translate(0, ${up - 14}px) scale(${k * 1.04})`, opacity: 1, offset: 0.45 },
+        { transform: `translate(${V.hand.clientWidth * 0.5}px, 10px) rotate(28deg) scale(.2)`, opacity: 0 },
+      ], 620, 'cubic-bezier(.5,0,.2,1)', { fill: 'forwards' });
+      setTimeout(() => e.remove(), reduced() ? 0 : 620 * speed);
+    }
+
+    /* --- event playback --- */
+    const at = uid => { const o = V.foes.get(uid); return o && o.p ? { x: o.p.x, y: (o.p.top + o.p.y) / 2 } : { x: el.stage.offsetWidth / 2, y: el.stage.offsetHeight * 0.35 }; };
+    const heroAt = () => { const b = boxOf(V.heroBox); return { x: b.x + b.w / 2, y: b.y - 8 }; };
+    let numSide = 0;
+    function number(p, text, cls) {
+      const n = h('div', 'rl-num ' + cls, text);
+      numSide = (numSide + 1) % 3;
+      n.style.left = (p.x + (numSide - 1) * 26).toFixed(0) + 'px'; n.style.top = p.y.toFixed(0) + 'px';
+      el.fx.append(n);
+      setTimeout(() => n.remove(), 1200);
+    }
+    const banner = (text, cls) => { const t = h('div', 'rl-turn ' + (cls || ''), h('span', '', text)); el.fx.append(t); setTimeout(() => t.remove(), cls ? 1900 : 1000); };
+    const domFx = (uid, frames, ms) => { const o = V.foes.get(uid); if (o && !art.ok()) anim(o.body.firstElementChild, frames, ms); };
+    const bump = (n, k) => anim(n, [{ transform: 'scale(1)' }, { transform: `scale(${k})` }, { transform: 'scale(1)' }], 360);
+    const PLAY = {
+      relic(e) { const b = h('div', 'rl-relicpop', relicBadge(e.id), relicDef(e.id).name); el.fx.append(b); setTimeout(() => b.remove(), 1500); return 160; },
+      turn(e) { heroSync(e.hero); sfx('turn_start'); intents(); if (e.turn > 1) { banner('你的回合'); return 380; } return 0; },
+      energy(e) { energy(e.energy); if (e.n) { sfx('energy'); bump(V.orb, 1.25); } return 0; },
+      nextEnergy(e) { if (B.turn > 0) { sfx('energy'); number(heroAt(), `下回合能量 +${e.n}`, 'is-buff'); } return 0; },
+      shuffle(e) { sfx('shuffle'); piles(e.n, 0); return 160; },
+      play(e) { energy(e.energy); art.call('playerFx', 'cast', { kind: e.kind, uid: e.uid }); return 260; },
+      sweep() { sfx('hit_all'); return 0; },
+      foeHit(e) {
+        art.call('enemyFx', e.uid, e.dmg ? (e.kind === 'burn' ? 'burn' : 'hit') : 'block', { dmg: e.dmg, heavy: e.heavy });
+        domFx(e.uid, [{ transform: 'translate(0,0) scale(1)' }, { transform: 'translate(7px,-3px) scale(.95)' }, { transform: 'translate(-5px,2px) scale(1.01)' }, { transform: 'none' }], 300);
+        if (e.blocked && !e.dmg) { sfx('block'); number(at(e.uid), '格擋', 'is-block'); } else {
+          sfx(e.kind === 'burn' ? 'burn' : e.heavy ? 'hit_heavy' : 'hit_light');
+          number(at(e.uid), e.dmg, e.kind === 'burn' ? 'is-burn' : e.heavy ? 'is-heavy' : 'is-hit');
+          if (e.blocked && !e.foe.block) sfx('block_break');
+          if (e.heavy) shake(5);
+          const o = V.foes.get(e.uid);
+          if (o && !art.ok()) { const f = h('i', 'rl-foe-flash'); o.body.append(f); setTimeout(() => f.remove(), 400); }
+        }
+        foeSync(e.foe);
+        return 210;
+      },
+      foeDie(e) {
+        r.stat.foes++;
+        const o = V.foes.get(e.uid), boss = kind === 'boss';
+        sfx('enemy_die');
+        if (!boss) art.call('enemyFx', e.uid, 'die');
+        if (o) { o.root.classList.add('is-dead'); V.foes.delete(e.uid); setTimeout(() => o.root.remove(), 1100); }
+        return boss ? 200 : 380;
+      },
+      foeStatus(e) {
+        sfx(e.k === 'burn' ? 'burn' : e.k === 'str' ? 'buff' : 'debuff');
+        art.call('enemyFx', e.uid, e.k === 'str' ? 'buff' : e.k === 'burn' ? 'burn' : 'debuff');
+        number(at(e.uid), e.rage ? '秘境之怒' : `${STATUS[e.k][0]} +${e.n}`, e.k === 'str' ? 'is-bad' : 'is-debuff');
+        foeSync(e.foe); intents();
+        return 200;
+      },
+      foeBlock(e) { sfx('block'); art.call('enemyFx', e.uid, 'block'); number(at(e.uid), '格擋', 'is-block'); foeSync(e.foe); return 280; },
+      foeSync(e) { foeSync(e.foe); intents(); return 0; },
+      foeAct(e) { const o = V.foes.get(e.uid); if (o) anim(o.intent, [{ transform: 'translateX(-50%) scale(1)' }, { transform: 'translate(-50%,-6px) scale(1.35)' }, { transform: 'translateX(-50%) scale(1)' }], 380); return 240; },
+      foeLunge(e) {
+        sfx('enemy_attack');
+        const contact = art.call('enemyFx', e.uid, 'attack');
+        domFx(e.uid, [{ transform: 'none' }, { transform: 'translateY(-10px) scale(.96)', offset: 0.3 }, { transform: 'translateY(38px) scale(1.16)', offset: 0.55 }, { transform: 'none' }], 460);
+        return contact && contact.then ? contact : e.k ? 130 : 230; // the blow lands on contact
+      },
+      heroHit(e) {
+        heroSync(e.hero);
+        if (e.dmg) {
+          art.call('playerFx', e.kind === 'burn' ? 'burn' : 'hit', { dmg: e.dmg });
+          sfx(e.kind === 'burn' ? 'burn' : e.dmg >= 10 ? 'hit_heavy' : 'hit_light', { pitch: -4 });
+          number(heroAt(), '-' + e.dmg, 'is-hurt'); pulse('hurt'); shake(e.dmg >= 12 ? 11 : 6);
+        } else { sfx('block'); art.call('playerFx', 'block'); number(heroAt(), '格擋', 'is-block'); }
+        return 260;
+      },
+      block(e) { sfx('block'); art.call('playerFx', 'block'); heroSync(e.hero); bump(V.block, 1.3); return 170; },
+      heal(e) { if (e.n) { sfx('heal'); art.call('playerFx', 'heal'); number(heroAt(), '+' + e.n, 'is-heal'); pulse('heal'); } heroSync(e.hero); return e.n ? 170 : 0; },
+      heroStatus(e) { sfx(e.bad ? 'debuff' : 'buff'); if (e.k === 'burn') art.call('playerFx', 'burn'); number(heroAt(), `${STATUS[e.k][0]} +${e.n}`, e.bad ? 'is-bad' : 'is-buff'); heroSync(e.hero); return 230; },
+      stun(e) { art.call('enemyFx', e.uid, 'stun'); foeSync(e.foe); intents(); return 200; },
+      stunned(e) { number(at(e.uid), '暈眩', 'is-debuff'); return 360; },
+      discardHand(e) {
+        V.cards.forEach(c => { c.style.transform = `translate(${V.hand.clientWidth / 2}px, 40px) rotate(24deg) scale(.3)`; c.style.opacity = '0'; setTimeout(() => c.remove(), 420); });
+        V.cards.clear();
+        piles(undefined, e.disc); heroSync(e.hero);
+        return 260;
+      },
+      settle(e) { piles(undefined, e.disc); return 0; },
+      revive(e) { pulse('gold'); sfx('heal'); heroSync(e.hero); return 500; },
+    };
+    async function playEvents(ev) {
+      let drawn = 0;
+      for (const e of ev) {
+        if (e.t === 'draw') { piles(e.left, e.disc); addCard(e.card, drawn++ * 90); continue; }
+        if (drawn) { await wait(Math.min(450, 90 * drawn)); drawn = 0; }
+        const ms = PLAY[e.t] ? PLAY[e.t](e) : 0;
+        if (ms) await wait(ms);
+      }
+      if (drawn) await wait(90 * drawn);
+    }
+
+    async function endTurn() {
+      if (V.busy || B.over) return false;
+      V.busy = true;
+      select(null); coachOff();
+      sfx('ui_tap');
+      V.end.classList.remove('is-ready');
+      el.stage.classList.add('is-foeturn');
+      await playEvents(Engine.endTurn(B));
+      el.stage.classList.remove('is-foeturn');
+      return settleUp();
+    }
+    V.endTurn = endTurn;
+
+    /* --- the guardian's question --- */
+    async function bossAsk(f) {
+      const d = ENEMIES()[f.id], a = d.asks[Math.floor(Math.random() * d.asks.length)];
+      sfx('boss_ask'); snd.call('cue', 'cue_ask');
+      art.call('enemyFx', f.uid, 'ask');
+      el.stage.classList.add('is-asking');
+      const move = reduced() ? null : art.call('cine', 'boss_ask', { uid: f.uid, regionId: region.id, hold: true });
+      await until(move && move.then ? move : wait(700), 3500);
+      const right = await new Promise(res => {
+        const s = scope, opts = Engine.shuffle(Math.random, a.opts.map((t, i) => ({ t, ok: i === a.a })));
+        const fb = h('div', 'rl-ask-fb'), row = h('div', 'rl-ask-opts');
+        let done = false;
+        const me = pop('is-ask', h('div', 'rl-ask', h('p', 'rl-ask-over', `${d.name}的提問`), en('p', 'rl-ask-q', a.q),
+          btn('rl-btn is-round', '再聽一次', () => say(a.q, { voice: 'keeper' }), icon('sound')), row, fb), { closable: false });
+        opts.forEach(o => {
+          const b = btn('rl-ask-opt', '', () => {
+            if (done) return;
+            done = true;
+            [...row.children].forEach((x, i) => { x.disabled = true; x.classList.add(opts[i].ok ? 'is-right' : x === b ? 'is-wrong' : 'is-dim'); });
+            sfx(o.ok ? 'rune_right' : 'rune_wrong');
+            fb.replaceChildren(h('span', '', a.zh), h('strong', '', o.ok ? '守護者陷入沉默，下一次行動被打斷。' : ['答案是 ', en('em', '', a.opts[a.a]), '。你沒有損失，戰鬥繼續。']),
+              btn('rl-btn is-main', '', () => { me.close(); if (s.alive) res(o.ok); }, '繼續'));
+          }, o.t);
+          b.lang = 'en'; b.dataset.ok = o.ok ? '1' : '';
+          row.append(b);
+        });
+        say(a.q, { voice: 'keeper' });
+      });
+      el.stage.classList.remove('is-asking');
+      art.call('enemyFx', f.uid, 'ask', { on: false });
+      setMode('boss');
+      if (right) gainXP(REWARDS().askXp);
+      await playEvents(Engine.answerAsk(B, f.uid, right));
+    }
+
+    /* --- the end --- */
+    async function finish() {
+      if (V.closing) return;
+      V.closing = V.busy = true;
+      coachOff();
+      if (B.over === 'lose') { await wait(500); endRun(false); return; }
+      // Write the result before any celebration, so closing the tab costs nothing.
+      r.hp = Math.max(1, B.hero.hp);
+      GameEngine.recordRelicBattle();
+      if (kind === 'boss') { bossDown(); return; }
+      const rg = nodeRng('loot'), elite = kind === 'elite';
+      const gems = xpOf(elite ? 'eliteGems' : 'battleGems');
+      const gold = addGold(battleGold(region, kind, rg) + B.gold);
+      const relic = elite ? Engine.offerRelic(r.relics, rg) : null;
+      const cards = Engine.offerCards(region, 3 + Engine.passiveOf(r.relics, 'choices'), rg, { deck: r.deck.map(c => c.id), high: elite });
+      commitNode();
+      if (relic) gainRelic(relic);
+      r.pend = { t: 'reward', from: kind, gold, gems, xp: 0, stars: 0, relic, pickRelic: null, cards };
+      persist();
+      gainGems(gems);
+      sfx('victory');
+      pulse('gold');
+      banner(elite ? '強敵倒下' : '戰鬥勝利', 'is-win');
+      await wait(1350);
+      renderReward();
+    }
+    async function bossDown() {
+      const heat = r.heat, first = heat >= (save.heat[region.id] || 0);
+      save.wins++;
+      if (first) save.heat[region.id] = heat + 1;
+      const opened = region.no >= save.unlocked && region.no < REGIONS().length;
+      if (opened) save.unlocked = region.no + 1;
+      gainXP(first ? xpOf('bossXp') : Math.round(xpOf('bossXp') / 2));
+      gainGems(first ? xpOf('bossGems') : 5);
+      save.run = null;
+      persist();
+      GameEngine.recordRelicClear(region.no, heat);
+      el.ui.classList.add('is-leaving'); el.top.classList.remove('is-on'); el.foes.replaceChildren();
+      if (!art.ok()) el.back.classList.add('is-dawn');
+      await cineVictory(region, B.foes[0].uid);
+      renderResult(true, r, { opened, first });
+    }
+    V.win = () => { if (V.busy) return false; V.busy = true; playEvents(Engine._killAll(B)).then(finish); return true; };
+
+    /* --- open the fight --- */
+    (async () => {
+      const boss = kind === 'boss';
+      heroSync(Engine.heroSnap(B)); energy(0); piles(B.draw.length, 0);
+      if (boss) { el.ui.classList.add('is-hidden'); el.top.classList.add('is-hidden'); music(null); } else music(region.music && region.music.battle);
+      const ready = setMode(boss ? 'boss' : 'battle');
+      if (boss) await until(ready, 4000);
+      art.call('spawnEnemies', B.foes.map(f => ({ uid: f.uid, look: ENEMIES()[f.id].look })));
+      if (boss) { await cineBoss(region, B.foes[0].uid); music(region.music && region.music.boss); }
+      el.ui.classList.remove('is-hidden'); el.top.classList.remove('is-hidden');
+      buildFoes();
+      if (kind === 'elite') sfx('boss_roar', { vol: 0.5, pitch: 5 });
+      await wait(450);
+      await playEvents(Engine.startBattle(B));
+      if (B.over) { finish(); return; }
+      V.busy = false;
+      refreshHand(); intents();
+      if (!save.tut.c1) coach('c1', portrait() ? '點一下把牌拿起來看，再點一下打出。左上角是消耗的能量。' : '點一張牌打出它。左上角是消耗的能量。', V.hand);
+    })();
+  }
+
+  // Book-keeping for one rune answer. Returns true when the card was just sealed.
+  function scoreRune(c, mode, V) {
+    V.solved.add(c.id);
+    sawCard(c.id);
+    if (mode === 'mastered') return false;
+    const r = run();
+    let sealed = false;
+    if (mode === 'right') {
+      r.stat.right++;
+      save.mastery[c.id] = Math.min(MASTER_AT, (save.mastery[c.id] || 0) + 1);
+      sealed = save.mastery[c.id] === MASTER_AT;
+      gainXP(xpOf('phraseXp'));
+      GameEngine.recordRelicPhrase();
+      if (sealed) { r.newMaster.push(c.id); GameEngine.recordRelicMastery(masteredCount()); }
+    } else {
+      r.stat.wrong++;
+      save.mastery[c.id] = 0;
+      if (!r.miss.includes(c.id)) r.miss.push(c.id);
+    }
+    persist();
+    return sealed;
+  }
+
+  /* ----- the rune prompt → 'right' | 'missed' | null (card taken back) ----- */
+  function askRune(card, fx, V) {
+    const def = cardDef(card.id);
+    V.gap = def.gap;
+    return new Promise(res => {
+      const s = scope;
+      let done = false;
+      const words = Engine.shuffle(Math.random, [def.gap].concat(def.opts));
+      const slot = h('span', 'rl-slot', '\u00a0'.repeat(8));
+      const parts = phraseNodes(def, false);
+      const line = en('p', 'rl-rune-en', parts[0], slot, parts[2]);
+      const fb = h('div', 'rl-rune-fb'), row = h('div', 'rl-runes');
+      const back = btn('rl-btn is-ghost', '', () => { if (done) return; done = true; coachOff(); sfx('ui_back'); me.close(); if (s.alive) res(null); }, '收回手牌');
+      fb.append(back);
+      const me = pop('is-rune', h('div', 'rl-rune-in', h('div', 'rl-rune-card', cardEl(card, { fx })),
+        h('div', 'rl-rune-side', h('p', 'rl-rune-ask', '哪個字能組成', h('strong', '', `「${def.zh}」`), '？'), line, row, fb)), { closable: false });
+      const finish = mode => { me.close(); if (s.alive) res(mode); };
+      words.forEach((w, k) => {
+        const b = btn('rl-rune', '', () => choose(b, w), svgEl('0 0 160 72', '<path class="s" d="M14 3H146L157 14V58L146 69H14L3 58V14Z"/><path class="l" d="M18 9H142L151 18V54L142 63H18L9 54V18Z"/><path class="d" d="M3 36L9 30L15 36L9 42ZM157 36L151 30L145 36L151 42Z"/>'),
+          h('span', '', w), svgEl('0 0 160 72', '<path d="M62 2L74 24L58 38L82 52L72 70M74 24L104 18M82 52L118 60M58 38L30 46"/>', 'rl-crack'));
+        b.lang = 'en'; b.dataset.word = w; b.style.setProperty('--i', k);
+        row.append(b);
+      });
+      if (!save.tut.c2) coach('c2', '選出能組成這個意思的字。選錯牌還是會發動，只是威力減半。', row);
+      function choose(b, w) {
+        if (done) return;
+        done = true;
+        coachOff();
+        const ok = w === def.gap, kids = [...row.children], good = kids.find(x => x.dataset.word === def.gap);
+        me.panel.classList.add(ok ? 'is-right' : 'is-wrong');
+        kids.forEach(x => { x.disabled = true; if (x !== b && x !== good) x.classList.add('is-dim'); });
+        good.classList.add('is-good');
+        if (!ok) b.classList.add('is-broken');
+        sfx(ok ? 'rune_right' : 'rune_wrong');
+        later(ok ? 60 : 420, () => {
+          const a = boxOf(good), z = boxOf(slot), dx = a.x + a.w / 2 - z.x - z.w / 2, dy = a.y + a.h / 2 - z.y - z.h / 2;
+          const ghost = h('span', 'rl-runeghost', def.gap);
+          ghost.style.left = (z.x + z.w / 2) + 'px'; ghost.style.top = (z.y + z.h / 2) + 'px';
+          el.pop.append(ghost);
+          anim(ghost, [{ transform: `translate(calc(-50% + ${dx.toFixed(0)}px), calc(-50% + ${dy.toFixed(0)}px)) scale(.8)`, opacity: 0.6 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }], 380);
+          later(reduced() ? 0 : 370, () => { ghost.remove(); slot.replaceChildren(def.gap); slot.classList.add('is-full'); });
+        });
+        later(ok ? 200 : 700, () => say(def.phrase));
+        if (ok) {
+          const n = (save.mastery[card.id] || 0) + 1;
+          fb.replaceChildren(h('p', 'rl-fb-ok', n >= MASTER_AT ? '精通！' : '正確', h('small', '', n >= MASTER_AT ? '這張牌從此不必再作答' : `精通進度 ${n} / ${MASTER_AT}`)));
+          later(1200, () => finish('right'));
+        } else {
+          fb.replaceChildren(h('p', 'rl-fb-line', def.zh, ' 是 ', en('strong', '', def.phrase)), def.note ? h('p', 'rl-fb-note', def.note) : '', btn('rl-btn is-main', '', () => finish('missed'), '繼續（威力減半）'));
+        }
+      }
+    });
+  }
+
+  /* ----- first-battle coach marks ----- */
+  let coachEl = null;
+  function coach(key, text, anchor) {
+    coachOff();
+    save.tut[key] = true; persist();
+    later(450, () => {
+      if (!anchor.isConnected) return;
+      const c = coachEl = h('div', 'rl-coach', h('p', '', text), btn('rl-btn', '', coachOff, '知道了'));
+      el.pop.append(c);
+      const b = boxOf(anchor), W = el.stage.offsetWidth, w = c.offsetWidth, hh = c.offsetHeight;
+      const x = Math.max(10, Math.min(W - w - 10, b.x + b.w / 2 - w / 2));
+      const below = key === 'c2' && b.y + b.h + 14 + hh < el.stage.offsetHeight;
+      c.style.left = x + 'px';
+      c.style.top = (below ? b.y + b.h + 14 : Math.max(8, b.y - hh - 16)) + 'px';
+      c.classList.toggle('is-below', below);
+      c.style.setProperty('--ax', Math.max(20, Math.min(w - 20, b.x + b.w / 2 - x)) + 'px');
+    });
+  }
+  function coachOff() { if (coachEl) { coachEl.remove(); coachEl = null; } }
+
+  /* ================= rewards ================= */
+  // Tap a card to read and hear it, then confirm.
+  function cardPicker(ids, onTake) {
+    const row = h('div', 'rl-offer' + (ids.length > 3 ? ' is-many' : '')), side = h('div', 'rl-offer-side');
+    let sel = null;
+    const draw = () => {
+      [...row.children].forEach((b, i) => b.classList.toggle('is-sel', ids[i] === sel));
+      row.classList.toggle('has-sel', !!sel);
+      const d = sel && cardDef(sel);
+      if (!d) { side.replaceChildren(h('p', 'rl-offer-tip', '點一張牌，聽聽看它的搭配詞')); return; }
+      side.replaceChildren(h('p', 'rl-offer-en', en('strong', '', phraseNodes(d, false)), h('span', '', d.zh), btn('rl-btn is-round', '再聽一次', () => say(d.phrase), icon('sound'))),
+        en('p', 'rl-offer-ex', phraseNodes(d, false, d.ex)), btn('rl-btn is-main', '', () => onTake(sel), '加入牌組'));
+    };
+    ids.forEach((id, i) => {
+      const d = cardDef(id);
+      const b = btn('rl-cardbtn', cardLabel(d), () => { if (sel !== id) { sel = id; sfx('card_pick'); say(d.phrase); draw(); } }, cardEl({ id, up: false }, { full: true }), h('span', `rl-raretag q-${d.rarity}`, RARITY_ZH[d.rarity]));
+      b.style.setProperty('--i', i);
+      row.append(b);
+      sawCard(id);
+    });
+    draw();
+    return h('div', 'rl-picker', row, side);
+  }
+  function leaveNode(text) {
+    if (!run() || !run().pend) return;
+    run().pend = null;
+    persist();
+    renderMap();
+    if (text) notice(text);
+  }
+  function renderReward() {
+    const r = run(), p = r.pend, region = regionDef(r.region);
+    go('reward');
+    GameEngine.setDeferLevelUp(false);
+    GameEngine.flushPendingLevelUps();
+    setBackdrop(region.id);
+    if (p.from === 'treasure') { setMode('treasure'); sfx('chest_open'); } else if (p.from === 'puzzle') setMode('map');
+    drawTop();
+    music(region.music && region.music.explore);
+    const T = { battle: ['戰利品', 'SPOILS'], elite: ['強敵的收藏', 'A WORTHY PRIZE'], puzzle: ['機關開啟', 'THE CHAMBER OPENS'], treasure: ['塵封的寶藏', 'BURIED TREASURE'] }[p.from];
+    const box = h('div', 'rl-reward f-' + p.from, h('div', 'rl-head', h('small', '', T[1]), h('h2', '', T[0]), rule()));
+    if (p.from === 'puzzle') box.append(h('div', 'rl-stars', [1, 2, 3].map(i => svgEl('-50 -50 100 100', `<path d="${star(0, 0, 44, 8, 3, -Math.PI / 2)}"/><circle r="15"/>`, i <= p.stars ? 'on' : ''))));
+    if (p.gold || p.gems || p.xp) box.append(h('div', 'rl-gains', p.gold ? h('span', 'rl-gain', icon('coin'), `+${p.gold}`) : null, p.gems ? h('span', 'rl-gain is-gem', icon('jade'), `寶石 +${p.gems}`) : null, p.xp ? h('span', 'rl-gain is-xp', `+${p.xp} XP`) : null));
+    if (p.relic) {
+      const d = relicDef(p.relic);
+      sfx('relic_get');
+      box.append(h('div', 'rl-bigrelic', relicBadge(p.relic, 'is-big'), h('div', '', h('strong', '', d.name), h('small', '', d.en), h('p', '', d.desc))));
+    }
+    if (p.pickRelic) {
+      const d = relicDef(p.pickRelic);
+      box.append(h('p', 'rl-or', '三星獎勵：帶走遺物，或一張稀有牌'), h('div', 'rl-relicpick', relicBadge(d.id), h('div', '', h('strong', '', d.name), h('p', '', d.desc)),
+        btn('rl-btn is-main', '', () => { gainRelic(d.id); sfx('relic_get'); leaveNode(`得到遺物「${d.name}」`); }, '帶走')));
+    }
+    const pick = p.cards.length || p.pickRelic;
+    if (p.cards.length) {
+      if (!p.pickRelic) box.append(h('p', 'rl-or', '選一張牌加入牌組'));
+      box.append(cardPicker(p.cards, id => { r.deck.push({ id, up: false }); sfx('card_upgrade'); leaveNode(`「${cardDef(id).zh}」加入牌組`); }));
+    }
+    box.append(btn('rl-btn' + (pick ? ' is-ghost' : ' is-main'), '', () => { sfx('ui_tap'); leaveNode(); }, pick ? '跳過' : '繼續前進'));
+    el.ui.append(box);
+    if (p.gold) later(300, () => sfx('coin'));
+    persist();
+  }
+
+  /* ================= camp ================= */
+  function renderCamp() {
+    go('camp');
+    const r = run();
+    setBackdrop(r.region);
+    setMode('camp');
+    drawTop();
+    sfx('camp_fire');
+    flavour('Rest here. The night is quiet.', 'guide');
+    const heal = Math.round(r.max * 0.3) + fireRunHook('campRest').heal, can = r.deck.filter(c => !c.up);
+    let used = false;
+    const choice = (ic, t, d, fn, off) => { const b = btn('rl-choice', t, fn, icon(ic), h('strong', '', t), h('p', '', d)); b.disabled = !!off; return b; };
+    async function spend(text) { r.pend = null; persist(); drawTop(); notice(text); await wait(1100); renderMap(); }
+    el.ui.append(h('div', 'rl-room is-camp', h('div', 'rl-head', h('small', '', 'CAMPFIRE'), h('h2', '', '營地'), rule(), h('p', '', '守護者就在前方。天亮之前，還能做一件事。')),
+      h('div', 'rl-choices',
+        choice('camp', '休息', `回復 ${heal} 點生命（目前 ${r.hp}/${r.max}）`, () => {
+          if (used) return;
+          used = true;
+          const n = healRun(heal);
+          sfx('heal'); pulse('heal');
+          spend(n ? `回復了 ${n} 點生命` : '好好睡了一覺');
+        }),
+        choice('up', '精煉', '永久強化牌組中的一張牌', () => {
+          if (used) return;
+          sfx('ui_tap');
+          deckView(can, '選一張牌精煉', { onPick: (c, list) => {
+            const ask = pop('is-upgrade', h('div', 'rl-upg', h('div', 'rl-upg-pair', cardEl(c, { full: true }), icon('arrow'), cardEl({ id: c.id, up: true }, { full: true })),
+              btn('rl-btn is-main', '', () => {
+                if (used) return;
+                used = true;
+                c.up = true;
+                sfx('card_upgrade'); pulse('gold');
+                ask.close(); list.close();
+                spend(`「${cardDef(c.id).zh}」精煉完成`);
+              }, '精煉這張牌')), { title: '精煉' });
+          } });
+        }, !can.length)),
+      btn('rl-btn is-ghost', '', () => { if (!used) { used = true; leaveNode(); } }, '直接出發')));
+  }
+
+  /* ================= merchant ================= */
+  const PRICE = { common: 45, rare: 70, epic: 100, relic: { common: 100, rare: 130, epic: 170 }, remove: 50 };
+  const shopRate = () => 1 - Math.min(80, Engine.passiveOf(run().relics, 'discount')) / 100;
+  function makeShop(region, rng) {
+    const price = n => Math.round(n * (0.92 + rng() * 0.16) * shopRate()), deck = run().deck.map(c => c.id);
+    const cards = Engine.offerCards(region, 3, rng, { deck });
+    const fine = Engine.offerCards(region, 1, rng, { deck: deck.concat(cards), rarity: ['rare', 'epic'], high: true }).filter(id => !cards.includes(id));
+    const a = Engine.offerRelic(run().relics, rng), b = Engine.offerRelic(run().relics, rng, [a]);
+    return { t: 'shop', cards: cards.concat(fine).map(id => ({ id, price: price(PRICE[cardDef(id).rarity] || 50), sold: false })),
+      relics: [a, b].filter(Boolean).map(id => ({ id, price: price(PRICE.relic[relicDef(id).rarity] || 120), sold: false })), removed: false };
+  }
+  function renderShop() {
+    go('merchant');
+    const r = run(), p = r.pend, box = h('div', 'rl-room is-shop'), removeCost = Math.round(PRICE.remove * shopRate());
+    setBackdrop(r.region);
+    setMode('merchant');
+    drawTop();
+    flavour('Welcome, traveller. Take your time.', 'trader');
+    el.ui.append(box);
+    const poor = n => { if (r.gold >= n) return false; sfx('card_fizzle'); notice('金幣不夠'); return true; };
+    const paid = n => { r.gold -= n; persist(); sfx('coin'); drawTop(); draw(); };
+    function buy(it, fn) {
+      if (it.sold || poor(it.price)) return false;
+      it.sold = true; fn(); paid(it.price);
+      flavour('A fine choice. Safe travels!', 'trader');
+      return true;
+    }
+    function draw() {
+      const tag = (n, gone) => h('span', 'rl-price' + (!gone && r.gold < n ? ' is-poor' : ''), gone ? '已完成' : [icon('coin'), String(n)]);
+      const noRemove = p.removed || r.deck.length <= MIN_DECK;
+      box.replaceChildren(h('div', 'rl-head', h('small', '', 'THE TRADER'), h('h2', '', '沙路行商'), rule()),
+        h('div', 'rl-shopcards', p.cards.map(it => {
+          sawCard(it.id);
+          const b = btn('rl-cardbtn' + (it.sold ? ' is-sold' : ''), cardLabel(cardDef(it.id)), () => {
+            say(cardDef(it.id).phrase); sfx('card_pick');
+            const me = pop('is-inspect', inspectBody({ id: it.id, up: false }, false,
+              btn('rl-btn is-main', '', () => { if (buy(it, () => r.deck.push({ id: it.id, up: false }))) me.close(); }, icon('coin'), `買下 ${it.price}`)));
+          }, cardEl({ id: it.id, up: false }, { full: true }), tag(it.price, it.sold));
+          b.disabled = it.sold;
+          return b;
+        })),
+        h('div', 'rl-shoprow', p.relics.map(it => {
+          const d = relicDef(it.id), b = btn('rl-ware' + (it.sold ? ' is-sold' : ''), d.name, () => buy(it, () => { gainRelic(it.id); sfx('relic_get'); }), relicBadge(it.id), h('div', '', h('strong', '', d.name), h('p', '', d.desc)), tag(it.price, it.sold));
+          b.disabled = it.sold;
+          return b;
+        }), (() => {
+          const b = btn('rl-ware' + (noRemove ? ' is-sold' : ''), '移除一張牌', () => {
+            if (poor(removeCost)) return;
+            const attacks = r.deck.filter(c => cardDef(c.id).kind === 'attack').length;
+            deckView(r.deck.filter(c => attacks > 1 || cardDef(c.id).kind !== 'attack'), '移除哪一張？', { onPick: (c, list) => {
+              const ask = pop('is-upgrade', h('div', 'rl-upg', cardEl(c, { full: true }), btn('rl-btn is-main', '', () => {
+                if (p.removed || poor(removeCost)) return;
+                p.removed = true; r.deck.splice(r.deck.indexOf(c), 1);
+                ask.close(); list.close(); paid(removeCost); notice(`移除了「${cardDef(c.id).zh}」`);
+              }, icon('coin'), `移除 ${removeCost}`)), { title: '移除這張牌？' });
+            } });
+          }, h('span', 'rl-relic', icon('trash')), h('div', '', h('strong', '', '精簡牌組'), h('p', '', '移除一張牌，更容易抽到好牌')), tag(removeCost, p.removed));
+          b.disabled = noRemove;
+          return b;
+        })()),
+        btn('rl-btn is-main', '', () => { sfx('ui_tap'); leaveNode(); }, '離開'));
+    }
+    draw();
+    persist();
+  }
+
+  /* ================= puzzle chambers ================= */
+  const DATA_PUZ = ['riddle', 'plates', 'beam', 'cipher'];
+  const puzzleTypes = () => (typeof RelicPuzzles !== 'undefined' && Array.isArray(RelicPuzzles.types) ? RelicPuzzles.types : [])
+    .filter(t => !DATA_PUZ.includes(t) || (PUZ()[t] || []).length);
+  const puzzleReady = () => art.ok() && typeof RelicPuzzles !== 'undefined' && typeof RelicPuzzles.start === 'function' && puzzleTypes().length > 0;
+  let puzzleLive = false;
+  function stopPuzzle() {
+    if (!puzzleLive) return;
+    puzzleLive = false;
+    try { if (RelicPuzzles.stop) RelicPuzzles.stop(); } catch (e) { console.warn('RelicPuzzles.stop', e); }
+  }
+  // The chamber cannot run (no WebGL, or it died mid-way): it becomes a treasure room.
+  function puzzleFallback() { stopPuzzle(); startNode('treasure'); notice('機關早已停擺，門後留著寶藏'); }
+  async function startPuzzle(type, tier) {
+    if (!puzzleReady()) { puzzleFallback(); return; }
+    go('puzzle');
+    GameEngine.setDeferLevelUp(true);
+    scope.cleanup.push(() => { stopPuzzle(); art.call('clearStage'); GameEngine.setDeferLevelUp(false); });
+    drawTop();
+    const s = scope, r = run(), region = regionDef(r.region), rng = nodeRng('puzzle');
+    if (!type) {
+      // the kind seen longest ago; the shuffle breaks ties
+      type = Engine.shuffle(rng, puzzleTypes()).sort((a, b) => ((save.puz[a] || {}).last || 0) - ((save.puz[b] || {}).last || 0))[0];
+    }
+    if (!tier) {
+      const t = region.tiers || [region.no];
+      tier = rng() < (r.path.length >= 3 ? 0.45 : 0.2) ? t[t.length - 1] : t[0];
+    }
+    await until(setMode('puzzle', { type }), 6000);
+    if (!puzzleReady()) { puzzleFallback(); return; }
+    el.pz.classList.add('is-on');
+    puzzleLive = true;
+    let finished = false;
+    try {
+      RelicPuzzles.start(type, { tier, regionId: region.id, rng, hostEl: el.pz, kit: RelicArt.kit,
+        say: (t, o) => say(t, o), sayAll: (l, o) => Promise.resolve(snd.call('sayAll', l, o)), sfx,
+        onMistake: () => pulse('dark'),
+        onDone: res => { if (!finished && s.alive) { finished = true; puzzleDone(type, res || {}); } } });
+    } catch (e) { console.warn('RelicPuzzles.start', e); if (s.alive) puzzleFallback(); }
+  }
+  async function puzzleDone(type, res) {
+    const r = run(), region = regionDef(r.region), rng = nodeRng('puzloot');
+    const stars = clampInt(res.stars, 0, 3, 0), xp = stars ? xpOf('puzzleXp') : 0;
+    const rec = save.puz[type] || (save.puz[type] = { n: 0, stars3: 0, last: 0 });
+    rec.last = Object.values(save.puz).reduce((m, p) => Math.max(m, p.last || 0), 0) + 1;
+    rec.n++; if (stars === 3) rec.stars3++;
+    commitNode();
+    let gold = 0;
+    if (stars) {
+      const hook = fireRunHook('onPuzzle');
+      gold = addGold(8 + stars * 9 + hook.gold);
+      healRun(hook.heal);
+    }
+    r.pend = { t: 'reward', from: 'puzzle', gold, gems: stars, xp, stars, relic: null, pickRelic: stars === 3 ? Engine.offerRelic(r.relics, rng) : null,
+      cards: stars === 3 ? Engine.offerCards(region, 1, rng, { deck: r.deck.map(c => c.id), rarity: ['rare', 'epic'] }) : [] };
+    persist();
+    gainXP(xp); gainGems(stars);
+    if (stars) GameEngine.recordRelicPuzzle(stars);
+    persist();
+    await wait(700);
+    renderReward();
+  }
+
+  /* ================= the end of a run ================= */
+  async function endRun(quit) {
+    const r = run();
+    if (!r) { renderTitle(); return; }
+    const region = regionDef(r.region);
+    save.run = null;
+    persist();
+    if (!quit) {
+      music(null);
+      el.ui.classList.add('is-leaving'); el.top.classList.remove('is-on'); el.foes.replaceChildren();
+      el.stage.classList.add('is-fallen');
+      scope.cleanup.push(() => el.stage.classList.remove('is-fallen'));
+      await cineDefeat(region);
+    }
+    renderResult(false, r, { quit });
+  }
+  function renderResult(win, r, o) {
+    go('result');
+    GameEngine.setDeferLevelUp(false);
+    GameEngine.flushPendingLevelUps();
+    setMode(win ? 'victory' : 'defeat');
+    el.back.classList.toggle('is-dawn', win);
+    scope.cleanup.push(() => el.back.classList.remove('is-dawn'));
+    drawTop();
+    const region = regionDef(r.region), total = r.stat.right + r.stat.wrong, next = o.opened ? REGIONS()[region.no] : null;
+    music(region.music && region.music.explore);
+    const cell = (v, t) => h('div', 'rl-cell', h('b', '', v), h('span', '', t));
+    el.ui.append(h('div', 'rl-result ' + (win ? 'is-win' : 'is-lose'),
+      h('div', 'rl-head', h('small', '', win ? 'EXPEDITION COMPLETE' : 'EXPEDITION OVER'), h('h2', '', win ? '遠征完成' : '遠征結束'), rule(),
+        h('p', '', win ? `${ENEMIES()[region.boss].name}倒下了，${region.name}重歸寧靜。` : `你走到了${region.name}的第 ${Math.min(FLOORS, r.path.length + 1)} 層。學會的搭配詞都還在。`)),
+      h('div', 'rl-cells', cell(r.stat.foes, '擊倒敵人'), cell(total ? Math.round(r.stat.right / total * 100) + '%' : '—', '首答正確'), cell('+' + r.stat.xp, 'XP'), cell('+' + r.stat.gems, '寶石')),
+      next ? h('p', 'rl-unlock', icon('key'), `新的秘境開放：${next.name}`) : null,
+      win && o.first && r.heat < 3 ? h('p', 'rl-unlock', icon('burn'), `${region.name}可以挑戰「${HEAT_ZH[r.heat + 1]}」了`) : null,
+      r.newMaster.length ? h('div', 'rl-review', h('h4', '', `這次精通了 ${r.newMaster.length} 張`), r.newMaster.map(id => phraseRow(id))) : null,
+      r.miss.length ? h('div', 'rl-review', h('h4', '', '出發前再聽一次'), r.miss.slice(-8).map(id => phraseRow(id))) : null,
+      h('div', 'rl-result-btns', btn('rl-btn', '', () => { sfx('ui_tap'); renderTitle(); }, '回到標題'),
+        btn('rl-btn is-main', '', () => { sfx('door_open'); if (next) { selRegion = region.no; renderTitle(); } else startRun(region.id, r.heat); }, next ? `前往${next.name}` : '再次出發'))));
+  }
+
+  /* ================================================================
+     6. ZONE LIFE CYCLE
+     ================================================================ */
+  function onKey(e) {
+    if (!shown || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.modal.active')) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;
+    if (cine) {
+      if ((e.key === 'Enter' || e.key === ' ') && cine.skipOn()) { e.preventDefault(); cine.finish(true); } else if (e.key !== 'Escape') cine.reveal();
+      return;
+    }
+    const topPop = pops[pops.length - 1], n = Number(e.key);
+    if (topPop) {
+      if (e.key === 'Escape' && topPop.closable) topPop.close();
+      const opts = topPop.panel.querySelectorAll('.rl-rune, .rl-ask-opt');
+      if (n >= 1 && opts[n - 1]) opts[n - 1].click();
+      return;
+    }
+    if (screen === 'battle' && battle && !battle.busy) {
+      if (n >= 1 && battle.B.hand[n - 1]) battle.tryPlay(battle.B.hand[n - 1].u);
+      else if (e.key === 'e' || e.key === 'E') battle.endTurn();
+    }
+  }
+
+  function onHide() {
+    if (!shown) return;
+    // A half-played battle or chamber restarts from the map; everything already
+    // earned was written the moment it was earned.
+    go('idle');
+    GameEngine.setDeferLevelUp(false);
+    GameEngine.flushPendingLevelUps();
+    ['cueStop', 'stopVoice'].forEach(n => snd.stop(n));
+    snd.stop('ambience', null);
+    art.call('show', false);
+    drawTop();
+    shown = false;
+  }
+  function onShow() {
+    if (!el.stage || shown) return;
+    shown = true;
+    fitHud();
+    startArt();
+    art.call('show', true);
+    art.call('resize');
+    syncArt();
+    const zone = document.getElementById('zone-relic');
+    if (zone && zone.scrollIntoView) zone.scrollIntoView({ block: 'start' });
+    if (!save.tut.seenOpening) {
+      go('opening');
+      drawTop();
+      cineOpening().then(renderTitle);
+      return;
+    }
+    if (run() && run().path.length) resume(); else renderTitle();
+  }
+
+  function init() {
+    loadSave();
+    if (!buildShell()) return;
+    scope = newScope();
+    snd.stop('init');
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', () => { if (shown) fitHud(); });
+    const zone = document.getElementById('zone-relic');
+    if (zone) new MutationObserver(() => { if (!zone.classList.contains('active')) onHide(); }).observe(zone, { attributes: true, attributeFilter: ['class'] });
+    if (isLocal) installTest();
+  }
+
+  /* ----- test hooks (localhost only) ----- */
+  function installTest() {
+    const T = window.__relicTest;
+    const nap = ms => new Promise(r => setTimeout(r, ms));
+    const asking = () => [...el.pop.querySelectorAll('.rl-pop.is-rune, .rl-pop.is-ask')].find(p => !p.classList.contains('is-out') && p.querySelector('.rl-rune:not(:disabled), .rl-ask-opt:not(:disabled)'));
+    const settle = async () => { for (let i = 0; i < 1200 && battle && battle.busy && !asking(); i++) await nap(20); };
+    Object.assign(T, {
+      state: () => {
+        const map = run() ? Engine.makeMap(run().seed, run().region) : null, a = asking();
+        return { screen, cine: !!cine, art: art.ok(), shown, save: JSON.parse(JSON.stringify(save)), map, open: map ? Engine.openNodes(map, run().path) : [],
+          prompt: a ? (a.classList.contains('is-rune') ? 'rune' : 'ask') : null,
+          battle: battle ? { busy: battle.busy, over: battle.B.over, turn: battle.B.turn, energy: battle.B.energy, hero: { ...battle.B.hero },
+            foes: battle.B.foes.map(f => ({ ...Engine.foeSnap(f), id: f.id, dead: f.dead, asked: f.asked })),
+            hand: battle.B.hand.map(c => ({ ...c, cost: Engine.costNow(battle.B, c), can: Engine.canPlay(battle.B, c) })),
+            draw: battle.B.draw.length, discard: battle.B.discard.length, exhaust: battle.B.exhaust.length } : null };
+      },
+      start: (regionId = 'dunes', seed = 1, heat = 0) => { save.unlocked = Math.max(save.unlocked, regionDef(regionId).no); loadRegion(regionId); startRun(regionId, heat, seed, true); },
+      goto: kind => {
+        if (!run()) return false;
+        run().pend = null;
+        pickedNode = Engine.openNodes(Engine.makeMap(run().seed, run().region), run().path)[0];
+        startNode(kind);
+        return true;
+      },
+      win: async () => { await settle(); return battle ? battle.win() : false; },
+      playCard: async (i, target) => {
+        await settle();
+        if (!battle || !battle.B.hand[i]) return false;
+        const f = target === undefined ? Engine.alive(battle.B)[0] : battle.B.foes[target];
+        battle.tryPlay(battle.B.hand[i].u, f && f.uid);
+        await nap(30);
+        return true;
+      },
+      answer: ok => {
+        const a = asking();
+        if (!a) return false;
+        const b = a.classList.contains('is-rune') ? [...a.querySelectorAll('.rl-rune')].find(k => (k.dataset.word === battle.gap) === !!ok)
+          : [...a.querySelectorAll('.rl-ask-opt')].find(k => !!k.dataset.ok === !!ok);
+        if (b) b.click();
+        return !!b;
+      },
+      next: () => { const b = el.pop.querySelector('.rl-rune-fb .rl-btn.is-main, .rl-ask-fb .rl-btn.is-main'); if (b) b.click(); return !!b; },
+      endTurn: async () => { await settle(); return battle ? battle.endTurn() : false; },
+      puzzle: (type, tier) => { if (!run()) T.start(); pickedNode = 0; return startPuzzle(type, tier); },
+      settle,
+      cine: name => {
+        const g = regionDef(run() ? run().region : 'dunes');
+        return ({ opening: cineOpening, region_intro: () => cineRegion(g), boss_intro: () => cineBoss(g, 'f0'), victory: () => cineVictory(g, 'f0'), defeat: () => cineDefeat(g) }[name] || cineOpening)();
+      },
+      skip: () => { if (cine) cine.finish(true); },
+      fast: k => { speed = k === undefined ? 0.05 : k; },
+    });
+  }
+  // The rules are usable headlessly (balance simulation) without init().
+  if (isLocal && typeof window !== 'undefined') window.__relicTest = { engine: Engine, battleGold };
+
+  return { init, onShow };
+})();
