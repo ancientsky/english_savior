@@ -984,7 +984,8 @@ body.game-max .zone.active .pt-container,
 body.game-max .zone.active .tp-container,
 body.game-max .zone.active .tu-container,
 body.game-max .zone.active .dt-container,
-body.game-max .zone.active .fh-container {
+body.game-max .zone.active .fh-container,
+body.game-max .zone.active .rl-container {
   max-width: none;
 }
 

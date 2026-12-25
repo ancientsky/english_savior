@@ -93,6 +93,16 @@ const ACHIEVEMENTS = [
   { id: 'order_15', name: '商圈名廚', desc: '在英語打工大亂鬥開到 15 家店（走完百貨美食層）', icon: '🏬', pts: 20, condition: s => (s.orderShops || 0) >= 15 },
   { id: 'order_all', name: '餐飲帝王', desc: '在英語打工大亂鬥開遍 5 個區域全部 25 家店', icon: '👑', pts: 40, condition: s => (s.orderShops || 0) >= 25 },
   { id: 'order_200', name: '出餐大師', desc: '在英語打工大亂鬥完成 200 張訂單', icon: '🍽️', pts: 30, condition: s => (s.orderServed || 0) >= 200 },
+  // 秘境遠征
+  { id: 'relic_first', name: '初次出牌', desc: '在秘境遠征第一次答對搭配詞出牌', icon: '🃏', pts: 10, condition: s => (s.relicPhrases || 0) >= 1 },
+  { id: 'relic_100', name: '搭配詞好手', desc: '在秘境遠征答對 100 次搭配詞', icon: '🗝️', pts: 20, condition: s => (s.relicPhrases || 0) >= 100 },
+  { id: 'relic_500', name: '語感大師', desc: '在秘境遠征答對 500 次搭配詞', icon: '📜', pts: 30, condition: s => (s.relicPhrases || 0) >= 500 },
+  { id: 'relic_puzzle10', name: '機關破解者', desc: '在秘境遠征解開 10 個遺跡機關', icon: '🧩', pts: 20, condition: s => (s.relicPuzzles || 0) >= 10 },
+  { id: 'relic_puzzle3s', name: '完美解謎', desc: '在秘境遠征拿到 10 次三星解謎', icon: '✨', pts: 20, condition: s => (s.relicPuzzles3 || 0) >= 10 },
+  { id: 'relic_clear1', name: '王陵探險家', desc: '在秘境遠征擊敗第一位守護者', icon: '🏜️', pts: 20, condition: s => (s.relicRegions || 0) >= 1 },
+  { id: 'relic_clear3', name: '三境征服者', desc: '在秘境遠征擊敗全部三位守護者', icon: '🧭', pts: 40, condition: s => (s.relicRegions || 0) >= 3 },
+  { id: 'relic_heat3', name: '深層遠征', desc: '在秘境遠征通過試煉等級 3', icon: '🔥', pts: 40, condition: s => (s.relicHeat || 0) >= 3 },
+  { id: 'relic_master30', name: '爐火純青', desc: '在秘境遠征精通 30 張搭配詞卡', icon: '🌟', pts: 30, condition: s => (s.relicMastered || 0) >= 30 },
   // 生活服務 world — its own counters, so 餐飲 badges keep meaning what they say
   { id: 'life_first', name: '櫃台新手', desc: '在英語打工大亂鬥服務第一位生活服務的客人', icon: '🛎️', pts: 10, condition: s => (s.lifeServed || 0) >= 1 },
   { id: 'life_50', name: '街頭達人', desc: '在英語打工大亂鬥服務 50 位生活服務的客人', icon: '🏪', pts: 20, condition: s => (s.lifeServed || 0) >= 50 },
@@ -120,6 +130,7 @@ const DAILY_QUESTS = [
   { id: 'dq_rhythm', name: '今日一曲', desc: '在英語節奏星完成 1 首歌', icon: '🎵', target: 1, key: 'dailyRhythm' },
   { id: 'dq_alchemy', name: '今日鍊金', desc: '在單字鍊金術合成 3 個單字', icon: '🔤', target: 3, key: 'dailyAlchemy' },
   { id: 'dq_order', name: '今日出餐', desc: '在英語打工大亂鬥完成 3 張訂單', icon: '🍜', target: 3, key: 'dailyOrder' },
+  { id: 'dq_relic', name: '今日遠征', desc: '在秘境遠征答對 8 次搭配詞', icon: '🧭', target: 8, key: 'dailyRelic' },
 ];
 
 const INVENTORY_ITEMS = [

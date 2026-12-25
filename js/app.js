@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
     MinecraftGame, RobloxGame, YoutubeGame, SpellingGame, ListeningGame,
     EmpireGame, CandyGame, SlingGame, BuilderGame, SpeakGame, TowerGame,
     RpgGame, SkyGame, PetsGame, TypingGame, TutorGame, DetectiveGame, FishingGame,
-    WizardGame, RhythmGame, AlchemyGame, OrderGame,
+    WizardGame, RhythmGame, AlchemyGame, OrderGame, RelicGame,
     DailyQuests, CloudSave, HubView,
   ].forEach(mod => {
     try {
@@ -37,6 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (zone === 'sky') SkyGame.onShow();
       if (zone === 'wizard') WizardGame.onShow();
       if (zone === 'rhythm') RhythmGame.onShow();
+      if (zone === 'relic') RelicGame.onShow();
     });
   });
 

@@ -75,3 +75,4 @@ $RECYCLE.BIN/
 *.msm
 *.msp
 *.lnk
+.preview/

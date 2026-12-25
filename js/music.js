@@ -4,6 +4,7 @@
    self-contained rule. Two sound palettes:
      soft — triangle/sine leads, warm pads, gentle (learning screens)
      chip — square leads, driving bass, noise drums (battle / action)
+     relic — plucked strings, marimba, flutes, hand drums (秘境遠征)
    A bar-level lookahead scheduler keeps timing solid even when the UI
    thread stutters. Tracks crossfade on zone switches. */
 
@@ -362,6 +363,111 @@ const MusicManager = (() => {
         { b: 33, p: [57, 61, 64], m: [[81, 2], [73, 2]] },
       ],
     },
+    // 秘境遠征 沙海王陵：D 弗里吉亞屬音階、框鼓、ney 笛、烏德琴
+    relic_dunes: {
+      style: 'relic', tempo: 74, lead: 'ney', pluck: 'oud', bass: 'drone',
+      perc: { dum: [0, 2.5], tek: [1, 1.5, 3], shk: [] },
+      bars: [
+        { b: 38, p: [50, 57, 62], m: [[69, 1.5], [70, 0.5], [69, 2]], o: [50, 0, 57, 0, 62, 57, 63, 62] },
+        { b: 38, p: [50, 57, 62], m: [[67, 1], [66, 1], [63, 1], [66, 1]], o: [50, 0, 57, 0, 66, 63, 62, 57] },
+        { b: 39, p: [51, 58, 63], m: [[67, 2], [70, 1], [67, 1]], o: [51, 0, 58, 0, 63, 58, 67, 63] },
+        { b: 38, p: [50, 57, 62], m: [[66, 3], [0, 1]], o: [50, 0, 57, 0, 62, 57, 63, 62] },
+        { b: 38, p: [50, 57, 62], m: [[74, 1.5], [72, 0.5], [70, 1], [69, 1]], o: [50, 0, 57, 0, 66, 63, 62, 57] },
+        { b: 36, p: [48, 55, 63], m: [[67, 1], [69, 0.5], [67, 0.5], [63, 2]], o: [48, 0, 55, 0, 63, 60, 55, 0] },
+        { b: 39, p: [51, 58, 63], m: [[70, 1], [67, 1], [66, 1], [63, 1]], o: [51, 0, 58, 0, 63, 58, 67, 63] },
+        { b: 38, p: [50, 57, 62], m: [[62, 3], [0, 1]], o: [50, 0, 57, 0, 62, 57, 63, 62] },
+      ],
+    },
+    // 沙海王陵戰鬥
+    relic_dunes_battle: {
+      style: 'relic', tempo: 126, lead: 'reed', pluck: 'oud', bass: 'pulse',
+      perc: { dum: [0, 2], tek: [1.5, 3, 3.5], shk: [0, .5, 1, 1.5, 2, 2.5, 3, 3.5] },
+      bars: [
+        { b: 38, p: [50, 57, 62], m: [[74, 0.5], [75, 0.5], [74, 1], [70, 0.5], [72, 0.5], [74, 1]], o: [50, 62, 57, 62, 50, 63, 62, 57] },
+        { b: 38, p: [50, 57, 62], m: [[69, 0.5], [70, 0.5], [69, 0.5], [67, 0.5], [66, 2]], o: [50, 66, 63, 62, 57, 62, 63, 66] },
+        { b: 39, p: [51, 58, 63], m: [[75, 1], [74, 0.5], [72, 0.5], [70, 1], [67, 1]], o: [51, 63, 58, 63, 51, 67, 63, 58] },
+        { b: 38, p: [50, 57, 62], m: [[69, 2], [0, 2]], o: [50, 62, 57, 62, 50, 63, 62, 57] },
+        { b: 38, p: [50, 57, 62], m: [[74, 0.5], [75, 0.5], [78, 1], [75, 0.5], [74, 0.5], [72, 1]], o: [50, 66, 63, 62, 57, 62, 63, 66] },
+        { b: 36, p: [48, 55, 63], m: [[72, 1], [70, 0.5], [69, 0.5], [67, 2]], o: [50, 62, 57, 62, 50, 63, 62, 57] },
+        { b: 39, p: [51, 58, 63], m: [[70, 0.5], [67, 0.5], [70, 0.5], [72, 0.5], [75, 1], [72, 1]], o: [51, 63, 58, 63, 51, 67, 63, 58] },
+        { b: 38, p: [50, 57, 62], m: [[74, 2], [62, 1], [0, 1]], o: [50, 66, 63, 62, 57, 62, 63, 66] },
+      ],
+    },
+    // 秘境遠征 雨林神殿：小調五聲、馬林巴、排笛、木鼓
+    relic_jungle: {
+      style: 'relic', tempo: 80, lead: 'pan', pluck: 'marimba', bass: 'drone',
+      perc: { dum: [0, 1.75, 2.5], tek: [], shk: [.5, 1.5, 2.5, 3.5], log: [1, 3, 3.25] },
+      bars: [
+        { b: 33, p: [57, 64, 69], m: [[76, 2], [74, 1], [72, 1]], o: [57, 64, 69, 64, 60, 64, 67, 64] },
+        { b: 33, p: [57, 64, 69], m: [[69, 3], [0, 1]], o: [57, 64, 69, 64, 60, 64, 67, 64] },
+        { b: 38, p: [57, 62, 69], m: [[74, 1.5], [76, 0.5], [79, 2]], o: [62, 69, 74, 69, 64, 69, 72, 69] },
+        { b: 33, p: [57, 64, 69], m: [[76, 3], [0, 1]], o: [57, 64, 69, 64, 60, 64, 67, 64] },
+        { b: 31, p: [55, 62, 67], m: [[79, 1], [81, 1], [79, 1], [76, 1]], o: [55, 62, 67, 62, 60, 62, 64, 62] },
+        { b: 40, p: [55, 59, 64], m: [[74, 2], [71, 2]], o: [52, 59, 64, 59, 57, 59, 62, 59] },
+        { b: 31, p: [55, 62, 67], m: [[72, 1], [74, 1], [76, 1], [79, 1]], o: [55, 62, 67, 62, 60, 62, 64, 62] },
+        { b: 33, p: [57, 64, 69], m: [[69, 4]], o: [57, 64, 69, 64, 60, 64, 67, 64] },
+      ],
+    },
+    // 雨林神殿戰鬥
+    relic_jungle_battle: {
+      style: 'relic', tempo: 132, lead: 'pan', pluck: 'marimba', bass: 'pulse',
+      perc: { dum: [0, .75, 2, 2.75], tek: [3], shk: [0, .5, 1, 1.5, 2, 2.5, 3, 3.5], log: [1, 1.5, 3.25, 3.5] },
+      bars: [
+        { b: 33, p: [57, 64, 69], m: [[81, 0.5], [79, 0.5], [76, 1], [74, 0.5], [76, 0.5], [81, 1]], o: [57, 69, 64, 69, 67, 69, 64, 62] },
+        { b: 33, p: [57, 64, 69], m: [[76, 1], [72, 1], [69, 2]], o: [57, 69, 64, 69, 67, 69, 64, 62] },
+        { b: 38, p: [57, 62, 69], m: [[74, 0.5], [76, 0.5], [79, 1], [81, 0.5], [79, 0.5], [86, 1]], o: [62, 74, 69, 74, 72, 74, 69, 67] },
+        { b: 33, p: [57, 64, 69], m: [[81, 2], [0, 2]], o: [57, 69, 64, 69, 67, 69, 64, 62] },
+        { b: 31, p: [55, 62, 67], m: [[79, 0.5], [79, 0.5], [81, 1], [79, 0.5], [76, 0.5], [74, 1]], o: [55, 67, 62, 67, 64, 67, 62, 60] },
+        { b: 40, p: [55, 59, 64], m: [[71, 1], [74, 1], [76, 1], [79, 1]], o: [57, 69, 64, 69, 67, 69, 64, 62] },
+        { b: 31, p: [55, 62, 67], m: [[84, 1], [81, 0.5], [79, 0.5], [76, 1], [74, 1]], o: [55, 67, 62, 67, 64, 67, 62, 60] },
+        { b: 33, p: [57, 64, 69], m: [[81, 3], [0, 1]], o: [57, 69, 64, 69, 67, 69, 64, 62] },
+      ],
+    },
+    // 秘境遠征 月光藍城：D 多利亞與 Hijaz、撥弦 oud、qanun、達布卡鼓
+    relic_bazaar: {
+      style: 'relic', tempo: 88, lead: 'qanun', pluck: 'oud', bass: 'drone',
+      perc: { dum: [0, 2], tek: [.5, 1.5, 3], shk: [1, 2.5, 3.5] },
+      bars: [
+        { b: 38, p: [50, 57, 65], m: [[74, 1.5], [76, 0.5], [77, 1], [76, 1]], o: [50, 57, 62, 65, 69, 65, 62, 57] },
+        { b: 43, p: [55, 59, 62], m: [[74, 2], [71, 2]], o: [55, 59, 62, 67, 71, 67, 62, 59] },
+        { b: 38, p: [50, 57, 65], m: [[69, 1], [72, 1], [74, 1], [76, 1]], o: [50, 57, 62, 65, 69, 65, 62, 57] },
+        { b: 45, p: [57, 61, 64], m: [[73, 1], [70, 1], [69, 2]], o: [57, 61, 64, 70, 69, 64, 61, 58] },
+        { b: 41, p: [53, 57, 60], m: [[77, 1], [79, 0.5], [81, 0.5], [79, 1], [77, 1]], o: [53, 57, 60, 65, 69, 65, 60, 57] },
+        { b: 43, p: [55, 59, 62], m: [[76, 1.5], [74, 0.5], [71, 2]], o: [55, 59, 62, 67, 71, 67, 62, 59] },
+        { b: 45, p: [57, 61, 64], m: [[69, 0.5], [70, 0.5], [73, 1], [74, 1], [73, 1]], o: [57, 61, 64, 70, 69, 64, 61, 58] },
+        { b: 38, p: [50, 57, 65], m: [[74, 3], [0, 1]], o: [50, 57, 62, 65, 69, 65, 62, 57] },
+      ],
+    },
+    // 月光藍城戰鬥
+    relic_bazaar_battle: {
+      style: 'relic', tempo: 140, lead: 'reed', pluck: 'oud', bass: 'pulse',
+      perc: { dum: [0, 1.5, 2], tek: [.5, 1, 3, 3.5], shk: [0, .5, 1, 1.5, 2, 2.5, 3, 3.5] },
+      bars: [
+        { b: 38, p: [50, 57, 65], m: [[74, 0.5], [77, 0.5], [76, 0.5], [74, 0.5], [81, 1], [77, 1]], o: [50, 57, 62, 65, 69, 65, 62, 57] },
+        { b: 43, p: [55, 59, 62], m: [[79, 1], [76, 0.5], [74, 0.5], [71, 2]], o: [55, 59, 62, 67, 71, 67, 62, 59] },
+        { b: 38, p: [50, 57, 65], m: [[74, 0.5], [76, 0.5], [77, 0.5], [79, 0.5], [81, 1], [84, 1]], o: [50, 57, 62, 65, 69, 65, 62, 57] },
+        { b: 45, p: [57, 61, 64], m: [[82, 0.5], [81, 0.5], [73, 1], [69, 2]], o: [57, 61, 64, 70, 69, 64, 61, 58] },
+        { b: 41, p: [53, 57, 60], m: [[81, 1], [77, 1], [84, 1], [81, 1]], o: [53, 57, 60, 65, 69, 65, 60, 57] },
+        { b: 43, p: [55, 59, 62], m: [[79, 0.5], [81, 0.5], [83, 1], [79, 0.5], [76, 0.5], [74, 1]], o: [55, 59, 62, 67, 71, 67, 62, 59] },
+        { b: 45, p: [57, 61, 64], m: [[73, 0.5], [74, 0.5], [76, 0.5], [77, 0.5], [81, 1], [82, 1]], o: [57, 61, 64, 70, 69, 64, 61, 58] },
+        { b: 38, p: [50, 57, 65], m: [[74, 2], [0, 2]], o: [50, 57, 62, 65, 69, 65, 62, 57] },
+      ],
+    },
+    // 秘境遠征 守護者：低沉弗里吉亞、太鼓、銅管
+    relic_boss: {
+      style: 'relic', tempo: 136, lead: 'brass', pluck: 'oud', bass: 'pulse',
+      perc: { dum: [0, .75, 1.5, 2, 3], tek: [1, 3.5], shk: [0, .25, .5, 1, 1.5, 2, 2.25, 2.5, 3, 3.5] },
+      bars: [
+        { b: 26, p: [50, 53, 57], m: [[62, 1.5], [63, 0.5], [62, 2]], o: [50, 50, 57, 50, 51, 50, 57, 50] },
+        { b: 26, p: [50, 53, 57], m: [[69, 1], [70, 1], [69, 2]], o: [50, 50, 58, 50, 57, 50, 51, 50] },
+        { b: 34, p: [46, 50, 53], m: [[65, 1.5], [67, 0.5], [70, 2]], o: [46, 46, 53, 46, 58, 46, 53, 46] },
+        { b: 27, p: [51, 55, 58], m: [[67, 2], [63, 2]], o: [51, 51, 58, 51, 55, 51, 58, 51] },
+        { b: 26, p: [50, 53, 57], m: [[74, 1], [72, 0.5], [70, 0.5], [69, 2]], o: [50, 50, 57, 50, 51, 50, 57, 50] },
+        { b: 31, p: [55, 58, 62], m: [[70, 1], [69, 1], [67, 1], [65, 1]], o: [50, 50, 58, 50, 57, 50, 51, 50] },
+        { b: 27, p: [51, 55, 58], m: [[75, 1.5], [74, 0.5], [70, 1], [67, 1]], o: [51, 51, 58, 51, 55, 51, 58, 51] },
+        { b: 26, p: [50, 57, 62], m: [[62, 3], [0, 1]], o: [50, 50, 57, 50, 51, 50, 57, 50] },
+      ],
+    },
   };
 
   const ZONE_TRACKS = {
@@ -389,6 +495,7 @@ const MusicManager = (() => {
     rhythm: ['playful2', 'carnival', 'race'],
     alchemy: ['mystic', 'story', 'dream'],
     order: ['playful', 'carnival', 'playful3'],
+    relic: ['relic_dunes', 'relic_jungle', 'relic_bazaar'],
   };
 
   // ---------- audio plumbing ----------
@@ -398,7 +505,7 @@ const MusicManager = (() => {
     if (!ctx) {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
       masterGain = ctx.createGain();
-      masterGain.gain.value = 0.16;
+      masterGain.gain.value = 0.16 * dimLevel();
       masterGain.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') ctx.resume();
@@ -546,11 +653,134 @@ const MusicManager = (() => {
     bossa:  { kick: [0, 1.5, 2, 3.5], snare: [1.5, 3], hat: [0, .5, 1, 1.5, 2, 2.5, 3, 3.5] },
   };
 
+  // ---------- 'relic' style: plucked strings, marimba, flutes, hand drums ----------
+  // one enveloped oscillator, optional filter sweep
+  function rlVoice(t, type, freq, peak, attack, dur, o = {}) {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + attack);
+    if (o.hold) g.gain.setValueAtTime(peak, t + Math.max(attack, dur * o.hold));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let dest = trackGain;
+    if (o.filter) {
+      const f = ctx.createBiquadFilter();
+      f.type = o.filter;
+      f.frequency.setValueAtTime(o.ff, t);
+      if (o.ff2) f.frequency.exponentialRampToValueAtTime(o.ff2, t + dur);
+      if (o.q) f.Q.value = o.q;
+      f.connect(trackGain);
+      dest = f;
+    }
+    g.connect(dest);
+    const s = osc(type, freq, g);
+    if (o.from) {
+      s.frequency.setValueAtTime(freq * o.from, t);
+      s.frequency.exponentialRampToValueAtTime(freq, t + (o.glide || 0.08));
+    }
+    if (o.detune) s.detune.value = o.detune;
+    s.start(t);
+    s.stop(t + dur + 0.03);
+  }
+
+  function rlNoise(t, peak, dur, type, freq, q, attack = 0.002) {
+    const g = ctx.createGain();
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.connect(f).connect(trackGain);
+    const s = ctx.createBufferSource();
+    s.buffer = getNoise();
+    s.loop = true;
+    s.connect(g);
+    s.start(t, Math.random() * 0.2);
+    s.stop(t + dur + 0.02);
+  }
+
+  function rlPluck(t, midi, peak, dur) {
+    const f = noteFreq(midi);
+    rlVoice(t, 'sawtooth', f, peak * 0.7, 0.003, dur, { filter: 'lowpass', ff: 3600, ff2: 320, q: 2 });
+    rlVoice(t, 'triangle', f, peak, 0.003, dur * 0.7, { detune: 7 });
+  }
+
+  function rlMarimba(t, midi, peak, dur) {
+    const f = noteFreq(midi);
+    rlVoice(t, 'sine', f, peak * 1.4, 0.002, dur);
+    rlVoice(t, 'sine', f * 3.93, peak * 0.45, 0.001, dur * 0.2);
+  }
+
+  function rlLead(t, kind, midi, dur) {
+    const f = noteFreq(midi);
+    if (kind === 'ney' || kind === 'pan') {
+      const len = Math.max(0.2, dur * 0.96);
+      rlVoice(t, kind === 'ney' ? 'triangle' : 'sine', f, 0.15, 0.07, len, { from: 0.965, hold: 0.65 });
+      rlVoice(t, 'sine', f * 2, 0.022, 0.09, len, { hold: 0.6, detune: 5 });
+      rlNoise(t, 0.13, len * 0.8, 'bandpass', f * 2, 9, 0.04);    // breath
+    } else if (kind === 'qanun') {
+      const n = Math.max(1, Math.min(6, Math.round(dur / 0.11)));   // tremolo strikes
+      for (let i = 0; i < n; i++) rlPluck(t + i * 0.11, midi, 0.075 * (i ? 0.6 : 1), i === n - 1 ? 0.7 : 0.3);
+    } else if (kind === 'reed') {
+      rlVoice(t, 'sawtooth', f, 0.14, 0.02, dur * 0.92, { filter: 'bandpass', ff: 1500, q: 1.4, hold: 0.7, from: 0.95, glide: 0.05 });
+      rlVoice(t, 'square', f, 0.018, 0.02, dur * 0.9, { hold: 0.7, detune: 9 });
+    } else {                                                        // brass
+      [-8, 8].forEach(c => rlVoice(t, 'sawtooth', f, 0.07, 0.04, dur * 0.95, { filter: 'lowpass', ff: 2400, ff2: 700, hold: 0.6, detune: c }));
+      rlVoice(t, 'sawtooth', f / 2, 0.05, 0.05, dur * 0.95, { filter: 'lowpass', ff: 900, hold: 0.6 });
+    }
+  }
+
+  function scheduleRelicBar(track, t) {
+    const bar = track.bars[barIdx % track.bars.length];
+    const beat = 60 / track.tempo;
+    const fast = track.bass === 'pulse';
+    const boss = track.lead === 'brass';
+
+    if (fast) {
+      for (let s = 0; s < 8; s++) {
+        rlVoice(t + s * beat / 2, 'triangle', noteFreq(bar.b + (boss || s % 4 !== 3 ? 0 : 12) + (boss ? 12 : 0)), s % 2 ? 0.09 : 0.13, 0.008, beat * 0.46);
+      }
+      if (boss) rlVoice(t, 'sine', noteFreq(bar.b + 12), 0.13, 0.02, beat * 4, { hold: 0.7 });
+    } else {
+      rlVoice(t, 'sine', noteFreq(bar.b), 0.12, 0.25, beat * 4.1, { hold: 0.75 });
+      rlVoice(t, 'triangle', noteFreq(bar.b + 19), 0.025, 0.6, beat * 4.1, { hold: 0.6 });
+    }
+    padChord(t, bar.p, beat * 4);
+
+    bar.o.forEach((m, s) => {
+      if (!m) return;
+      const at = t + s * beat / 2;
+      if (track.pluck === 'marimba') rlMarimba(at, m, s % 4 ? 0.055 : 0.08, fast ? 0.35 : 0.6);
+      else rlPluck(at, m, s % 4 ? 0.042 : 0.065, fast ? 0.32 : 0.75);
+    });
+
+    const p = track.perc;
+    p.dum.forEach(b => {
+      const at = t + b * beat;
+      rlVoice(at, 'sine', boss ? 62 : 88, boss ? 0.34 : 0.22, 0.003, boss ? 0.45 : 0.3, { from: 2.1, glide: 0.07 });
+      rlNoise(at, boss ? 0.16 : 0.08, 0.11, 'lowpass', 800, 0.7);
+    });
+    p.tek.forEach(b => {
+      rlNoise(t + b * beat, 0.11, 0.07, 'bandpass', 2900, 2);
+      rlVoice(t + b * beat, 'triangle', 430, 0.035, 0.002, 0.06);
+    });
+    p.shk.forEach((b, i) => rlNoise(t + b * beat, i % 2 ? 0.02 : 0.032, 0.06, 'highpass', 6500, 0.7, 0.015));
+    if (p.log) p.log.forEach((b, i) => rlVoice(t + b * beat, 'sine', i % 2 ? 196 : 147, 0.13, 0.002, 0.16, { from: 1.35, glide: 0.04 }));
+
+    let off = 0;
+    for (const [midi, beats] of bar.m) {
+      if (midi > 0) rlLead(t + off * beat, track.lead, midi, beats * beat);
+      off += beats;
+    }
+  }
+
   // ---------- scheduler (one bar of lookahead) ----------
   function scheduleBar(track, t) {
     // Nothing owns the bus right now (the track was stopped between ticks) —
     // silently drop the bar instead of throwing on connect(null).
     if (!trackGain) return;
+    if (track.style === 'relic') { scheduleRelicBar(track, t); barIdx++; return; }
     const bar = track.bars[barIdx % track.bars.length];
     const beat = 60 / track.tempo;
     const chip = track.style === 'chip';
@@ -707,6 +937,21 @@ const MusicManager = (() => {
     gameGain.gain.linearRampToValueAtTime(1, t + Math.max(0.3, seconds));
   }
 
+  /* Keyed volume dips for other sound sources (秘境遠征's cues and voice).
+     level 0..1; 1 releases that key. The lowest active key wins. */
+  const dims = {};
+  function dimLevel() { return Math.min(1, ...Object.values(dims)); }
+  function dim(key, level, seconds = 0.25) {
+    const before = dimLevel();
+    if (level >= 1) delete dims[key];
+    else dims[key] = Math.max(0, level);
+    if (!masterGain || dimLevel() === before) return;
+    const t = ctx.currentTime;
+    masterGain.gain.cancelScheduledValues(t);
+    masterGain.gain.setValueAtTime(masterGain.gain.value, t);
+    masterGain.gain.linearRampToValueAtTime(0.16 * dimLevel(), t + seconds);
+  }
+
   // ---------- public API ----------
   function play(trackId) {
     if (!TRACKS[trackId]) return;
@@ -802,6 +1047,6 @@ const MusicManager = (() => {
 
   return {
     init, play, playForZone, stop, setEnabled, isEnabled, current, debugLevel,
-    startGameTrack, stopGameTrack, audioNow, duck, GROOVES,
+    startGameTrack, stopGameTrack, audioNow, duck, dim, GROOVES,
   };
 })();

@@ -6,6 +6,14 @@ All notable changes to the English Savior project will be documented in this fil
 
 ## [Unreleased]
 
+### 新增 | Added
+- **🧭 秘境遠征（新遊戲）** — 給長大了、嫌其他遊戲幼稚的孩子：Roguelike 卡牌遠征，穿越沙海王陵、雨林神殿、月光藍城三個異國地區。每張牌都是一個缺了一個字的英文搭配詞（`___ a photo` 拍照），選對字才能出牌；連續三次第一次就答對，這張牌就永久「精通」。每場遠征的地圖、敵人、牌、謎題都不同。
+  - 全 3D 場景與八種敵人造型、片頭與過場動畫（地區開場、守護者登場、勝敗結局，可跳過）
+  - 六種 3D 機關房：順序燈籠（first / then / before / after）、方位石像（between / next to / to the left of）、祭壇謎語、踏板之路（讀定義選字）、光之鏡（反義詞／同義詞）、密碼轉輪（聽故事算數字）
+  - 真人質感語音：702 句預先錄製（神經語音模型 Kokoro），放在 `audio/relic/`，共約 11.7 MB；沒有錄到的句子才退回系統語音
+  - 合成音效 50 種、過場配樂 11 段、三個地區各自的環境音與異國調式配樂
+  - 新成就 9 個、每日任務「今日遠征」；存檔 `english_savior_relic` 已納入雲端備份
+
 ### 安全性 | Security
 - **匯入存檔不再能夾帶程式碼** — 存檔檔案可能來自別人（同學傳來的「存檔」），而各遊戲用 `innerHTML` 顯示存檔欄位，原本 `applyPayload` 會把任何內容原封不動寫進 localStorage。現在匯入檔案與 Google 雲端還原都會先檢查：每個值必須是字串、JSON 必須能解析、音效開關與打字紀錄必須是預期的格式，任何含 `<`／`>`／反引號或 `" 屬性=` 的字串（包括物件的 key）一律拒絕。正常存檔不會有這些字元（偵探題目裡的 `"TRAINEE"` 這種引號照樣通過）。寫入改成全有或全無：空間不足時會回復原本的進度，不會留下兩個玩家混在一起的存檔
 - **加上 Content-Security-Policy**（GitHub Pages 不能送 header，所以放在 `<meta>`）：程式只能從本站和 Google 登入元件載入，資料只能送往 Google Drive API，禁止 `<object>`、`<base>` 與表單送出。站內還有 86 個 inline `onclick`，所以 `script-src` 暫時保留 `'unsafe-inline'`。實測 24 個分頁與 Google 登入元件在 CSP 下都沒有違規
