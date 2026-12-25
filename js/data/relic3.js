@@ -21,7 +21,7 @@ RELIC_REGIONS.push(
     elites: ['mountain_puma', 'gold_mask'], boss: 'sun_colossus',
     music: { explore: 'relic_andes', battle: 'relic_andes_battle', boss: 'relic_boss' } },
   { id: 'raj', no: 9, name: '孔雀王宮', en: 'The Peacock Palace',
-    intro: '粉紅石窗透出碎光，蓮池盡頭，最後一位王正在等你。',
+    intro: '粉紅石窗透出碎光，蓮池盡頭，孔雀寶座上的王正在等你。',
     tiers: [8, 9], accent: '#18b3a6',
     enemies: ['palace_tiger', 'lotus_naga', 'temple_langur', 'rajput_guard', 'mirror_dancer'],
     elites: ['war_elephant', 'hanuman_warden'], boss: 'peacock_maharaja',

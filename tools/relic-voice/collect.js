@@ -9,7 +9,7 @@ sandbox.window = sandbox; sandbox.globalThis = sandbox;
 sandbox.location = { hostname: 'build' };
 vm.createContext(sandbox);
 const names = ['RELIC_REGIONS', 'RELIC_ENEMIES', 'RELIC_CARDS', 'RELIC_PUZ', 'RELIC_CINE', 'RelicPuzzles'];
-for (const f of ['js/data/relic.js', 'js/data/relic-cards.js', 'js/data/relic-puz.js', 'js/data/relic2.js', 'js/data/relic-cards2.js', 'js/data/relic-puz2.js', 'js/data/relic3.js', 'js/data/relic-cards3.js', 'js/data/relic-puz3.js', 'js/relic-puzzles.js']) {
+for (const f of ['js/data/relic.js', 'js/data/relic-cards.js', 'js/data/relic-puz.js', 'js/data/relic2.js', 'js/data/relic-cards2.js', 'js/data/relic-puz2.js', 'js/data/relic3.js', 'js/data/relic-cards3.js', 'js/data/relic-puz3.js', 'js/data/relic4.js', 'js/data/relic-cards4.js', 'js/data/relic-puz4.js', 'js/relic-puzzles.js']) {
   const src = fs.readFileSync(path.join(root, f), 'utf8');
   // top-level const/let are not properties of the sandbox — publish them
   vm.runInContext(src + '\n;' + names.map(n => `if (typeof ${n} !== 'undefined') globalThis.__${n} = ${n};`).join(''), sandbox, { filename: f });
