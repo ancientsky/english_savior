@@ -1257,7 +1257,7 @@ const RelicGame = (() => {
     if (tok !== loadTok) return;
     let got = id;
     try { got = RelicArt.debug().region; if (got !== id) { await RelicArt.setRegion(id); got = RelicArt.debug().region; } } catch { /* no debug(): trust it */ }
-    if (tok !== loadTok || !art.live() || artOff === (got !== id)) return;
+    if (!shown || tok !== loadTok || !art.live() || artOff === (got !== id)) return;
     artOff = got !== id;
     syncArt();
     setBackdrop(id);
@@ -2961,6 +2961,7 @@ const RelicGame = (() => {
     shown = true;
     fitHud();
     startArt();
+    art.call('claim', el.art);   // another game may have been using the canvas
     art.call('show', true);
     art.call('resize');
     syncArt();

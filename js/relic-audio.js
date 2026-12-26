@@ -1933,7 +1933,7 @@ const RelicAudio = (() => {
   }
 
   function ambience(regionId) {
-    wantAmb = REGIONS.includes(regionId) ? regionId : null;
+    wantAmb = Object.prototype.hasOwnProperty.call(AMBIENCE, regionId || '') ? regionId : null;
     if (!wantAmb) { stopAmbienceNow(0.8); return; }
     if (!soundOn()) { stopAmbienceNow(0.3); return; }
     if (amb && amb.id === wantAmb) return;
@@ -2134,10 +2134,16 @@ const RelicAudio = (() => {
     }
   }
 
+  /* Another game adds its own effects and ambiences, built from the same synths and played through the
+     same rig (reverb, limiter, one ambience at a time). fn gets the primitives plus the two tables.   */
+  function extend(fn) {
+    fn({ SFX: SFX_FN, AMBIENCE, hz, tone, noise, fm, bell, thump, taiko, frame, whoosh, riser, cymbal, subSwell, choir, brassHit, pluck, mallet, flute, crackle, grind, sparkle, bronze, bowl, horn, splash, knock, bed });
+  }
+
   listen(); // remember a gesture that happens before init()
 
   return {
-    init, sfx, say, sayAll, stopVoice, preload, ambience, hash, hasClip,
+    init, extend, sfx, say, sayAll, stopVoice, preload, ambience, hash, hasClip,
     cue, cueStop, selfCheck, render,
     SFX: NAMES_SFX.slice(),
     CUES: Object.keys(CUES),
