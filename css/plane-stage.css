@@ -1,0 +1,6 @@
+/* ===== Plane Stage — the 3D picture behind the arcade games (js/plane-stage.js) ===== */
+.ps-art { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; line-height: 0; }
+.ps-art .rl-canvas { opacity: 0; transition: opacity 0.5s; }
+.has-art .ps-art .rl-canvas { opacity: 1; }
+.ps-art ~ canvas { position: relative; z-index: 1; }
+.ps-art ~ div { z-index: 2; }

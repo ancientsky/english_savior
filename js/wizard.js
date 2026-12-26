@@ -107,6 +107,23 @@ const WizardGame = (() => {
   let spellFlawed = false;  // hint used or a wrong attempt → reduced reward
   let bookFilter = 'all';
 
+  // The 3D stage (js/wizard-art.js). scene3 = null → the flat picture in draw(), same rules.
+  let stage = null, scene3 = null;
+  const snd = (name, o) => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.sfx(name, o); };
+  function readScene() {
+    let ghost = null;
+    if (placing) {
+      const b = orientBody(placing.body, overGapAt(aimX));
+      ghost = { ...b, e: placing.word.e, word: placing.word, x: aimX, y: b.hover ? GROUND_Y - 96 : restY(b, aimX, null) };
+    }
+    return { run: runId, obstacles, objects, wizard, ghost, current: currentObstacle() };
+  }
+  function dressStage() {
+    const ch = level ? chapterOf(level).id : 1;
+    if (stage.shown && typeof ArcadeAudio !== 'undefined') ArcadeAudio.scene('wz' + ch);
+    stage.set('wz' + ch, () => WizardArt.open(ch, readScene));
+  }
+
   /* ================= save ================= */
 
   function loadSave() {
@@ -266,6 +283,7 @@ const WizardGame = (() => {
 
     GameEngine.setDeferLevelUp(true);
     showScreen(null);
+    dressStage();
     renderHUD();
     renderTask();
     ensureLoop();
@@ -455,6 +473,7 @@ const WizardGame = (() => {
         o.chained = true;
         if (r.tag === 'cold' && o.type === 'river') o.frozen = true;   // ice is real terrain
         burst(o.cx, GROUND_Y - 60, 10);
+        snd(r.tag === 'cold' ? 'wz_ice' : r.tag === 'light' ? 'wz_light' : r.tag === 'fire' ? 'wz_fire' : 'wz_splash', { vol: .7 });
         hit.push({ o, tag: r.tag, verb: r.verb });
         creditSolution(r.tag);
         break;
@@ -486,6 +505,8 @@ const WizardGame = (() => {
   // multiple-choice question with a nice animation.
   function summon(word) {
     if (typeof TTSManager !== 'undefined') TTSManager.speak(word.w);
+    snd('wz_cast', { vol: .6 });
+    if (scene3) scene3.cast();
 
     // Magic is spent per SUMMON, hit or miss — that is what makes stopping to
     // think worth more than trying the next card.
@@ -529,6 +550,7 @@ const WizardGame = (() => {
       landed: !!body.hover, dropped: true, helped: false,
     };
     objects.push(obj);
+    snd('wz_drop');
     // Cap the clutter so the scene stays readable
     const junk = objects.filter(ob => !ob.helped);
     while (junk.length > 6) objects.splice(objects.indexOf(junk.shift()), 1);
@@ -570,7 +592,7 @@ const WizardGame = (() => {
 
     if (!solvedNow.length) {
       if (cause && cause.justDropped) {
-        SoundManager.playWrong();
+        snd('wz_wrong');
         const o = currentObstacle();
         const info = o ? WIZARD_OBSTACLES[o.type] : null;
         toast('🤔 還是過不去…', info
@@ -583,7 +605,6 @@ const WizardGame = (() => {
     }
 
     if (cause) cause.helped = true;
-    SoundManager.playCorrect();
     hintShown = false;
     solvedNow.forEach(o => burst(o.cx, GROUND_Y - 60, 12));
 
@@ -595,6 +616,9 @@ const WizardGame = (() => {
       chained = chained.concat(applyChains(o.solveTag, o, o.solveWord || (cause && cause.word)));
     });
     chained.forEach(c => { if (creditSolution(c.tag)) fresh = true; });
+    snd(chained.length || solvedNow.length > 1 ? 'wz_chain' : 'wz_clear');
+    const how = { fire: 'wz_fire', water: 'wz_splash', cold: 'wz_ice', light: 'wz_light' }[solvedNow[0].solveTag];
+    if (how) snd(how, { vol: .7 });
 
     const first = solvedNow[0];
     if (chained.length) {
@@ -619,7 +643,8 @@ const WizardGame = (() => {
     if (finished || mana > 0 || placing || currentObstacle() === null) return;
     finished = true;
     wizard.state = 'idle';
-    SoundManager.playWrong();
+    snd('wz_out');
+    if (scene3) scene3.lose();
     GameEngine.setDeferLevelUp(false);
     GameEngine.flushPendingLevelUps();
     const o = currentObstacle();
@@ -673,7 +698,8 @@ const WizardGame = (() => {
     if (finished) return;
     finished = true;
     wizard.state = 'win';
-    SoundManager.playQuestComplete();
+    snd('ar_win');
+    if (scene3) scene3.win();
     burst(GOAL_X, GROUND_Y - 70, 26);
 
     const firstClear = save.cleared[level.id] === undefined;
@@ -708,7 +734,15 @@ const WizardGame = (() => {
 
   /* ================= render ================= */
 
+  // With the 3D stage up this canvas only carries what must stay flat: the reaction badges and the aiming outline
+  function drawOverlay() {
+    ctx.clearRect(0, 0, W, H);
+    if (placing) drawGhost(true);
+    obstacles.forEach(o => drawReactBadge(o));
+  }
+
   function draw() {
+    if (scene3) { drawOverlay(); return; }
     const ch = chapterOf(level);
     ctx.clearRect(0, 0, W, H);
 
@@ -804,7 +838,7 @@ const WizardGame = (() => {
 
   // While aiming: a see-through preview sitting exactly where it would land,
   // so choosing a spot is a decision you can make with your eyes.
-  function drawGhost() {
+  function drawGhost(outlineOnly) {
     const b = orientBody(placing.body, overGapAt(aimX));
     const y = b.hover ? GROUND_Y - 96 : restY(b, aimX, null);
     ctx.save();
@@ -815,6 +849,7 @@ const WizardGame = (() => {
     ctx.setLineDash([]);
     ctx.strokeRect(aimX - b.w / 2, y - b.h / 2, b.w, b.h);
     ctx.restore();
+    if (outlineOnly) return;
     drawBody({ ...b, e: placing.word.e, x: aimX, y }, 0.55);
   }
 
@@ -919,6 +954,7 @@ const WizardGame = (() => {
           if (Math.abs(ob.vy) < 110) {
             ob.vy = 0;
             ob.landed = true;
+            snd(ob.floats && !ob.heavy && terrainAt(ob.x).water !== null ? 'wz_splash' : 'wz_thud');
             ob.restY = rest;
             const justDropped = !ob.settled;
             ob.settled = true;
@@ -942,6 +978,7 @@ const WizardGame = (() => {
       const u = Math.min(1, walkAnim.t / walkAnim.dur);
       wizard.x = walkAnim.fromX + (walkAnim.toX - walkAnim.fromX) * u;
       wizard.y = wizardY(wizard.x);
+      if ((walkAnim.step = (walkAnim.step || 0) + dt) > .2) { walkAnim.step = 0; snd('wz_step', { vol: .6 }); }
       if (u >= 1) {
         walkAnim = null;
         wizard.state = 'idle';
@@ -1521,7 +1558,7 @@ const WizardGame = (() => {
       return;
     }
     spellFlawed = true;
-    SoundManager.playWrong();
+    snd('wz_wrong');
     const msg = els.spellBody.querySelector('#wz-msg');
     msg.textContent = '拼錯了，再試一次！';
     msg.className = 'wz-spell-msg bad';
@@ -1599,6 +1636,11 @@ const WizardGame = (() => {
     loadSave();
     if (!buildShell()) return;
     renderDiffRow(els.diffRow);
+    const box = canvas.parentElement;
+    stage = typeof WizardArt !== 'undefined' && WizardArt.ok
+      ? PlaneStage.mount('wizard', { box, host: box, zone: document.getElementById('zone-wizard'),
+        onChange(sc) { scene3 = sc; }, onHide() { ArcadeAudio.quiet(); } })
+      : { set() {}, show() {}, shown: false };
     showScreen('start');
     renderHUD();
     renderTask();
@@ -1620,6 +1662,7 @@ const WizardGame = (() => {
         target: level ? starTarget(level) : 0,
       }),
       start: i => startLevel(i),
+      art: () => scene3,
       hint: () => revealHint(),
       // W4: casting now needs a drop point. Omit x and it goes in front of the
       // blocker the wizard is standing at, which is what the button does.
@@ -1649,6 +1692,7 @@ const WizardGame = (() => {
   function onShow() {
     if (!canvas) return;
     fitCanvas();
+    if (!stage.shown) { stage.show(); dressStage(); }
     if (level) ensureLoop();
   }
 

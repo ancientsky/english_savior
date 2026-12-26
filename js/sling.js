@@ -93,6 +93,15 @@ const SlingGame = (() => {
 
   let els = {};
 
+  // The 3D range (js/sling-art.js). null = the flat picture below, same rules.
+  let stage = null, scene3 = null;
+  const snd = (name, o) => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.sfx(name, o); };
+  const readState = () => ({ crates, obstacles, platforms, balloons, birds, bird, queue });
+  function dressRange(i) {
+    if (typeof ArcadeAudio !== 'undefined' && stage.shown) ArcadeAudio.scene('sg' + i);
+    stage.set('sg' + i, () => SlingArt.open(i, readState));
+  }
+
   // Render at the canvas's actual CSS display size × devicePixelRatio (capped
   // 3x buffer) instead of a fixed 880×420 backing store, so the game stays
   // crisp when the responsive #sg-canvas{width:100%} stretches it up (e.g.
@@ -155,6 +164,12 @@ const SlingGame = (() => {
     canvas.addEventListener('pointerup', onPointerUp);
     canvas.addEventListener('pointerleave', onPointerUp);
 
+    const wrap = canvas.parentElement;
+    stage = typeof SlingArt !== 'undefined' && SlingArt.ok
+      ? PlaneStage.mount('sling', { box: wrap, host: wrap, zone: document.getElementById('zone-sling'),
+        onChange(s) { scene3 = s; if (state !== 'playing') render(); }, onHide() { ArcadeAudio.quiet(); } })
+      : { set() {}, show() {}, shown: false };
+
     // Read-only hooks for automated tests (crate/obstacle/bird layout is canvas-only)
     window.__slingTest = {
       crates: () => crates.map(c => ({ ...c })),
@@ -164,6 +179,7 @@ const SlingGame = (() => {
       queue: () => queue.slice(),
       scene: () => sceneIdx,
       stats: () => ({ swapCount }),
+      art: () => scene3,
       // Test-only deterministic balloon spawn (real gameplay uses
       // spawnBalloons()). Placed in open sky well before the crate
       // cluster (which starts around x=360) so a lofted test shot can
@@ -190,6 +206,7 @@ const SlingGame = (() => {
     shakeMag = 0;
     sceneIdx = roundNum % SCENES.length;
     roundNum++;
+    dressRange(sceneIdx);
     state = 'playing';
     els.startScreen.style.display = 'none';
     els.overScreen.style.display = 'none';
@@ -214,7 +231,8 @@ const SlingGame = (() => {
         GameEngine.showToast('💠 寶石探測器生效！+5 額外寶石', 'gem');
       }
       GameEngine.addGems(gems);
-      SoundManager.playQuestComplete();
+      snd('ar_win');
+      if (scene3) scene3.win();
       els.overTitle.textContent = '🎉 全部命中！';
       els.overInfo.innerHTML = `完成 ${QUESTIONS_PER_ROUND} 題，剩 ${ammo} 隻小鳥！<br>回合獎勵 <b>+${gems} 💎</b>`;
     } else {
@@ -222,6 +240,7 @@ const SlingGame = (() => {
       els.overInfo.innerHTML = `打中了 <b>${correctCount}</b> / ${QUESTIONS_PER_ROUND} 個單字箱，獎勵都有拿到！<br><small>提示：拉越滿飛越遠，看準單字再發射！</small>`;
     }
     els.overBtn.textContent = '🐤 再玩一輪';
+    if (!completed) snd('ar_over');
     els.overScreen.style.display = 'flex';
   }
 
@@ -700,6 +719,7 @@ const SlingGame = (() => {
     const dist = Math.hypot(p.x - bird.x, p.y - bird.y);
     if (dist < 70) {
       bird.mode = 'aiming';
+      snd('sg_pull');
       aimPos = p;
       canvas.setPointerCapture?.(e.pointerId);
     }
@@ -733,6 +753,8 @@ const SlingGame = (() => {
     ammo--;
     abilityUsed = false;
     shotActive = true;
+    snd('sg_launch');
+    if (scene3) scene3.launch();
     birds.push(bird);
     bird = null;
     updateHUD();
@@ -764,12 +786,14 @@ const SlingGame = (() => {
       primary.vx = sign * Math.max(Math.abs(primary.vx) * 1.9, 950);
       primary.vy *= 0.25;
       spawnSpeedLines(primary.x, primary.y, primary.vx);
+      snd('sg_dash');
       els.feedback.textContent = `${info.emoji} ${info.name}衝刺！`;
       els.feedback.className = 'sg-feedback';
     } else if (primary.type === 'split') {
       const clone1 = { x: primary.x, y: primary.y, vx: primary.vx, vy: primary.vy - 110, mode: 'flying', type: primary.type, bounces: 0, spentT: 0 };
       const clone2 = { x: primary.x, y: primary.y, vx: primary.vx, vy: primary.vy + 110, mode: 'flying', type: primary.type, bounces: 0, spentT: 0 };
       birds.push(clone1, clone2);
+      snd('sg_split');
       spawnEmojiParticles(primary.x, primary.y, '🪶', 10);
       els.feedback.textContent = `${info.emoji} ${info.name}分裂！`;
       els.feedback.className = 'sg-feedback';
@@ -794,7 +818,8 @@ const SlingGame = (() => {
   function crateHit(crate) {
     if (crate.correct) {
       correctCount++;
-      SoundManager.playCorrect();
+      snd('sg_right');
+      if (scene3) scene3.hit(crate.x + crate.w / 2, crate.y + crate.h / 2, true);
       breakCrate(crate, true);
       spawnEmojiParticles(crate.x + crate.w / 2, crate.y + crate.h / 2, '✨', 12);
       // Fling the leftovers for juice
@@ -834,7 +859,8 @@ const SlingGame = (() => {
       nextQTimer = 1.4; // breather, then next question
     } else {
       missesThisQ++;
-      SoundManager.playWrong();
+      snd('sg_wrong');
+      if (scene3) scene3.hit(crate.x + crate.w / 2, crate.y + crate.h / 2, false);
       crate.state = 'used';
       els.feedback.textContent = `❌ 那是 ${crate.word}（${shortZhOf(crate.word)}），再試一次！`;
       els.feedback.className = 'sg-feedback wrong';
@@ -870,6 +896,7 @@ const SlingGame = (() => {
     if (o.hp <= 0) {
       destroyObstacle(o);
     } else if (o.type === 'stone') {
+      snd('sg_stone', { vol: .7 });
       o.cracked = true;
     }
   }
@@ -880,6 +907,10 @@ const SlingGame = (() => {
     o.vy = -160;
     o.vr = (Math.random() - 0.5) * 6;
     o.fade = 0.99;
+    if (o.type === 'ice' || o.type === 'stone') {
+      snd('sg_' + o.type);
+      if (scene3) scene3.shard(o.x + o.w / 2, o.y + o.h / 2, o.type);
+    }
     if (o.type === 'ice') {
       spawnParticles(o.x + o.w / 2, o.y + o.h / 2, '#bfe8ff', 14);
     } else if (o.type === 'stone') {
@@ -898,6 +929,8 @@ const SlingGame = (() => {
   // can't score or destroy word crates.
   function explodeAt(x, y, radius) {
     shakeMag = Math.max(shakeMag, 16);
+    snd('sg_boom');
+    if (scene3) scene3.boom(x, y, radius / 100);
     spawnParticles(x, y, '#ff8c42', 22);
     spawnParticles(x, y, '#ffe28a', 14);
     obstacles.forEach(o => {
@@ -919,6 +952,8 @@ const SlingGame = (() => {
   // ===== Balloons =====
   function popBalloon(bl, i) {
     balloons.splice(i, 1);
+    snd('sg_pop');
+    if (scene3) scene3.pop(bl.x, bl.y);
     GameEngine.addGems(2);
     spawnParticles(bl.x, bl.y, '#ff6fa5', 12);
     floaters.push({ x: bl.x, y: bl.y, text: '+2💎', vy: -42, t: 0, life: 1.0, color: '#7cf29a' });
@@ -1061,6 +1096,7 @@ const SlingGame = (() => {
         b.vy *= -0.45;
         b.vx *= 0.7;
         b.bounces++;
+        snd('sg_bounce', { vol: Math.min(1, .3 + Math.abs(b.vy) / 400) });
         if (b.bounces >= 3 || Math.abs(b.vy) < 60) {
           markSpent(b, 0.35);
           return;
@@ -1139,6 +1175,32 @@ const SlingGame = (() => {
       ctx.translate((Math.random() - 0.5) * shakeMag, (Math.random() - 0.5) * shakeMag);
     }
 
+    if (scene3) ctx.clearRect(-40, -40, W + 80, H + 80);
+    else drawBackdrop();
+
+    // Trajectory preview while aiming
+    drawAim();
+
+    if (!scene3) drawBodies();
+    else drawLabels();
+
+    drawSparks();
+    ctx.restore();
+  }
+
+  // With the 3D range up only the words stay on this canvas, on the crates' front faces
+  function drawLabels() {
+    crates.forEach(c => {
+      ctx.save();
+      ctx.globalAlpha = c.fade;
+      ctx.translate(c.x + c.w / 2, c.y + c.h / 2);
+      ctx.rotate(c.rot);
+      drawCrateLabel(c, c.state === 'used');
+      ctx.restore();
+    });
+  }
+
+  function drawBackdrop() {
     const scene = SCENES[sceneIdx];
 
     // Sky
@@ -1172,7 +1234,9 @@ const SlingGame = (() => {
     ctx.textAlign = 'center';
     scene.decor.forEach((emo, i) => ctx.fillText(emo, 205 + i * 70, GROUND_Y - 6));
 
-    // Trajectory preview while aiming
+  }
+
+  function drawAim() {
     if (bird && bird.mode === 'aiming') {
       const pull = pulledPos();
       const pw = birdPower(bird.type);
@@ -1193,6 +1257,9 @@ const SlingGame = (() => {
       }
     }
 
+  }
+
+  function drawBodies() {
     // Slingshot (behind band drawn later)
     drawSlingshot();
 
@@ -1231,6 +1298,9 @@ const SlingGame = (() => {
       ctx.stroke();
     }
 
+  }
+
+  function drawSparks() {
     // Particles
     particles.forEach(p => {
       ctx.globalAlpha = Math.max(0, 1 - p.t / p.life);
@@ -1255,8 +1325,6 @@ const SlingGame = (() => {
       ctx.fillText(f.text, f.x, f.y);
     });
     ctx.globalAlpha = 1;
-
-    ctx.restore();
   }
 
   function drawSlingshot() {
@@ -1523,6 +1591,10 @@ const SlingGame = (() => {
 
   // Called by app.js when the zone becomes visible — resume the loop
   function onShow() {
+    if (!stage.shown) {
+      stage.show();
+      dressRange(state === 'playing' ? sceneIdx : roundNum % SCENES.length);
+    }
     // getBoundingClientRect only reports real dimensions once the zone is
     // actually visible (display:block), so (re-)fit the HD backing store
     // here too, not just in init()/resize.
