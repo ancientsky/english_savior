@@ -113,6 +113,91 @@ const FishingGame = (() => {
   // fight on top of whatever is happening now.
   let castSession = 0;
 
+  // ===== 3D pond (js/fish-art.js on the canvas shared with 秘境遠征) =====
+  // Presentation only: the scene is told what happened and nothing here waits
+  // for it. `scene === null` = the CSS/emoji pond below is the whole picture.
+  const art = typeof FishArt !== 'undefined' && FishArt.ok ? RelicArt.lease('fishing') : null;
+  const snd = typeof FishAudio !== 'undefined' ? FishAudio : { sfx() {}, scene() {}, quiet() {} };
+  const SHADOW = { 1: 0.9, 2: 1.05, 3: 1.3, 4: 1.7 };   // size of the shadow under the water, by rarity
+  let shown = false;          // zone on screen
+  let scene = null, scenePond = 0, sceneTok = 0;
+  let last = null;            // { fish, caught, reason } — what the quiz / result screen is about
+  let holdTick = 0;
+
+  function dropScene() {
+    sceneTok++;
+    if (scene) { scene.close(); scene = null; }
+    scenePond = 0;
+    els.container.classList.remove('has-art', 'art-loading');
+  }
+
+  async function stagePond() {
+    if (!art || !shown) return;
+    if (scene && scenePond === save.pond) { syncScene(); return; }
+    dropScene();
+    const tok = sceneTok, pond = save.pond, up = art.claim(els.artHost);
+    els.container.classList.toggle('can-art', up);
+    layout();
+    if (!up) return;
+    els.container.classList.add('art-loading');
+    setTimeout(() => { if (tok === sceneTok) els.container.classList.remove('art-loading'); }, 9000);
+    art.show(true);
+    RelicArt.resize();
+    try {
+      await art.setRegion(FishArt.regionId(pond));
+      if (tok !== sceneTok || !RelicArt.ok()) return;
+      art.setMode('battle', { cut: true });
+      scene = FishArt.open(pond, { skin: GameEngine.getEquippedSkin?.() });
+    } catch (e) {
+      console.warn('[fishing art]', e);
+      if (tok === sceneTok) { dropScene(); layout(); }
+      return;
+    }
+    scenePond = pond;
+    scene.onBolt = () => snd.sfx('fh_thunder');
+    els.container.classList.remove('art-loading');
+    els.container.classList.add('has-art');
+    syncScene();
+  }
+
+  // Bring the scene to wherever the game is (after loading or coming back)
+  function syncScene() {
+    if (!scene) return;
+    layout();
+    if (currentScreen === 'pond') scene.idle();
+    else if (currentScreen === 'cast') { if (!castState) { scene.aim(50, 1); scene.cast(50, 1); scene.wait(1500, 1); } }
+    else if (currentScreen === 'quiz') { if (last) scene.show(last.fish); }
+    else if (currentScreen === 'result' && last) { if (last.caught) scene.show(last.fish); else scene.lose(last.reason === 'snap'); }
+  }
+
+  // Which screens are visible, and which part of the picture the panel leaves free
+  function layout() {
+    const name = currentScreen, scenic = name === 'pond' || name === 'cast' || name === 'reel', up = els.container.classList.contains('has-art');
+    els.container.classList.toggle('fh-show', up && !scenic);
+    els.screens.pond.style.display = scenic || up ? 'block' : 'none';
+    if (!scene) return;
+    RelicArt.resize();
+    const w = els.sceneWrap.clientWidth || 1, panel = els.screens[name];
+    if (scenic) scene.view(name === 'reel' ? Math.min(0.15, 50 / w) : 0, name === 'cast' && castState ? 0.06 : 0);
+    else scene.view(panel && getComputedStyle(panel).position === 'absolute' ? panel.offsetWidth / w / 2 : 0, 0);
+  }
+
+  function onShow() {
+    const back = !shown;      // the tab can also be pressed while already here
+    shown = true;
+    snd.scene(save.pond);
+    if (back) stagePond();
+  }
+
+  function onHide() {
+    if (!shown) return;
+    shown = false;
+    dropScene();
+    layout();
+    snd.quiet();
+    if (art) art.show(false);
+  }
+
   function init() {
     const root = document.getElementById('fh-root');
     if (!root) return;
@@ -120,6 +205,11 @@ const FishingGame = (() => {
     buildDom(root);
     renderPondScreen();
     showScreen('pond');
+    const zone = document.getElementById('zone-fishing');
+    new MutationObserver(() => { if (!zone.classList.contains('active')) onHide(); })
+      .observe(zone, { attributes: true, attributeFilter: ['class'] });
+    window.addEventListener('resize', () => { if (shown) layout(); });
+    if (art) RelicArt.onLost(() => { if (!shown) return; dropScene(); els.container.classList.remove('can-art'); layout(); });
 
     window.__fhTest = {
       save: () => JSON.parse(JSON.stringify(save)),
@@ -131,6 +221,7 @@ const FishingGame = (() => {
       pond: (n) => selectPond(n),
       screen: () => (aquariumOpen ? 'aquarium' : currentScreen),
       cancelCast: () => cancelCast(),
+      scene: () => scene,
     };
   }
 
@@ -255,6 +346,8 @@ const FishingGame = (() => {
             <div class="fh-flying-bobber" id="fh-flying-bobber">🔴</div>
             <div class="fh-dock"><div class="fh-boat">🚣</div></div>
           </div>
+          <div class="fh-art" id="fh-art"></div>
+          <div class="fh-veil"><i></i>前往釣場…</div>
           <div class="fh-vignette" id="fh-vignette"></div>
           <svg class="fh-line-svg" id="fh-line-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
             <line id="fh-line-el" x1="${ROD_TIP_BASE.x}" y1="${ROD_TIP_BASE.y}" x2="${HOOK_POINT.x}" y2="${HOOK_POINT.y}" />
@@ -336,6 +429,8 @@ const FishingGame = (() => {
     document.getElementById('fh-screen-result').style.display = 'none';
 
     els = {
+      container: document.querySelector('#zone-fishing .fh-container'),
+      artHost: document.getElementById('fh-art'),
       screens: {
         pond: document.getElementById('fh-screen-pond'),
         quiz: document.getElementById('fh-screen-quiz'),
@@ -484,9 +579,11 @@ const FishingGame = (() => {
     // scene screen — only overlay layers toggle between them so the water,
     // rod and line never disappear mid-interaction. 'quiz' / 'result' still
     // fully replace the view.
-    els.screens.pond.style.display = (name === 'pond' || name === 'cast' || name === 'reel') ? 'block' : 'none';
     els.screens.quiz.style.display = name === 'quiz' ? 'block' : 'none';
     els.screens.result.style.display = name === 'result' ? 'block' : 'none';
+    if (name !== 'quiz' && name !== 'result') last = null;
+    // With the 3D pond up it stays on screen behind the quiz and result panels
+    layout();
   }
 
   // ===== Pond scene =====
@@ -502,6 +599,7 @@ const FishingGame = (() => {
     renderSceneAmbience(save.pond);
     renderPondNav();
     if (pondMapOpen) renderPondMap();
+    if (shown) { snd.scene(save.pond); if (scenePond !== save.pond) stagePond(); }
   }
 
   function selectPond(id) {
@@ -513,6 +611,7 @@ const FishingGame = (() => {
     }
     save.pond = id;
     persist();
+    snd.sfx('fh_page');
     renderPondScreen();
   }
 
@@ -557,6 +656,7 @@ const FishingGame = (() => {
 
   function openPondMap() {
     pondMapOpen = true;
+    snd.sfx('fh_page');
     els.pondMapOverlay.classList.add('active');
     renderPondMap();
   }
@@ -683,6 +783,8 @@ const FishingGame = (() => {
     showCastMeter(true);
     positionRod(0);
     castState = { pos: 0, dir: 1, speed: 65, lastTs: null, raf: null };
+    snd.sfx('fh_aim');
+    layout();
     castState.raf = requestAnimationFrame(castLoop);
     updateCastButton();
   }
@@ -697,6 +799,7 @@ const FishingGame = (() => {
     if (castState.pos < 0) { castState.pos = 0; castState.dir = 1; }
     if (els.castMarker) els.castMarker.style.left = castState.pos + '%';
     positionRod((castState.pos - 50) / 6);
+    if (scene) scene.aim(castState.pos, 1 - Math.abs(castState.pos - 50) / 50);
     castState.raf = requestAnimationFrame(castLoop);
   }
 
@@ -704,6 +807,8 @@ const FishingGame = (() => {
     if (!castState) return;
     if (castState.raf) cancelAnimationFrame(castState.raf);
     const score = 1 - Math.abs(castState.pos - 50) / 50; // 0..1, 1 = perfect center
+    if (scene) scene.cast(castState.pos, reducedMotion() ? 1 : 520);
+    snd.sfx('fh_cast');
     castState = null;
     showCastMeter(false);
     updateCastButton();
@@ -718,6 +823,9 @@ const FishingGame = (() => {
       if (session !== castSession || currentScreen !== 'cast') return;
       renderCastWaitingDom();
       const waitMs = 1500 + Math.random() * 2500;
+      snd.sfx('fh_plop');
+      layout();
+      if (scene) scene.wait(waitMs, 0.9 + Math.random() * 0.4);
       animateApproachingShadow(waitMs, session);
       setTimeout(() => {
         if (session !== castSession || currentScreen !== 'cast') return;
@@ -794,6 +902,8 @@ const FishingGame = (() => {
     showBobber(false);
     showBiteFlash(true);
     triggerZoom(true);
+    snd.sfx('fh_bite');
+    if (scene) scene.bite();
   }
 
   // Test hook: skip the timing bar + wait entirely and go straight to the
@@ -839,6 +949,7 @@ const FishingGame = (() => {
     showBobber(false);
     showFightVisuals(true);
     showTensionOverlay(true);
+    if (scene) scene.prepare(fish);
     const tuning = FIGHT_TUNING[fish.rarity] || FIGHT_TUNING[1];
     els.reelTarget.style.bottom = (50 - tuning.half) + '%';
     els.reelTarget.style.height = (tuning.half * 2) + '%';
@@ -872,6 +983,8 @@ const FishingGame = (() => {
       reelState.nextPulse = t.pulseEvery * (0.7 + Math.random() * 0.6);
       jerkRod();
       spawnSplashFx();
+      snd.sfx('fh_strain');
+      if (scene) scene.pulse();
     }
 
     reelState.tension = Math.max(0, Math.min(100, reelState.tension));
@@ -888,6 +1001,8 @@ const FishingGame = (() => {
     reelState.progress = Math.max(0, Math.min(100, reelState.progress));
 
     updateReelDom();
+    if (scene) scene.fight(reelState.tension, reelState.progress, SHADOW[reelState.fish.rarity]);
+    if (reelState.holding && ts - holdTick > 110) { holdTick = ts; if (shown) snd.sfx('fh_reel'); }
 
     if (reelState.progress >= 100) { reelSuccess(); return; }
     reelState.raf = requestAnimationFrame(reelLoop);
@@ -920,7 +1035,8 @@ const FishingGame = (() => {
     if (reelState.raf) cancelAnimationFrame(reelState.raf);
     const fish = reelState.fish;
     reelState = null;
-    SoundManager.playWrong();
+    snd.sfx(reason === 'snap' ? 'fh_snap' : 'fh_away');
+    if (scene) scene[reason === 'snap' ? 'snap' : 'loose']();
     showTensionOverlay(false);
     positionRod(0);
     triggerZoom(false);
@@ -936,7 +1052,9 @@ const FishingGame = (() => {
   // droplets before the game hands off to the listening quiz. Skipped
   // (near-instant) under prefers-reduced-motion.
   function playCatchLeap(fish, cb) {
+    snd.sfx('fh_leap');
     if (reducedMotion()) { cb(); return; }
+    if (scene) scene.leap(fish, 650);
     els.fishLeap.innerHTML = fishLeapHtml(fish);
     els.fishLeap.style.display = 'block';
     els.fishLeap.classList.remove('fh-leap-play');
@@ -1004,6 +1122,7 @@ const FishingGame = (() => {
     GameEngine.setDeferLevelUp(false);
     resetSceneOverlays();
     showScreen('pond');
+    if (scene) scene.idle();
     updateCastButton();
     return true;
   }
@@ -1011,6 +1130,8 @@ const FishingGame = (() => {
   // ===== Listening quiz =====
   function startQuiz(fish) {
     showScreen('quiz');
+    last = { fish };
+    if (scene && scene.state !== 'leap' && scene.state !== 'show') scene.show(fish);
     els.quizEmoji.textContent = fish.emoji;
     els.quizEmoji.className = 'fh-quiz-fish-emoji' + (isLegendary(fish) ? ' fh-legendary-emoji' : fish.rarity >= 2 ? ' fh-rare-emoji' : '');
     els.quizFeedback.textContent = '';
@@ -1112,6 +1233,7 @@ const FishingGame = (() => {
     const tile = activeQuiz.tiles[i];
     if (!tile || tile.used) return;
     tile.used = true;
+    snd.sfx('fh_tile');
     tile.btn.disabled = true;
     tile.btn.classList.add('used');
     activeQuiz.typed.push({ char: tile.char, tileIndex: i });
@@ -1167,8 +1289,8 @@ const FishingGame = (() => {
   // ===== Resolve quiz =====
   function handleQuizAnswer(isCorrect, fish) {
     activeQuiz = null;
-    if (isCorrect) { SoundManager.playCorrect(); doCatch(fish); }
-    else { SoundManager.playWrong(); doEscape(fish, 'quiz'); }
+    if (isCorrect) doCatch(fish);
+    else { snd.sfx('fh_wrong'); doEscape(fish, 'quiz'); }
   }
 
   function doCatch(fish) {
@@ -1209,16 +1331,17 @@ const FishingGame = (() => {
 
     const legendary = isLegendary(fish);
     if (legendary) {
-      SoundManager.playAchievement();
-      SoundManager.playQuestComplete();
+      snd.sfx('fh_legend');
       playLegendaryShine();
       TTSManager.speak(`Wow! Legendary catch! ${sayWord(fish)}`, 'en-US', 0.9);
     } else {
-      SoundManager.playQuestComplete();
+      snd.sfx('fh_catch');
       TTSManager.speak(sayWord(fish), 'en-US', 0.85);
     }
 
     showScreen('result');
+    last = { fish, caught: true };
+    if (scene) scene.win(legendary);
     const rareClass = legendary ? 'fh-catch-card fh-legendary-card' : fish.rarity >= 2 ? 'fh-catch-card fh-rare-card' : 'fh-catch-card';
     els.resultBody.innerHTML = `
       <div class="fh-splash">💦</div>
@@ -1258,6 +1381,8 @@ const FishingGame = (() => {
     GameEngine.flushPendingLevelUps();
 
     showScreen('result');
+    last = { fish, caught: false, reason };
+    if (scene) scene.lose(reason === 'snap');
     const msg = (ESCAPE_MSG[reason] || ESCAPE_MSG.quiz)(fish);
     els.resultBody.innerHTML = `
       <div class="fh-escape-msg">${msg}</div>
@@ -1273,7 +1398,7 @@ const FishingGame = (() => {
     const again = document.getElementById('fh-result-cast-again');
     const back = document.getElementById('fh-result-back');
     if (again) again.addEventListener('click', () => { renderPondScreen(); showScreen('pond'); beginCast(); });
-    if (back) back.addEventListener('click', () => { renderPondScreen(); showScreen('pond'); updateCastButton(); });
+    if (back) back.addEventListener('click', () => { renderPondScreen(); showScreen('pond'); if (scene) scene.idle(); updateCastButton(); });
   }
 
   function checkPondCompletion(pondId) {
@@ -1291,6 +1416,7 @@ const FishingGame = (() => {
   // ===== Aquarium overlay =====
   function openAquarium() {
     aquariumOpen = true;
+    snd.sfx('fh_page');
     aquariumPond = save.pond;
     els.aqOverlay.classList.add('active');
     renderAquarium();
@@ -1365,5 +1491,5 @@ const FishingGame = (() => {
     els.aqDetail.innerHTML = `<span class="fh-dex-emoji">${f.emoji}</span><b>${f.word}</b> — ${f.zh}（已捕獲 ${save.caught[f.id] || 0} 次）${isLegendary(f) ? ' 🌟傳說級' : ''}`;
   }
 
-  return { init };
+  return { init, onShow };
 })();
