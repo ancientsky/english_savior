@@ -5,7 +5,10 @@
    bump-into-NPC conversations in an Undertale-style black dialogue
    box with typewriter text + TTS, a boss "conversation battle" per
    chapter, star ratings, and persistent progress. Adding a chapter
-   only requires appending to RPG_CHAPTERS.
+   only requires appending to RPG_CHAPTERS (its 3D look: one line in CH,
+   js/rpg-art.js, and one in CAST, js/rpg-cast.js; without them the
+   chapter is played on the emoji map).
+   The 3D diorama, music and effects are presentation only — see `stage`.
 */
 
 const RpgGame = (() => {
@@ -28,8 +31,116 @@ const RpgGame = (() => {
   let portalPairs = {};           // 'x,y' -> {x,y} of the paired P/Q tile
   let lastDoorToastAt = 0;        // throttle the "need a key" toast
 
+  /* ---------- 3D stage ----------
+     RelicArt owns the page's only WebGL canvas; `art` is this game's lease on it. `scene` is the live
+     diorama from js/rpg-art.js — null whenever it is not on screen, and then the emoji map is the game.
+     No rule, reward or save waits on it; only walking pauses (≤ 9 s) while a chapter's scenery loads. */
+  const art = typeof RelicArt !== 'undefined' && typeof RpgArt !== 'undefined' && RpgArt.ok ? RelicArt.lease('rpg') : null;
+  const snd = typeof RpgAudio !== 'undefined' ? RpgAudio : { sfx() {}, scene() {}, music() {}, quiet() {} };
+  let shown = false;              // zone on screen
+  let scene = null;
+  let sceneTok = 0;               // bumped whenever another scene is wanted
+  let loadingUntil = 0;           // walking is held until the scenery is up or this time passes
+  const chIndex = () => RPG_CHAPTERS.indexOf(ch);
+  const moodOf = i => (typeof RpgArt !== 'undefined' && RpgArt.CH[i] ? RpgArt.CH[i].m : 'day');
+
+  function dropScene() {
+    sceneTok++;
+    loadingUntil = 0;
+    if (scene) { scene.close(); scene = null; }
+    els.container.classList.remove('has-art', 'art-loading', 'hero-on');
+  }
+
+  // Put chapter `i` on the canvas inside `host`; resolves to the live scene, or null.
+  async function openScene(host, i, state) {
+    dropScene();
+    if (!art || !shown || !RpgArt.CH[i]) return null;
+    const up = art.claim(host);
+    els.container.classList.toggle('can-art', up);
+    if (!up) return null;
+    const tok = sceneTok;
+    els.container.classList.add('art-loading');
+    loadingUntil = Date.now() + 9000;
+    setTimeout(() => { if (tok === sceneTok) els.container.classList.remove('art-loading'); }, 9000);
+    art.show(true);
+    RelicArt.resize();
+    try { await art.setRegion(RpgArt.regionId(i)); } catch { /* fall through: the token or ok() check decides */ }
+    if (tok !== sceneTok || !RelicArt.ok()) return null;
+    art.setMode('battle', { cut: true });
+    scene = RpgArt.open(i, RPG_CHAPTERS[i], Object.assign({ skin: GameEngine.getEquippedSkin?.() }, state()));
+    loadingUntil = 0;
+    els.container.classList.remove('art-loading');
+    return scene;
+  }
+
+  async function stageWorld() {
+    const s = await openScene(els.artHost, chIndex(), () => {
+      const done = chProg().npcs.slice();
+      return { x: px, y: py, tile: tileAt, done, ready: done.length >= ch.npcs.length };
+    });
+    if (!s) return;
+    els.container.classList.add('has-art');
+    if (mode === 'dialog' && dlg) {
+      if (dlg.npc.id === '__narr') s.orbit();
+      else s.talk(dlg.npc.id, ...freeView());
+    }
+  }
+
+  // What the dialogue box leaves of the stage: [share of the height, shift to the left]
+  function freeView() {
+    const h = els.stage.clientHeight || 1, w = els.stage.clientWidth || 1;
+    if (els.dialog.offsetWidth < w * 0.65) return [0.92, els.dialog.offsetWidth / w / 2];   // phone on its side
+    return [Math.max(0.26, Math.min(0.85, 1 - (els.dialog.offsetHeight + h * 0.03) / h)), 0];
+  }
+
+  // The chapter-select panel: a fly-around of the chapter that is up next
+  function nextIndex() {
+    const i = RPG_CHAPTERS.findIndex(c => !save.done[c.id]);
+    return i < 0 ? RPG_CHAPTERS.length - 1 : i;
+  }
+  async function showHero() {
+    if (!shown || mode !== 'select') return;
+    const i = nextIndex(), c = RPG_CHAPTERS[i];
+    snd.music('rpg_theme');
+    snd.quiet();
+    if (!art) return;
+    els.heroNo.textContent = `第 ${i + 1} 章`;
+    els.heroName.textContent = c.title;
+    els.heroTheme.textContent = `主題：${c.theme}`;
+    const s = await openScene(els.hero, i, () => ({ x: c.spawn.x, y: c.spawn.y, tile: (x, y) => (c.map[y] || '')[x] || '#', done: [], ready: false }));
+    if (!s) return;
+    s.orbit();
+    els.container.classList.add('hero-on');
+  }
+
+  function onShow() {
+    const back = !shown;           // the tab can also be pressed while already here
+    shown = true;
+    if (mode === 'select') { if (back) showHero(); return; }
+    snd.scene(moodOf(chIndex()));
+    if (mode === 'dialog' && dlg && dlg.isBoss) snd.music('rpg_boss');
+    if (back && els.world.style.display !== 'none') stageWorld();
+  }
+
+  function onHide() {
+    if (!shown) return;
+    shown = false;
+    dropScene();
+    snd.quiet();
+    if (art) art.show(false);
+  }
+
   function init() {
     els = {
+      container: document.querySelector('#zone-rpg .rpg-container'),
+      stage: document.querySelector('#zone-rpg .rpg-stage'),
+      artHost: document.getElementById('rpg-art'),
+      hero: document.getElementById('rpg-hero'),
+      heroNo: document.getElementById('rpg-hero-no'),
+      heroName: document.getElementById('rpg-hero-name'),
+      heroTheme: document.getElementById('rpg-hero-theme'),
+      heroGo: document.getElementById('rpg-hero-go'),
+      clearArt: document.getElementById('rpg-clear-art'),
       select: document.getElementById('rpg-select'),
       chapters: document.getElementById('rpg-chapters'),
       world: document.getElementById('rpg-world'),
@@ -72,9 +183,27 @@ const RpgGame = (() => {
         btn.addEventListener(evt, () => { clearInterval(rep); rep = null; }));
     });
 
+    els.heroGo.addEventListener('click', () => enterChapter(RPG_CHAPTERS[nextIndex()]));
+    const zone = document.getElementById('zone-rpg');
+    new MutationObserver(() => { if (!zone.classList.contains('active')) onHide(); })
+      .observe(zone, { attributes: true, attributeFilter: ['class'] });
+    if (art) RelicArt.onLost(() => { dropScene(); els.container.classList.remove('can-art'); });
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => { if (scene && mode === 'dialog') scene.view(...freeView()); }).observe(els.dialog);
+    }
+
     // Tap-to-step: tapping the map moves one tile toward the tap
-    els.map.parentElement.addEventListener('click', e => {
-      if (mode !== 'explore') return;
+    els.stage.addEventListener('click', e => {
+      if (mode !== 'explore' || e.target.closest('.rpg-dpad')) return;
+      if (scene) {
+        const t = scene.pick(e.clientX, e.clientY);
+        if (!t || (t.x === px && t.y === py)) return;
+        scene.ping(t.x, t.y);
+        const ddx = t.x - px, ddy = t.y - py;
+        if (Math.abs(ddx) > Math.abs(ddy)) tryMove(Math.sign(ddx), 0);
+        else tryMove(0, Math.sign(ddy));
+        return;
+      }
       const rect = els.map.getBoundingClientRect();
       const tx = (e.clientX - rect.left) / rect.width * cols;
       const ty = (e.clientY - rect.top) / rect.height * rows;
@@ -86,7 +215,6 @@ const RpgGame = (() => {
 
     // Keyboard: arrows / WASD to move, Enter/Space to advance dialogue
     document.addEventListener('keydown', e => {
-      const zone = document.getElementById('zone-rpg');
       if (!zone.classList.contains('active')) return;
       if (mode === 'explore') {
         const map = {
@@ -136,6 +264,8 @@ const RpgGame = (() => {
       keys: () => keysHeld,
       tile: (x, y) => tileAt(x, y),
       overrides: () => ({ ...overrides }),
+      scene: () => scene,
+      loading: () => Date.now() < loadingUntil,
     };
   }
 
@@ -170,7 +300,9 @@ const RpgGame = (() => {
     els.world.style.display = 'none';
     els.clear.style.display = 'none';
     els.select.style.display = 'block';
+    dropScene();
     renderSelect();
+    showHero();
   }
 
   const WORLD_NAMES = ['第一世界 · 英語大陸', '第二世界 · 生活城市', '第三世界 · 探索樂園', '第四世界 · 奇幻次元'];
@@ -228,12 +360,25 @@ const RpgGame = (() => {
     els.clear.style.display = 'none';
     els.world.style.display = 'block';
     els.title.textContent = `${ch.icon} ${ch.title}`;
+    bringIntoView(els.world);
     renderMap();
     renderSprites();
     updateObjective();
     hideDialog();
+    snd.scene(moodOf(chIndex()));
+    stageWorld();
     // Chapter intro as a narration bubble
     narrate(ch.introZh);
+  }
+
+  // On a phone the nav fills most of the screen: scroll down to the game when it does not fit
+  function bringIntoView(el) {
+    if (document.body.classList.contains('game-max')) return;
+    requestAnimationFrame(() => {
+      const r = el.getBoundingClientRect();
+      const hud = document.getElementById('hud'), top = hud ? Math.max(0, hud.getBoundingClientRect().bottom) : 0;
+      if (r.bottom > window.innerHeight || r.top < top) window.scrollBy(0, r.top - top - 6);
+    });
   }
 
   function tileAt(x, y) {
@@ -244,6 +389,7 @@ const RpgGame = (() => {
 
   function setOverride(x, y, t) {
     overrides[`${x},${y}`] = t;
+    if (scene) scene.clear(x, y);
   }
 
   function walkable(x, y) {
@@ -323,12 +469,15 @@ const RpgGame = (() => {
       : `💬 和村民對話（${done} / ${ch.npcs.length}），再挑戰首領`;
   }
 
-  function bumpPlayer() {
+  function bumpPlayer(dx, dy) {
+    if (scene) scene.bump(dx, dy);
+    snd.sfx('rp_bump', { vol: 0.6 });
     const p = document.getElementById('rpg-player');
     if (p) { p.classList.remove('bump'); void p.offsetWidth; p.classList.add('bump'); }
   }
 
-  function movePlayerSprite(dx) {
+  function movePlayerSprite(dx, jump) {
+    if (scene) scene.move(px, py, jump);
     const p = document.getElementById('rpg-player');
     if (p) {
       placeSprite(p, px, py);
@@ -367,8 +516,9 @@ const RpgGame = (() => {
   }
 
   function tryMove(dx, dy) {
-    if (mode !== 'explore') return;
+    if (mode !== 'explore' || Date.now() < loadingUntil) return;
     const nx = px + dx, ny = py + dy;
+    if (scene) scene.turn(dx, dy);
     const npc = npcAt(nx, ny);
     if (npc) { startTalk(npc); return; }
     const t = tileAt(nx, ny);
@@ -378,13 +528,14 @@ const RpgGame = (() => {
       if (keysHeld > 0) {
         keysHeld--;
         setOverride(nx, ny, '.');
-        SoundManager.playAchievement();
+        snd.sfx('rp_door');
         GameEngine.showToast('🚪 鑰匙打開了門！', 'achievement');
         updateKeyChip();
         renderMap();
         flashTile(nx, ny);
       } else {
-        bumpPlayer();
+        bumpPlayer(dx, dy);
+        snd.sfx('rp_locked');
         const now = Date.now();
         if (now - lastDoorToastAt > 1500) {
           lastDoorToastAt = now;
@@ -393,12 +544,12 @@ const RpgGame = (() => {
       }
       return;
     }
-    if (t === 'G') { bumpPlayer(); return; }
+    if (t === 'G') { bumpPlayer(dx, dy); return; }
     if (t === '!') {
       setOverride(nx, ny, '.');
       GameEngine.addGems(3);
       GameEngine.showToast('🎁 打開寶箱！+3 💎', 'gem');
-      SoundManager.playQuestComplete();
+      snd.sfx('rp_chest');
       renderMap();
       flashTile(nx, ny);
       return;
@@ -406,19 +557,20 @@ const RpgGame = (() => {
     if (t === 'H') {
       setOverride(nx, ny, '.');
       GameEngine.showToast('🧱 牆壁碎了！發現通道', 'info');
-      SoundManager.playCorrect();
+      snd.sfx('rp_crack');
       renderMap();
       flashTile(nx, ny);
       return;
     }
-    if (!walkable(nx, ny)) { bumpPlayer(); return; }
+    if (!walkable(nx, ny)) { bumpPlayer(dx, dy); return; }
     px = nx; py = ny;
     movePlayerSprite(dx);
+    if (t === '.' || t === '=') snd.sfx('rp_step', { vol: 0.5 });
     // Walk-onto puzzle tiles: side effect fires after the move
     if (t === 'K') {
       keysHeld++;
       setOverride(nx, ny, '.');
-      SoundManager.playCorrect();
+      snd.sfx('rp_key');
       GameEngine.showToast('🔑 撿到鑰匙！', 'gem');
       updateKeyChip();
       renderMap();
@@ -426,8 +578,9 @@ const RpgGame = (() => {
       const key = `${nx},${ny}`;
       if (!switchesFired.has(key)) {
         switchesFired.add(key);
+        if (scene) scene.press(nx, ny);
         if (openAllGates()) {
-          SoundManager.playAchievement();
+          snd.sfx('rp_gate');
           GameEngine.showToast('🎚️ 機關啟動！閘門打開了', 'achievement');
           renderMap();
         }
@@ -436,9 +589,9 @@ const RpgGame = (() => {
       const partner = portalPairs[`${nx},${ny}`];
       if (partner) {
         px = partner.x; py = partner.y;
-        SoundManager.playAchievement();
+        snd.sfx('rp_portal');
         GameEngine.showToast('🌀 傳送！', 'info');
-        movePlayerSprite(0);
+        movePlayerSprite(0, true);
       }
     }
   }
@@ -447,6 +600,10 @@ const RpgGame = (() => {
   function startTalk(npc) {
     const isBoss = npc.id === ch.boss.id;
     const prog = chProg();
+    const battle = isBoss && prog.npcs.length >= ch.npcs.length;
+    if (battle) snd.music('rpg_boss');
+    snd.sfx(battle ? 'rp_boss' : 'rp_talk');
+    talkShot(npc.id);
     if (isBoss && prog.npcs.length < ch.npcs.length) {
       showDialog(npc);
       dlg = { npc, script: [{ say: '...', zh: npc.lockZh, lockOnly: true }], idx: -1, waiting: null, isBoss: false };
@@ -465,6 +622,13 @@ const RpgGame = (() => {
     advance();
   }
 
+  // Camera to the two of them, once the box has its size
+  function talkShot(id) {
+    if (!scene) return;
+    const s = scene;
+    requestAnimationFrame(() => { if (scene === s && dlg && dlg.npc.id === id) s.talk(id, ...freeView()); });
+  }
+
   function narrate(zh) {
     showDialog({ emoji: '📜', name: '', zh: '' });
     els.dlgName.textContent = '— 冒險筆記 —';
@@ -476,6 +640,7 @@ const RpgGame = (() => {
     mode = 'dialog';
     els.dialog.style.display = 'flex';
     els.dpad.classList.add('hidden');
+    els.dialog.classList.toggle('narr', !npc.name);
     els.dlgFace.textContent = npc.emoji;
     els.dlgName.textContent = npc.name ? `${npc.name}（${npc.zh}）` : '';
     els.dlgOptions.innerHTML = '';
@@ -489,7 +654,10 @@ const RpgGame = (() => {
     els.dpad.classList.remove('hidden');
     stopTyping();
     dlg = null;
-    if (mode !== 'select') mode = 'explore';
+    if (mode !== 'select') {
+      mode = 'explore';
+      if (scene) scene.explore();
+    }
   }
 
   function currentEntry() {
@@ -504,6 +672,7 @@ const RpgGame = (() => {
       return;
     }
     if (dlg.waiting === 'option') return; // must pick an answer
+    if (dlg.idx >= 0) snd.sfx('rp_page', { vol: 0.5 });
     dlg.idx++;
     if (dlg.idx >= dlg.script.length) {
       endTalk();
@@ -513,6 +682,7 @@ const RpgGame = (() => {
     els.dlgOptions.innerHTML = '';
     const line = e.say !== undefined ? e.say : e.you !== undefined ? e.you : e.ask;
     if (e.you !== undefined) els.dlgName.textContent = '你（Hero）';
+    if (scene && line) speakPose(e.you !== undefined ? '__hero' : dlg.npc.id, line.length);
     typeText(line, e.zh, () => {
       if (e.ask !== undefined) showOptions(e);
       else {
@@ -523,6 +693,15 @@ const RpgGame = (() => {
     if (line && !e.narration && TTSManager.isSupported()) {
       TTSManager.speak(line, 'en-US', 0.92);
     }
+  }
+
+  // The speaker's mouth moves for about as long as the line takes to say
+  let poseTimer = null;
+  function speakPose(id, len) {
+    clearTimeout(poseTimer);
+    const s = scene;
+    s.speak(id, true);
+    poseTimer = setTimeout(() => { if (scene === s) s.speak(id, false); }, 500 + len * 62);
   }
 
   function typeText(en, zh, onDone) {
@@ -606,7 +785,8 @@ const RpgGame = (() => {
     if (dlg.waiting !== 'option') return;
     const prog = chProg();
     if (i === e.a) {
-      SoundManager.playCorrect();
+      snd.sfx(dlg.isBoss ? 'rp_smite' : 'rp_right');
+      if (scene) scene.right(dlg.npc.id);
       prog.asked++;
       if (dlg.firstTry) prog.right++;
       persist();
@@ -631,7 +811,8 @@ const RpgGame = (() => {
       dlg.waiting = null;
       setTimeout(() => advance(), 650);
     } else {
-      SoundManager.playWrong();
+      snd.sfx('rp_wrong');
+      if (scene) scene.wrong(dlg.npc.id);
       dlg.firstTry = false;
       btn.disabled = true;
       btn.classList.add('wrong');
@@ -654,7 +835,11 @@ const RpgGame = (() => {
       persist();
       renderSprites();
       updateObjective();
+      snd.sfx('rp_free');
+      if (scene) scene.done(npc.id);
       if (prog.npcs.length >= ch.npcs.length) {
+        if (scene) scene.ready();
+        setTimeout(() => snd.sfx('rp_ready'), 900);
         GameEngine.showToast(`⚔️ 首領 ${ch.boss.zh} 開放挑戰了！`, 'achievement');
       }
     }
@@ -682,7 +867,7 @@ const RpgGame = (() => {
     GameEngine.addXP(xp);
     GameEngine.addGems(gems);
     GameEngine.recordRpgChapter();
-    SoundManager.playQuestComplete();
+    snd.sfx('rp_clear');
 
     save.done[ch.id] = Math.max(save.done[ch.id] || 0, stars);
     delete save.progress[ch.id]; // fresh star run next time
@@ -696,7 +881,10 @@ const RpgGame = (() => {
       `獲得 <b>+${xp} XP</b> 和 <b>+${gems} 💎</b><br>` +
       (next ? `🔓 已解鎖：第 ${idx + 2} 章 ${next.icon} ${next.title}` : '🏆 你完成了目前所有章節，敬請期待新章節！');
     els.clear.style.display = 'flex';
+    bringIntoView(els.clear);
+    snd.scene(moodOf(idx));
+    if (scene && art.claim(els.clearArt)) scene.win();
   }
 
-  return { init };
+  return { init, onShow };
 })();
