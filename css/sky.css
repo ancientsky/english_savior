@@ -714,6 +714,14 @@
 .aw-world-toast[data-kind="gold"] { background: linear-gradient(180deg, #ffd94a, #f0a000); text-shadow: 0 2px 0 #8a5200; }
 
 /* Arrival / unlock banner */
+.aw-cine { position: absolute; inset: 0; z-index: 7; pointer-events: none; overflow: hidden; }
+.aw-cine::before, .aw-cine::after { content: ''; position: absolute; left: 0; right: 0; height: 11%; background: #05060f; animation: awCine 2.9s ease both; }
+.aw-cine::before { top: 0; transform-origin: top; }
+.aw-cine::after { bottom: 0; transform-origin: bottom; }
+#sky-canvas-wrap:has(.aw-cine) > :is(.aw-hud, .aw-hint, .aw-world-toast, .aw-minimap, .aw-boss-bar, .aw-tracker, .aw-topright, .aw-banner) { visibility: hidden; }
+.aw-cine-name { position: absolute; left: 0; right: 0; bottom: 17%; text-align: center; font-size: clamp(1.7rem, 7cqw, 3.2rem); font-weight: 900; letter-spacing: 0.12em; color: #fff; text-shadow: 0 0 18px rgba(120, 180, 255, 0.9), 0 3px 0 #10162e; animation: awCineName 2.9s ease both; }
+@keyframes awCine { 0%, 100% { transform: scaleY(0); } 14%, 84% { transform: scaleY(1); } }
+@keyframes awCineName { 0%, 18% { opacity: 0; letter-spacing: 0.4em; } 40%, 82% { opacity: 1; letter-spacing: 0.12em; } 100% { opacity: 0; } }
 .aw-banner {
   position: absolute;
   left: 50%;

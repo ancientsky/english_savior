@@ -437,6 +437,7 @@ const SkyGame = (() => {
   function onShow() {
     if (threeReady) {
       resizeRenderer();
+      if (playing) SkyAudio.resume();
       if (!rafId) animate();
     }
   }
@@ -692,6 +693,7 @@ const SkyGame = (() => {
     respawnAt(isle, false);
     refreshEquipment();
     emitFx('start');
+    playRegionMusic(isle);
     // aim the camera (and the sun's shadow frustum) at the hero's start pose now, so the staged
     // warm-up — during which the world holds still — compiles what the first real frame will see
     updateCamera(0);
@@ -1057,7 +1059,7 @@ const SkyGame = (() => {
       persist();
       it.marker.visible = true;
       showWorldToast(it.q.type === 'switch' ? '🔮 發現神秘機關！' : '🔮 發現隱藏傳送門！');
-      SoundManager.playAchievement();
+      SkyAudio.sfx('sk_secret');
       GameEngine.recordSkySecretFound?.();
     }
   }
@@ -1078,7 +1080,7 @@ const SkyGame = (() => {
     } else {
       showWorldToast('⚙️ 機關啟動！隱藏階梯出現了！');
     }
-    SoundManager.playAchievement();
+    SkyAudio.sfx('sk_stairs');
     GameEngine.recordSkySwitch?.();
     updateQuestMarkers();
     // force the ⚡ hint label to refresh immediately (updateInteractTarget()
@@ -1098,7 +1100,7 @@ const SkyGame = (() => {
     vy = 0;
     lastGroundIsland = target.id;
     regionUnderground = !!target.underground;
-    SoundManager.playAchievement();
+    SkyAudio.sfx('sk_portal');
     playRegionMusic(target);
     showWorldToast(target.underground ? `🌋 你進入了「${target.name}」！`
       : target.secret ? `🔮 你發現了「${target.name}」！`
@@ -1578,7 +1580,6 @@ const SkyGame = (() => {
     emitFx('hurt', { n });
     els.flash.classList.add('red', 'on');
     setTimeout(() => els.flash.classList.remove('on', 'red'), 350);
-    SoundManager.playWrong();
     if (sx !== undefined) {
       // knockback away from the attacker
       const dx = pos.x - sx, dz = pos.z - sz;
@@ -1620,7 +1621,7 @@ const SkyGame = (() => {
     clearActiveItemEffects();
     updateItemTray();
     showWorldToast('🏠 回到晨曦之島！');
-    SoundManager.playCorrect();
+    SkyAudio.sfx('sk_portal');
   }
 
   function softKO() {
@@ -1734,6 +1735,7 @@ const SkyGame = (() => {
       scene.add(bolt.mesh);
       bolt.mesh.visible = false;
     }
+    SkyAudio.sfx('sk_zap');
     bolt.t = 0;
     bolt.mob = mob;
     bolt.from = { x: pos.x, y: pos.y + 1.5, z: pos.z };
@@ -1765,6 +1767,7 @@ const SkyGame = (() => {
     SkyAvatar.mobHit(mob);
     mob.hp -= perks.dmg || 1;   // 冠軍 ×2 / 五十級傳說 ×1.5
     if (mob.isBoss) { onBossHit(mob); return; }
+    if (mob.hp > 0) SkyAudio.sfx('sk_hit');
     if (mob.hp <= 0) {
       killMob(mob);
     } else if (active && active.combat === mob) {
@@ -1776,7 +1779,7 @@ const SkyGame = (() => {
     mob.dead = true;
     GameEngine.addGems(2);
     uiPop('gem', 2);
-    SoundManager.playCorrect();
+    SkyAudio.sfx('sk_kill');
     showWorldToast(`⚔️ 擊敗 ${mob.def.name}！+2💎`);
     if (active && active.combat === mob) closeQuiz();
     if (mob.questId && arenaActive && arenaActive.q.id === mob.questId) {
@@ -1843,7 +1846,7 @@ const SkyGame = (() => {
       targets.forEach(m => { hitMob(m); spawnLightningLine(m); });
       els.flash.classList.add('on');
       setTimeout(() => els.flash.classList.remove('on'), 300);
-      SoundManager.playCorrect();
+      SkyAudio.sfx('sk_lightning');
       showWorldToast(`⚡ 雷霆法杖電擊了 ${targets.length} 隻怪物！`);
       GameEngine.recordSkyItemUse();
     } else if (type === 'bubble_shield') {
@@ -1978,7 +1981,7 @@ const SkyGame = (() => {
         air.lowY = groundY + 1.6; // low enough to be within the player's vertical hit/attack tolerance
         ensureRaidWarnRing();
         raidWarnRing.visible = true;
-        SoundManager.playWrong(); // screech cue
+        SkyAudio.sfx('sk_screech'); // screech cue
       }
       return;
     }
@@ -2054,7 +2057,7 @@ const SkyGame = (() => {
       spawnMob(q.mob, q.island, q.dx + Math.cos(a) * 5, q.dz + Math.sin(a) * 5, q.id);
     }
     showWorldToast(`⚔️ ${q.name}：點擊怪物（或按 ⚡）用英語魔法擊敗 ${q.n} 隻！`);
-    SoundManager.playAchievement();
+    SkyAudio.sfx('sk_quest');
   }
 
   // finish a quest that has no quiz session running (arena / race / runes / boss)
@@ -2106,7 +2109,7 @@ const SkyGame = (() => {
           b.disabled = true;
           b.classList.add('right');
           uiBurst(b);
-          SoundManager.playCorrect();
+          SkyAudio.sfx('sk_rune');
           renderSlots();
           if (idx >= word.length) {
             TTSManager.speak(entry.word, 'en-US');
@@ -2117,7 +2120,7 @@ const SkyGame = (() => {
         } else {
           b.classList.add('wrong');
           markWrong();
-          SoundManager.playWrong();
+          SkyAudio.sfx('sk_wrong');
           setTimeout(() => b.classList.remove('wrong'), 500);
         }
       });
@@ -2224,7 +2227,7 @@ const SkyGame = (() => {
         o.got = true;
         o.sprite.parent?.remove(o.sprite);
         runeActive.collected.push(o.letter);
-        SoundManager.playCorrect();
+        SkyAudio.sfx('sk_rune');
         const remaining = runeActive.orbs.filter(x => !x.got).length;
         showWorldToast(remaining > 0
           ? `🔤 拿到「${o.letter}」！還剩 ${remaining} 個`
@@ -2394,7 +2397,7 @@ const SkyGame = (() => {
       stones: [], idx: 0, done: 0, standingOn: null, usedTexts: new Set(),
     };
     buildOrderSentence();
-    SoundManager.playAchievement();
+    SkyAudio.sfx('sk_quest');
   }
 
   function cancelOrder(msg) {
@@ -2423,7 +2426,7 @@ const SkyGame = (() => {
       s.done = true;
       s.mesh.material.color.setHex(0x4ade80);
       s.mesh.material.emissive = new THREE.Color(0x1a5a2a);
-      SoundManager.playCorrect();
+      SkyAudio.sfx('sk_rune');
       oa.idx++;
       updateOrderHud();
       if (oa.idx >= oa.words.length) {
@@ -2445,7 +2448,7 @@ const SkyGame = (() => {
         }
       }
     } else {
-      SoundManager.playWrong();
+      SkyAudio.sfx('sk_wrong');
       showWorldToast('🪨 再想想語序！');
       resetOrderStones();
     }
@@ -2514,7 +2517,7 @@ const SkyGame = (() => {
     setTimeout(() => els.flash.classList.remove('on'), 420);
     pos.x = baseX; pos.z = baseZ; pos.y = isleY + bobOf(isle.id) + 2; vy = 0;
     showWorldToast('🌀 傳送迷宮：走到發光的傳送門前回答問題，答對前進、答錯彈回起點！');
-    SoundManager.playAchievement();
+    SkyAudio.sfx('sk_portal');
     updateMazeHud();
   }
 
@@ -2548,7 +2551,7 @@ const SkyGame = (() => {
     const next = mazeActive.nodes[mazeActive.idx];
     mazeWarpTo(next.x, next.z);
     showWorldToast(`🌀 傳送門開啟！前進到第 ${mazeActive.idx + 1}/4 關！`);
-    SoundManager.playCorrect();
+    SkyAudio.sfx('sk_portal');
     updateMazeHud();
   }
 
@@ -2571,7 +2574,7 @@ const SkyGame = (() => {
     mazeActive.chest = chest;
     spawnConfetti(24);
     showWorldToast('📦 四座傳送門都通過了！寶箱出現了！');
-    SoundManager.playQuestComplete();
+    SkyAudio.sfx('sk_chest');
     const q = mazeActive.q;
     updateMazeHud();
     setTimeout(() => { clearMaze(); finishQuestDirect(q); }, 1200);
@@ -2659,7 +2662,8 @@ const SkyGame = (() => {
     highlightRing();
     combatHud.race.style.display = '';
     showWorldToast(`🏁 ${q.name}：${q.time} 秒內穿過 ${q.n} 個光環！`);
-    SoundManager.playAchievement();
+    SkyAudio.sfx('sk_go');
+    SkyAudio.mode('race');
   }
 
   function highlightRing() {
@@ -2672,6 +2676,7 @@ const SkyGame = (() => {
     if (!raceActive) return;
     raceActive.rings.forEach(r => scene.remove(r.mesh));
     raceActive = null;
+    SkyAudio.mode(null);
     if (combatHud) combatHud.race.style.display = 'none';
     if (msg) showWorldToast(msg);
   }
@@ -2690,7 +2695,7 @@ const SkyGame = (() => {
       r.passed = true;
       raceActive.idx++;
       raceActive.sinceQ++;
-      SoundManager.playCorrect();
+      SkyAudio.sfx('sk_ring');
       if (raceActive.idx >= raceActive.q.n) {
         const q = raceActive.q;
         cancelRace('');
@@ -2822,9 +2827,38 @@ const SkyGame = (() => {
     bossActive = { q, mob, phase: 1, sinceSummon: 0, shockT: 6, warnT: 0, waveR: -1, waveHit: false };
     updateBossBar();
     combatHud.bossBar.style.display = '';
-    showWorldToast(d.wake);
-    SoundManager.playAchievement();
-    if (typeof MusicManager !== 'undefined') MusicManager.play('boss');
+    SkyAudio.sfx('sk_boss');
+    SkyAudio.mode('boss');
+    bossShot(mesh, d);
+  }
+
+  // a framed look at the boss when it wakes and when it falls: letterbox + title over the player's own
+  // camera (SkyAvatar.cameraShot never writes it). Nothing waits on it; a tap or a key ends it early.
+  let shotT = 0;
+  function bossShot(mesh, d) {
+    clearTimeout(shotT);
+    els.wrap.querySelectorAll('.aw-cine').forEach(e => e.remove());
+    if (!mesh) { SkyAvatar.cameraShot(null); return; }
+    const m = mesh.position, sc = mesh.scale.x || 1, th = Math.atan2(pos.x - m.x, pos.z - m.z);
+    SkyAvatar.cameraShot({ x: m.x, y: m.y + 3.5 * sc, z: m.z, theta: th + (d ? 0.5 : -0.4), phi: d ? 0.12 : 0.3, radius: (d ? 14 : 15) * sc });
+    if (d) {
+      const el = document.createElement('div');
+      el.className = 'aw-cine';
+      el.innerHTML = '<div class="aw-cine-name"></div>';
+      el.firstChild.textContent = `${d.icon} ${d.name}`;
+      els.wrap.appendChild(el);
+    }
+    const t0 = performance.now();
+    const end = e => {
+      if (e && performance.now() - t0 < 500) return;   // not by the tap that woke it
+      ['pointerdown', 'keydown'].forEach(t => window.removeEventListener(t, end, true));
+      clearTimeout(shotT);
+      SkyAvatar.cameraShot(null);
+      els.wrap.querySelectorAll('.aw-cine').forEach(x => x.remove());
+      if (d && bossActive) showWorldToast(d.wake);   // how to fight, once the picture is the player's again
+    };
+    ['pointerdown', 'keydown'].forEach(t => window.addEventListener(t, end, true));
+    shotT = setTimeout(end, d ? 2900 : 1500);
   }
 
   function resetBoss() {
@@ -2837,7 +2871,8 @@ const SkyGame = (() => {
     if (combatHud) combatHud.bossBar.style.display = 'none';
     if (shockRing) shockRing.visible = false;
     if (warnRing) warnRing.visible = false;
-    if (typeof MusicManager !== 'undefined') MusicManager.playForZone('sky');
+    bossShot(null);
+    SkyAudio.mode(null);
   }
 
   function engageBoss() {
@@ -2861,7 +2896,7 @@ const SkyGame = (() => {
 
   function onBossHit(mob) {
     updateBossBar();
-    SoundManager.playCorrect();
+    SkyAudio.sfx('sk_boss_hit');
     if (mob.hp <= 0) { bossVictory(); return; }
     const d = bossDef(bossActive.q);
     if (bossActive.phase === 1 && mob.hp <= mob.def.hp / 2) {
@@ -2869,6 +2904,7 @@ const SkyGame = (() => {
       bossParts.eyeMat.color.setHex(d.rage);
       bossParts.eyeMat.emissive.setHex(d.rageEm);
       bossActive.shockT = 3;
+      SkyAudio.sfx('sk_rage');
       updateBossBar();
       showWorldToast(`${d.icon} ${d.name}狂暴化了！小心衝擊波，跳起來閃避！`);
     }
@@ -2899,13 +2935,16 @@ const SkyGame = (() => {
     } else {
       // the sky clears (via the atmosphere base so the altitude blend keeps working)
       fogBase.setHex(0xcfeeff);
+      SkyMood.enter(bossIsle, true);
       galaxyBlend = -1;
     }
     const winMsg = bossDef(q).win;
+    bossShot(bossActive.mob.mesh, null);
     bossActive = null;
     bossParts = null;
     if (quizOpen) closeQuiz();
-    if (typeof MusicManager !== 'undefined') MusicManager.playForZone('sky');
+    SkyAudio.sfx('sk_boss_die');
+    SkyAudio.mode(null);
     showWorldToast(winMsg);
     setTimeout(() => finishQuestDirect(q), 1200);
   }
@@ -2966,6 +3005,7 @@ const SkyGame = (() => {
         bossActive.waveHit = false;
         shockRing.visible = true;
         shockRing.scale.setScalar(0.5);
+        SkyAudio.sfx('sk_shock');
       }
     } else {
       bossActive.shockT -= dt;
@@ -2973,6 +3013,7 @@ const SkyGame = (() => {
         bossActive.warnT = 1.5;
         warnRing.visible = true;
         showWorldToast('⚠️ 衝擊波要來了，跳起來！');
+        SkyAudio.sfx('sk_warn');
       }
     }
   }
@@ -3020,14 +3061,12 @@ const SkyGame = (() => {
   // by the island-change ground check, portal travel, and world-event cleanup
   // so all three branch identically instead of duplicating the underground/
   // secret/normal logic three times.
+  const stormOver = () => { const q = SKY_QUESTS.find(x => x.id === 'sq_storm_boss'); return !!q && isCleared(q); };
   function playRegionMusic(isle) {
-    isle = isle || isleById(currentIsland) || SKY_ISLANDS[0];
-    try {
-      if (typeof MusicManager === 'undefined') return;
-      if (isle.underground) MusicManager.play('cave');
-      else if (isle.secret) MusicManager.play('mystic');
-      else MusicManager.playForZone('sky');
-    } catch (e) { /* music optional — never block gameplay */ }
+    const here = isle || isleById(currentIsland) || SKY_ISLANDS[0];
+    SkyMood.enter(here, stormOver());
+    SkyAudio.region(here);
+    SkyAudio.mode(bossActive ? 'boss' : raceActive ? 'race' : worldEvent ? worldEvent.type : null);
   }
 
   // type omitted → let the scheduler pick; both bypass the "no concurrent
@@ -3119,7 +3158,8 @@ const SkyGame = (() => {
     }
     worldEvent = { type: 'meteor', t: 0, dur: 30, shards, collected: 0, word, spellIdx: 0, spellFail: false };
     showWorldToast(`☄️ 流星雨來了！快按順序拼出「${word}」（字母標在星屑上）！`);
-    if (typeof MusicManager !== 'undefined') { try { MusicManager.play('starfall'); } catch (e) { /* optional */ } }
+    SkyAudio.sfx('sk_meteor');
+    SkyAudio.mode('meteor');
     buildMeteorStreaks();
     updateMeteorHud();
   }
@@ -3143,7 +3183,7 @@ const SkyGame = (() => {
         scene.remove(s.mesh);
         ev.collected++;
         skyAddGems(1);
-        SoundManager.playCorrect();
+        SkyAudio.sfx('sk_shard');
         GameEngine.recordSkyShard?.();
         spawnConfetti(6);
         // spelling mini-game: collecting shards in the word's letter order
@@ -3258,7 +3298,8 @@ const SkyGame = (() => {
     }
     worldEvent = { type: 'raid', t: 0, dur: 45, falcons };
     showWorldToast('🦅 空襲警報！風暴隼來襲！');
-    SoundManager.playAchievement();
+    SkyAudio.sfx('sk_raid');
+    SkyAudio.mode('raid');
   }
 
   function updateAirRaid(dt) {
@@ -3327,6 +3368,8 @@ const SkyGame = (() => {
   // ===================== player =====================
   // The hero's look, animation, movement FX and the camera live in js/sky-avatar.js.
   SkyAvatar.init(ctx);
+  ctx.onFx(SkyAudio.onFx);
+  SkyMood.onThunder(v => { if (playing && zoneActive()) SkyAudio.sfx('sk_thunder', { vol: v }); });
 
   function buildPlayer() {
     player = new THREE.Group();
@@ -3363,6 +3406,7 @@ const SkyGame = (() => {
   function bobOf(isleId) { return islandBob[isleId] || 0; }
 
   // ---- PLAY: movement-ability state (air jumps, dash) — see SKY_PLAY_PHYS ----
+  let groundKind = null;         // 'isle' / 'seg' (bridge) / 'pad' … last thing stood on (footstep sound)
   let groundCol = null;          // collider under the feet while grounded (carry / SkyPlay hooks)
   let airJumpsUsed = 0;
   let jumpBaseTop = 0;           // top of the surface the current airtime started from
@@ -3470,7 +3514,7 @@ const SkyGame = (() => {
     if (SkyPlay.onVoid && SkyPlay.onVoid()) return;
     els.flash.classList.add('on');
     setTimeout(() => els.flash.classList.remove('on'), 420);
-    SoundManager.playWrong();
+    SkyAudio.sfx('sk_fall');
     lastDamageAt = simTime;
     const isle = isleById(lastGroundIsland) || SKY_ISLANDS[0];
     respawnAt(isle, true);
@@ -3634,6 +3678,7 @@ const SkyGame = (() => {
       grounded = true;
       lastGroundedAt = simTime;
       groundCol = sup.col;
+      groundKind = sup.col.kind;
       jumpBaseTop = sup.y;
       jumpCapV = SKY_CONFIG.jumpV;
       if (dashT <= 0) dashUsed = false;
@@ -3657,7 +3702,6 @@ const SkyGame = (() => {
               persist();
               showWorldToast(`🏝️ 抵達「${isle.name}」！`);
               emitFx('arrive', { isle });
-              SoundManager.playCorrect();
             }
           }
         }
@@ -3668,7 +3712,6 @@ const SkyGame = (() => {
         vy = sup.col.launch * (perks.padMult || 1);
         grounded = false;
         jumpCapV = vy;
-        SoundManager.playCorrect();
         emitFx('pad');
       }
       airJumpsUsed = 0;
@@ -3785,7 +3828,7 @@ const SkyGame = (() => {
         shieldT = 0;
         if (shieldMesh) shieldMesh.visible = false;
         showWorldToast('🫧 泡泡護罩消失了！');
-        SoundManager.playCorrect();
+        SkyAudio.sfx('sk_pop');
         updateItemTray();
       }
     }
@@ -4101,7 +4144,7 @@ const SkyGame = (() => {
   function useQuizHint() {
     if (!active || !active.hintFn || !GameEngine.consumeBuff('hint')) return;
     active.hintFn();
-    SoundManager.playCorrect();
+    SkyAudio.sfx('sk_hint');
     updateHintBtn();
   }
 
@@ -4138,7 +4181,7 @@ const SkyGame = (() => {
         if (i === correctIdx) {
           b.classList.add('right');
           uiBurst(b);
-          SoundManager.playCorrect();
+          SkyAudio.sfx('sk_right');
           quiz.opts.querySelectorAll('button').forEach(x => (x.disabled = true));
           onCorrect();
         } else {
@@ -4149,7 +4192,7 @@ const SkyGame = (() => {
             quiz.fb.textContent = '再想想看，你可以的！';
             quiz.fb.className = 'aw-quiz-feedback bad';
           }
-          SoundManager.playWrong();
+          SkyAudio.sfx('sk_wrong');
           onWrong?.();
         }
       });
@@ -4307,7 +4350,7 @@ const SkyGame = (() => {
         b.classList.add('matched');
         uiBurst(b);
         uiBurst(sel.btn);
-        SoundManager.playCorrect();
+        SkyAudio.sfx('sk_right');
         const word = pairs[cell.i].word;
         TTSManager.speak(word, 'en-US');
         awardAnswer(true, word);
@@ -4320,7 +4363,7 @@ const SkyGame = (() => {
         sel.btn.classList.add('wrong');
         b.classList.add('wrong');
         markWrong();
-        SoundManager.playWrong();
+        SkyAudio.sfx('sk_wrong');
         setTimeout(() => {
           sel.btn.classList.remove('wrong');
           b.classList.remove('wrong');
@@ -4361,7 +4404,7 @@ const SkyGame = (() => {
       }
       if (q.type === 'order' || q.type === 'maze') GameEngine.recordSkyPuzzle?.();
     }
-    SoundManager.playQuestComplete();
+    SkyAudio.sfx(q.type === 'chest' ? 'sk_chest' : 'sk_clear');
     if (first) spawnConfetti(q.type === 'boss' ? 70 : 36);
     updateQuestMarkers();
     renderStartScreen();
@@ -4521,7 +4564,7 @@ const SkyGame = (() => {
   // ===================== main loop =====================
   function animate() {
     // stop rendering while another zone is visible; onShow() restarts us
-    if (!zoneActive()) { rafId = null; SkyArt.idle(); return; }
+    if (!zoneActive()) { rafId = null; SkyArt.idle(); SkyAudio.quiet(); return; }
     rafId = requestAnimationFrame(animate);
 
     const dt = Math.min(0.1, (clock.update(), clock.getDelta()));
@@ -4529,6 +4572,7 @@ const SkyGame = (() => {
       updateWorld(dt);
       updatePlayer(dt);
       updateCamera(dt);
+      SkyAudio.walk(dt, motion, groundKind);
     }
     // world animation, atmosphere, sun/sky follow + render (js/sky-art.js); true = the real world
     // was drawn (not a warm-up stage) → the loading screen may dissolve onto it

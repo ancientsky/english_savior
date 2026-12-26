@@ -61,47 +61,6 @@ const SkyPlay = (() => {
   function persistNow() { persistAt = 0; ctx.persist(); }
 
   // =====================================================================
-  // small synth (coin chime / boops) — own context, respects the 🔊 setting
-  // =====================================================================
-  let actx = null;
-  function audio() {
-    if (typeof SoundManager !== 'undefined' && SoundManager.isEnabled && !SoundManager.isEnabled()) return null;
-    try {
-      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-      if (actx.state === 'suspended') actx.resume();
-    } catch { return null; }
-    return actx;
-  }
-  function blip(freq, dur, type, vol, delay) {
-    const a = audio();
-    if (!a) return;
-    try {
-      const t = a.currentTime + (delay || 0);
-      const o = a.createOscillator(), g = a.createGain();
-      o.type = type || 'sine';
-      o.frequency.setValueAtTime(freq, t);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(vol || 0.1, t + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + (dur || 0.12));
-      o.connect(g); g.connect(a.destination);
-      o.start(t); o.stop(t + (dur || 0.12) + 0.02);
-    } catch { /* audio is best-effort */ }
-  }
-  const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28];
-  function coinChime(combo) {
-    const f = 784 * Math.pow(2, PENTA[Math.min(combo, PENTA.length - 1)] / 12);
-    blip(f, 0.16, 'sine', 0.09);
-    blip(f * 2, 0.1, 'triangle', 0.035, 0.015);
-  }
-  function boop(up) {
-    blip(up ? 520 : 330, 0.14, 'triangle', 0.09);
-    blip(up ? 780 : 220, 0.18, 'sine', 0.06, 0.07);
-  }
-  function fanfare() {
-    [523, 659, 784, 1046, 1318].forEach((f, i) => blip(f, 0.28, 'triangle', 0.08, i * 0.09));
-  }
-
-  // =====================================================================
   // shared geometry / materials / textures
   // =====================================================================
   const GEO = {};
@@ -384,8 +343,7 @@ const SkyPlay = (() => {
     const v = lucky ? 2 : 1;
     P.coins += v;
     P.coinsTotal += v;
-    coinChime(combo);
-    if (lucky) blip(1568, 0.2, 'sine', 0.06, 0.06);
+    if (lucky) SkyAudio.sfx('sk_lucky');
     hudCoins(true, lucky ? '+2 🍀' : null);
     const g = groupsById[c.gid];
     if (g && g.persist) {
@@ -935,7 +893,7 @@ const SkyPlay = (() => {
       btn && btn.classList.add('right');
       panelEl.querySelectorAll('[data-opt]').forEach(b => (b.disabled = true));
       TTSManager.speak(o.word, 'en-US');
-      boop(true);
+      SkyAudio.sfx('sk_right');
       hatch.step++;
       hatch.wob = 1;
       hatch.cracks = Math.min(3, hatch.step);
@@ -946,7 +904,7 @@ const SkyPlay = (() => {
     } else {
       btn && (btn.classList.add('wrong'), btn.disabled = true);
       hatch.wob = -0.6;
-      SoundManager.playWrong();
+      SkyAudio.sfx('sk_wrong');
     }
   }
   function beginCrack() {
@@ -973,7 +931,7 @@ const SkyPlay = (() => {
         const k = t / 1.4;
         m.rotation.z = Math.sin(t * (20 + k * 30)) * (0.12 + k * 0.3);
         m.position.y = h.y + Math.abs(Math.sin(t * 9)) * 0.3 * k;
-        if (Math.floor(t * 8) !== Math.floor((t - dt) * 8)) blip(300 + k * 500, 0.06, 'square', 0.03);
+        if (Math.floor(t * 8) !== Math.floor((t - dt) * 8)) SkyAudio.sfx('sk_egg', { pitch: k * 6 });
       } else if (!h.beam) {
         // crack open: beam of light in the rarity colour, the shell flies apart, pet pops out
         const rar = SKY_PET_RARITY[h.pet.rarity];
@@ -996,8 +954,6 @@ const SkyPlay = (() => {
         h.petMesh.scale.setScalar(0.01);
         ctx.scene.add(h.petMesh);
         ctx.flash();
-        fanfare();
-        if (h.pet.rarity === 'legendary' || h.pet.rarity === 'epic') setTimeout(() => SoundManager.playAchievement(), 400);
       } else {
         const t2 = t - 1.4;
         h.beam.material.opacity = Math.max(0, Math.min(0.55, t2 * 2) - Math.max(0, t2 - 2.2) * 0.4);
@@ -1492,7 +1448,7 @@ const SkyPlay = (() => {
     run.falls++;
     ctx.setPlayerPos(cp.x, cp.top + 0.25, cp.z, run.C.a);
     ctx.cam.theta = run.C.a + Math.PI;
-    boop(false);
+    SkyAudio.sfx('sk_fall');
     flashPlay();
     ctx.emitFx('respawn', { course: true, why });
     // listen gates re-speak when you come back to their checkpoint
@@ -1529,7 +1485,6 @@ const SkyPlay = (() => {
           run.cp = col;
           if (!m.on) {
             setFlag(col, true);
-            boop(true);
             ctx.emitFx('checkpoint', { x: col.x, y: col.top, z: col.z });
             const g = nextGate();
             if (g && g.el.q === 'listen' && !g.solved && !g.spoken) { g.spoken = true; setTimeout(() => sayGate(g), 300); }
@@ -1558,7 +1513,6 @@ const SkyPlay = (() => {
       const firstTry = !g.missed && !run.replay;
       const r = ctx.playReward(diffPool(g.C.def.diff), firstTry, g.entry.word);
       TTSManager.speak(g.entry.word, 'en-US');
-      SoundManager.playCorrect();
       col.play.m.color.setHex(0x6ee7a0);
       col.play.m.emissive && col.play.m.emissive.setHex(0x0a6a3a);
       redrawSprite(g.labels[i], [{ t: '✔ ' + g.entry.word, color: '#0a7a3a' }], { border: '#22c55e' });
@@ -1579,7 +1533,6 @@ const SkyPlay = (() => {
       col.play.m.color.setHex(0xff5a6a);
       col.play.m.emissive && col.play.m.emissive.setHex(0x6a0a14);
       redrawSprite(g.labels[i], [{ t: '✘ ' + g.opts[i].word, color: '#c81e3a' }], { border: '#ff5a6a' });
-      SoundManager.playWrong();
       ctx.toast('😵 不是這個！掉下去再試一次 💪');
       ctx.emitFx('gate', { ok: false, word: g.opts[i].word });
       g.dropT = g.dropT || [0, 0, 0];
@@ -1606,8 +1559,6 @@ const SkyPlay = (() => {
     hudCoins(true);
     if (ctx.ui) { ctx.ui.pop('xp', r.xp); if (r.gems) ctx.ui.pop('gem', r.gems); ctx.ui.pop('coin', bonus); }
     refreshArchLabel(C);
-    SoundManager.playQuestComplete();
-    fanfare();
     ctx.emitFx('courseFinish', { id, time, best: st.best });
     if (C.trophy) C.trophyPop = 1;
     burst(C.finish.x, C.finish.top + 2, C.finish.z, C.def.color);
