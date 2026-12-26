@@ -3923,9 +3923,9 @@ const RelicArt = (() => {
   function extend(fn) {
     if (!has3) return false;
     fn({ THREE, TAU, isTouch, G, Bag, uber, surface, masonry, gray, canvasOf, texOf, CPU2D, TX, lathe, extrude, tube, taper, mat4, lin, lerp, clamp, smooth, nz, rngOf, rnd, mixHex, EASE, glide, V, U,
-      skyDome, auroraSky, halos, flames, mist, shafts, motes, birds, water, sea, falls, petals, cloudSea, lava, grass, caustics, ranges, terrain, shader, OUT, blobs, newLists, finishGroup, decal, brazier, bush, fern, leafCard, clothBanner, plainTex, leafTex, mirror, beast,
+      skyDome, auroraSky, halos, flames, mist, shafts, motes, birds, water, sea, falls, petals, cloudSea, lava, grass, caustics, ranges, terrain, shader, OUT, blobs, newLists, finishGroup, decal, brazier, bush, fern, palm, leafCard, clothBanner, plainTex, leafTex, mirror, beast,
       GOLD, BRONZE, MET, EMI, ST, SM, ME, GL, MOODCOL, BUILD: EXT_BUILD, VEIL: EXT_VEIL, TEXTURES, PAL, MOOD, SHOTS, BODY, SCORE, TL, LEN,
-      emit, burst, tweenRaw, fadeTo, moodTo, flamesTo, enter, settle, shotOf, cam, foeMap, fade, enemyFx, shake: v => { cam.shake = Math.max(cam.shake, v); }, pop: (hex, p, i) => { lights.pop.color.set(hex); lights.pop.position.copy(p); lights.pop.intensity = i; }, region: () => region, now: () => T });
+      emit, burst, tweenRaw, fadeTo, moodTo, flamesTo, enter, settle, shotOf, cam, foeMap, fade, enemyFx, shake: v => { cam.shake = Math.max(cam.shake, v); }, pop: (hex, p, i) => { lights.pop.color.set(hex); lights.pop.position.copy(p); lights.pop.intensity = i; }, region: () => region, now: () => T, camera: () => camera, canvas: () => cv });
     return true;
   }
 

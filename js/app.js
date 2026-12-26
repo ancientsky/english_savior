@@ -39,6 +39,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (zone === 'rhythm') RhythmGame.onShow();
       if (zone === 'relic') RelicGame.onShow();
       if (zone === 'tower') TowerGame.onShow();
+      if (zone === 'rpg') RpgGame.onShow();
     });
   });
 
