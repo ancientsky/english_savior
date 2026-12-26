@@ -541,6 +541,28 @@ const OrderGame = (() => {
 
   /* ================= shift flow ================= */
 
+  // The 3D counter (js/order-art.js); scene3 = null → the emoji customer, same rules. validate_order.js runs this file
+  // without a DOM, so nothing here may assume the stage exists.
+  let stage3 = null, scene3 = null;
+  const snd = (name, o) => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.sfx(name, o); };
+  const show3 = (name, ...a) => { if (scene3) scene3[name](...a); };
+  function readScene() {
+    const c = els.counter, a = els.customer.getBoundingClientRect(), b = c.getBoundingClientRect(), people = [];
+    for (let i = customer; i < Math.min(SHIFT_LEN, customer + 3); i++) people.push({ e: CUSTOMERS[(i + shopIndex) % CUSTOMERS.length], key: `${i}${shop.id}` });
+    return { w: c.clientWidth, h: c.clientHeight, box: { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height }, people,
+      tray: tray.map(t => { const m = itemOf(t.w); return { id: t.w, e: m.e, w: m.w, qty: t.qty, size: t.size, colour: chGet(t, 'colour'), temp: chGet(t, 'temp') }; }) };
+  }
+  function dressShop() {
+    const s = shop;
+    if (stage3 && OrderArt.has(s.id)) stage3.set('od_' + s.id, () => OrderArt.open(s, readScene));
+    if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.scene(regionOf(s).id);
+  }
+  function onShow() {
+    if (!els.root || (stage3 && stage3.shown)) return;
+    if (stage3) stage3.show();
+    if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.scene(shop && els.floor.style.display !== 'none' ? regionOf(shop).id : world.id === 'food' ? 'court' : 'errand');
+  }
+
   function startShift(i) {
     clearTimeout(nextTimer);
     shopIndex = i;
@@ -556,6 +578,7 @@ const OrderGame = (() => {
     els.start.style.display = 'none';
     els.floor.style.display = '';
     nextCustomer();
+    dressShop();
     teachRegion();
   }
 
@@ -587,10 +610,12 @@ const OrderGame = (() => {
     retried = false;
     replaysLeft = DIFFS[difficulty].replays;
     renderAll();
+    snd('od_door');
     speak();
   }
 
   function speak() {
+    show3('talk');
     if (typeof TTSManager !== 'undefined') TTSManager.speak(sentence, 'en-US', 0.85);
   }
 
@@ -627,10 +652,11 @@ const OrderGame = (() => {
     // has NO default: pre-selecting 'hot' would silently pass every order whose
     // "hot" the child never heard.
     else tray.push({ w, qty: 1, size: item.sizes ? 'small' : null, temp: null, ch: {}, ing: (item.def || []).slice() });
+    snd('od_item');
     renderTray();
   }
 
-  function removeLine(w) { tray = tray.filter(t => t.w !== w); renderTray(); }
+  function removeLine(w) { snd('od_take'); tray = tray.filter(t => t.w !== w); renderTray(); }
 
   function bumpQty(w, d) {
     const line = tray.find(t => t.w === w);
@@ -662,6 +688,8 @@ const OrderGame = (() => {
       // kind of ghost error that makes a child give up.
       if (line.lv) delete line.lv[ing];
     } else line.ing.push(ing);
+    snd('od_mod');
+    show3('ing', extraOf(ing).e, ing, i < 0, w);
     renderTray();
   }
 
@@ -771,7 +799,8 @@ const OrderGame = (() => {
     if (!tray.length) { flash(T().emptyWarn, 'bad'); return; }
     const res = checkOrder();
     if (res.all.length) {
-      SoundManager.playWrong();
+      snd('od_wrong');
+      show3('sad');
       retried = true;
       // Leading with what already works is what makes a three-line cap feel safe
       // instead of arbitrary: the child can see the rest of the tray is fine.
@@ -785,7 +814,9 @@ const OrderGame = (() => {
       return;
     }
 
-    SoundManager.playCorrect();
+    snd('od_serve');
+    snd('od_right');
+    show3('happy');
     const cfg = DIFFS[difficulty];
     if (retried) {
       GameEngine.addXP(Math.floor(cfg.xp / 2));
@@ -827,7 +858,8 @@ const OrderGame = (() => {
     GameEngine.addGems(gems);
     GameEngine.setDeferLevelUp(false);
     GameEngine.flushPendingLevelUps();
-    SoundManager.playQuestComplete();
+    snd('ar_win');
+    show3('win');
 
     const best = save.best[shop.id] || 0;
     if (correctCount > best) { save.best[shop.id] = correctCount; persist(); }
@@ -1164,6 +1196,7 @@ const OrderGame = (() => {
       diffRow: root.querySelector('#od-diff'),
       diffRow2: root.querySelector('#od-diff2'),
       floor: root.querySelector('#od-floor'),
+      counter: root.querySelector('.od-counter'),
       customer: root.querySelector('#od-customer'),
       bubble: root.querySelector('#od-bubble'),
       replay: root.querySelector('#od-replay'),
@@ -1359,7 +1392,11 @@ const OrderGame = (() => {
     if (!buildShell()) return;
     renderDiffRow(els.diffRow);
     applyWorldStrings();
+    if (typeof OrderArt !== 'undefined' && OrderArt.ok) {
+      stage3 = PlaneStage.mount('order', { box: els.counter, host: els.counter, zone: document.getElementById('zone-order'),
+        onChange(sc) { scene3 = sc; if (sc) sc.talk(); }, onHide() { ArcadeAudio.quiet(); } });
+    }
   }
 
-  return { init };
+  return { init, onShow };
 })();

@@ -120,11 +120,23 @@ const ArcadeItems = (() => {
     const clampS = v => { const s = 1.42 * v; return s > 1 ? 1 : s < -1 ? -1 : s; };
     I['🍸'] = I['🍹']; I['🍴'] = I['🥄'];
 
+    // One emoji, several words: these drawings show what the shop sells, so any other word with the same emoji gets its
+    // own drawing (WORDS) or the plain emoji. A lemon must never be a glass of lemonade.
+    const ONLY = { '🍋': ['lemonade'], '🟩': ['sugarcane juice'], '🥭': ['mango rice'], '🥔': ['hash brown'], '🏞️': ['photo'], '✨': ['sticker photo'], '🗓️': ['day pass'], '💨': ['blow dry', 'hair dryer'], '📿': ['collar'], '🍬': ['macaron'], '🧈': ['tofu'], '🛡️': ['screen protector'], '🧰': ['glasses case'], '🪢': ['phone strap'], '🔌': ['charging spot'], '🍫': ['cocoa'], '✏️': ['pencil case'] };
+    const WORDS = {
+      lemon: A => { A(G.sph(.36, 24, 18), [0, .37, 0], { s: [1.25, 1, 1], c: 0xffd820, c2: 0xfff070, k: SM }); mirror(q => A(G.sph(.1, 12, 9), [q * .44, .37, 0], { s: [1.2, .8, .8], c: 0xf0c418, k: SM })); A(G.sph(.16, 12, 8), [.36, .66, 0], { s: [1.3, .3, .7], r: [0, 0, .5], c: 0x50a840 }); },
+      mango: A => { A(G.sph(.4, 26, 20), [0, .4, 0], { s: [1.15, .95, .85], r: [0, 0, .35], c: 0xffa828, c2: 0xf06048, k: SM }); A(G.cyl(.02, .03, .14, 7), [.2, .8, 0], { c: 0x6a4428 }); A(G.sph(.2, 12, 8), [.4, .84, 0], { s: [1.4, .25, .6], r: [0, 0, .3], c: 0x48a040 }); },
+      potato: A => { A(G.sph(.36, 24, 18), [0, .33, 0], { s: [1.35, .92, .95], c: 0xc89858, c2: 0xdcb478 }); for (let i = 0; i < 9; i++) A(G.sph(.025, 7, 5), [-.36 + rr(i) * .72, .2 + rr(i + 9) * .32, .3], { s: [1.5, .7, .6], c: 0x8a6034 }); },
+      butter: A => { plate(A); A(G.rbox(.7, .28, .38, .03), [0, .2, 0], { c: 0xffe468, k: SM }); A(G.rbox(.08, .28, .38, .02), [.42, .19, .03], { r: [0, 0, -.35], c: 0xfff0a0, k: SM }); },
+      pencil: A => { const q = [0, 0, .5], P = (g, y, o) => A(g, [-sin(.5) * y, .06 + cos(.5) * y, 0], Object.assign({ r: q }, o)); P(G.cyl(.09, .09, .68, 6), .5, { c: 0xffc030, k: SM }); P(G.cyl(.092, .092, .07, 14), .87, { c: STEEL, k: SM }); P(G.cyl(.088, .088, .1, 14), .95, { c: 0xf07890 }); P(G.cyl(.09, .025, .16, 6), .08, { c: 0xf0d0a0 }); P(G.cyl(.028, .004, .06, 6), -.02, { c: 0x2a2a30 }); },
+    };
+    const drawing = (e, w) => { w = String(w || '').toLowerCase(); return WORDS[w] || (ONLY[e] && w && !ONLY[e].includes(w) ? null : I[e]); };
+
     // an emoji nobody drew: its picture on a round token
     const token = e => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d', { willReadFrequently: true }); x.font = '92px "Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(e, 64, 70); return new THREE.CanvasTexture(c); };
     const box = new THREE.Box3(), size = new THREE.Vector3(), mid = new THREE.Vector3();
     build = (e, word) => {
-      const g = new THREE.Group(), out = { g, w: 1, h: 1, update() {}, dispose() {} }; let d = I[e];
+      const g = new THREE.Group(), out = { g, w: 1, h: 1, update() {}, dispose() {} }; let d = drawing(e, word);
       const FC = typeof FishCatch !== 'undefined' && FishCatch.ok ? FishCatch : null, key = word && word.toUpperCase();
       if (FC && key && FC.MODEL[key]) d = '@' + FC.MODEL[key];   // the word knows better: 🪢 is a rope for the wizard, a phone strap in the shop
       let inner = null, own = null, live = null;
@@ -139,7 +151,9 @@ const ArcadeItems = (() => {
       out.dispose = () => { if (live) live.dispose(); else inner.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); if (own) { own.map.dispose(); own.dispose(); } if (g.parent) g.parent.remove(g); };
       return out;
     };
-    build.known = I;
+    build.known = I; build.drawing = drawing;
   });
-  return { ok: !!ok, build: (...a) => build(...a), get known() { return build ? Object.keys(build.known) : []; } };
+  return { ok: !!ok, build: (...a) => build(...a), get known() { return build ? Object.keys(build.known) : []; },
+    // is there a real model, or only the emoji on a token?
+    has: (e, w) => !!build && (!!build.drawing(e, w) || (typeof FishCatch !== 'undefined' && !!FishCatch.MODEL && !!FishCatch.MODEL[String(w || '').toUpperCase()])) };
 })();

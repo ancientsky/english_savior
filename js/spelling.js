@@ -1675,8 +1675,8 @@ const SpellingGame = (() => {
       takeDamage({ x: CHAR_X, w: 30, h: 40, letter: '#', isCorrect: false, hit: false });
     },
     give: kind => activatePowerup(kind),
-    spawnFlyer: () => {
-      flyers.push({ x: CHAR_X + 40, w: 34, h: 26, y: GROUND_Y - 54, hit: false });
+    spawnFlyer: x => {
+      flyers.push({ x: x || CHAR_X + 40, w: 34, h: 26, y: GROUND_Y - 54, hit: false });
     },
     setDuck: on => setDucking(on),
     start: d => {

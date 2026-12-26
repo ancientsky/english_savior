@@ -3809,7 +3809,7 @@ const RelicArt = (() => {
     P.addScaledVector(side, (Math.sin(T * .31) * .32 + Math.sin(T * .17 + 1) * .2) * br * amp * 2 + cam.px * amp * 1.5 * k); P.y += (Math.sin(T * .43 + 2) * .22 * br - cam.py * .8 * k) * amp;
     if (cam.shake > .001) { const s = cam.shake; P.x += Math.sin(T * 61) * s * .16; P.y += Math.sin(T * 73 + 1) * s * .13; L.x += Math.sin(T * 53 + 2) * s * .1; L.y += Math.sin(T * 67) * s * .1; cam.shake *= Math.exp(-dt * 5.5); }
     camera.position.copy(P); camera.lookAt(L); if (cam.shake > .001) camera.rotateZ(Math.sin(T * 47) * cam.shake * .012);
-    camera.fov = f; camera.aspect = asp; const lift = cam.lift * (1 + port * .7); if (Math.abs(lift) > .001) camera.setViewOffset(W, H, 0, lift * H, W, H); else if (camera.view) camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    camera.fov = f; camera.aspect = asp; const lift = cam.lift * (cam.still ? 1 : 1 + port * .7); if (Math.abs(lift) > .001) camera.setViewOffset(W, H, 0, lift * H, W, H); else if (camera.view) camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   }
   function setShot(s, ms, ease) {
     if (!inited) return Promise.resolve();

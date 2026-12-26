@@ -73,7 +73,7 @@ const DetectiveArt = (() => {
   }
   const BEAST = { '🐱': ['cat', 0xe8963c], '🐈': ['cat', 0xf0e8dc], '🐶': ['dog', 0xd8a060], '🐕': ['dog', 0xf0e0c4], '🐰': ['rabbit', 0xffffff], '🐐': ['goat', 0xfaf6ee], '🦝': ['raccoon', 0x8a8890] };
 
-  let openScene = null;
+  let openScene = null, addRoom = null, FU_NAMES = new Set();
   const ok = typeof RelicArt !== 'undefined' && !!RelicArt.extend && typeof RpgArt !== 'undefined' && RpgArt.ok && !!RpgArt.parts && typeof RpgCast !== 'undefined' && RpgCast.ok && typeof DetectiveSet !== 'undefined' && RelicArt.extend(K => {
     const { THREE, TAU, isTouch, G, Bag, surface, lathe, extrude, tube, taper, lerp, clamp, rngOf, mixHex, uber, plainTex, TX, skyDome, mist, motes, petals, ranges, newLists, finishGroup, mirror, lin, burst, GOLD, SM, ME, GL, cam } = K;
     const { MOOD_KIT, SURF, WALL, SZ, sky } = RpgArt.parts, V3 = (x, y, z) => new THREE.Vector3(x || 0, y || 0, z || 0), { sin, cos, PI, abs, hypot, atan2 } = Math;
@@ -138,9 +138,9 @@ const DetectiveArt = (() => {
     let K_AT = () => {};
 
     // ---------------------------------------------------------------- a scene
-    function build(n) {
+    function build(n, Q, id) {
       return (E, M) => {
-        const Q = SC[n], MD = MOODS[Q.m], S = MD.s, r = rngOf(300 + (+n || 99) * 11), out = !Q.w;
+        const MD = MOODS[Q.m], S = MD.s, r = rngOf(300 + (+n || 99) * 11), out = !Q.w;
         const kit = (b, L, x, z, s, o) => { const A = (g, p, q) => b.add('plain', g, Object.assign({ p, uv: 1.2, ao: 0 }, q)), W = (g, p, q) => b.add('wall', g, Object.assign({ p, uv: 2, ao: 0 }, q)); return Object.assign({ b, L, r, k: Q.k || (Q.w ? Q.w.slice(1) : RAIN), sc: +n, wall: !out, A, W, R: A, x, z, h: 1.6, at: 'back', glow: (X, Y, Z, c, q, i) => { const v = b.base ? V3(X, Y, Z).applyMatrix4(b.base) : V3(X, Y, Z); L.halos.push({ p: [v.x, v.y, v.z + .06], c, s: q * s, i, f: .2 }); }, at2: (X, Z, s2) => (g, p, q) => b.at([X, 0, Z || 0], null, s2 || 1, () => A(g, p, q)) }, o); };
         return [
           () => {
@@ -163,20 +163,23 @@ const DetectiveArt = (() => {
             let i = 0; for (const t of Q.s.split(/\s+/)) { const [nm, a] = t.split('@'), p = (a || '0').split(','), x = +p[0] || 0, on = DetectiveSet.ONWALL.has(nm), z = p[1] ? +p[1] : on ? Z0 + .02 : nm === 'spots' || nm === 'chand' ? Z0 : -3.4, ry = (+p[2] || 0) * PI / 180, s = +p[3] || 1; const c = kit(b, L, x, z, s, { i: i++ }), y = on && Q.big ? 0 : 0; if (!FU[nm]) { console.warn('detective: no furniture', nm); continue; } b.at([x, y, z], [0, ry, 0], s, () => FU[nm](c.A, c.W, c)); }
             // where the missing thing belongs
             if (Q.it) { const c = kit(b, L, 0, -1.5, 1); K_AT = (p, q, fn) => b.at(p, q, 1, () => fn(c.A)); b.at([0, 0, -1.5], null, 1, () => { E.dtSpot = STAND[Q.it[1]](c.A); }); }
-            finishGroup(g, b, L, M, E, { dir: K.MOOD[ID(n)].base.keyDir, b: [-7.5, 7.5, -4, 6], o: .42, c: mixHex(Q.f[1], 0x0a0820, .84), maxX: 6.2, maxY: 2.6 });
+            finishGroup(g, b, L, M, E, { dir: K.MOOD[id].base.keyDir, b: [-7.5, 7.5, -4, 6], o: .42, c: mixHex(Q.f[1], 0x0a0820, .84), maxX: 6.2, maxY: 2.6 });
             const add = o => { g.add(o); return o; }, nM = isTouch ? 45 : 100, bx = [15, 6, 12];
             if (Q.air === 'snow') add(motes(nM * 2, { c: 0xffffff, v: [.2, -.5, .1], s: 1, box: bx })); else if (Q.air === 'fly') add(motes(nM, { c: 0xe8ff90, fly: 1, s: 1.4, box: bx })); else if (Q.air === 'star') add(motes(nM, { c: 0xc8d8ff, v: [.05, .12, 0], s: 1, box: bx })); else if (Q.air === 'petal') add(petals(isTouch ? 20 : 40, { c: 0xe8a0c0, c2: 0xffffff, box: bx })); else if (Q.w) add(motes(nM * .5 | 0, { c: 0xffe8c0, v: [.05, .04, .02], s: .6, box: bx }));
           },
         ];
       };
     }
-    for (const n in SC) {
-      const id = ID(n), Q = SC[n], MD = MOODS[Q.m], mk = (o, sd) => () => surface(Object.assign({ size: SZ, seed: sd, base: '#ffffff' }, o));
+    const region = (id, n, Q) => {
+      const MD = MOODS[Q.m], mk = (o, sd) => () => surface(Object.assign({ size: SZ, seed: sd, base: '#ffffff' }, o));
       const base = Object.assign({ keyDir: [-.4, .8, .55], hemiI: 1.15, rimI: 1.4, fogD: .004, fogH: .02, sat: 1.12, tint: 0xffffff, glow: .7, env: .8, skyI: 1, lampI: 0, shaft: .4, mist: .5, back: 0, flame: 1 }, MD.m);
       K.PAL[id] = { stone: Q.f[1], stoneDark: mixHex(Q.f[1], 0x201820, .4), accent: RAIN[+n % 7 || 0], accent2: GOLD, gold: GOLD, glow: GOLD, fog: MD.m.fog, ink: 0x101018 };
       K.MOOD[id] = { base }; K.VEIL[id] = MD.m.mid; K.TEXTURES[id] = { wall: mk(SURF.brick, 40), relief: mk({ rough: .12, mottle: .1, strength: .45, grainScale: 3 }, 50), floor: mk(SURF[Q.f[0]], 70 + (+n || 60)), ground: mk(SURF.dirt, 44) };
-      K.SHOTS[id] = { battle: { pos: [0, 2.6, 9], look: [0, 1.2, -1.2], fov: 34, fit: 0, lift: 0 } }; K.BUILD[id] = build(n);
-    }
+      K.SHOTS[id] = { battle: { pos: [0, 2.6, 9], look: [0, 1.2, -1.2], fov: 34, fit: 0, lift: 0 } }; K.BUILD[id] = build(n, Q, id);
+    };
+    for (const n in SC) region(ID(n), n, SC[n]);
+    // a room for another game (js/order-art.js): same language as a case's line, any id
+    addRoom = region; FU_NAMES = new Set(Object.keys(FU));
 
     // ---------------------------------------------------------------- live things
     let _mat = null; const plainUber = () => { const p = plainTex(); return uber({ vc: true, map: p.map, normalMap: p.normalMap, rough: .6, side: THREE.DoubleSide, rim: .5 }); }, objMat = () => _mat || (_mat = plainUber());
@@ -356,5 +359,5 @@ const DetectiveArt = (() => {
     // the stand decides where the thing sits: measured once, without drawing
     const SPOTS = {}; for (const n in SC) if (SC[n].it) SPOTS[n] = STAND[SC[n].it[1]](() => {});
   });
-  return { ok: !!ok, regionId: ID, open: (...a) => openScene(...a), specOf };
+  return { ok: !!ok, regionId: ID, open: (...a) => openScene(...a), specOf, get room() { return addRoom; }, get furniture() { return FU_NAMES; } };
 })();
