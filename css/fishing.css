@@ -878,3 +878,102 @@ body.game-max #zone-fishing.active .fh-escape-msg { font-size: 22px; max-width: 
 }
 /* 水族箱分頁在任何寬度都不可擠掉水槽：上限兩列高，超過改捲動 */
 .fh-aq-tabs { max-height: 96px; overflow-y: auto; }
+
+/* ===== 3D pond (js/fish-art.js on the shared canvas) =====
+   .has-art = the 3D scene is up: the emoji layers step aside, and the quiz and result become a panel beside
+   (wide) or under (phone) the picture. Without it every rule above still describes the whole game. */
+.fh-art, .fh-veil { position: absolute; inset: 0; pointer-events: none; }
+.fh-art { display: none; z-index: 1; }
+.fh-container.has-art .fh-art, .fh-container.art-loading .fh-art { display: block; }
+.fh-art .rl-canvas { opacity: 0; transition: opacity 0.6s; }
+.fh-container.has-art .fh-art .rl-canvas { opacity: 1; }
+.fh-veil {
+  display: none; z-index: 3; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding-bottom: 12%;
+  background: radial-gradient(circle at 50% 35%, #2c6088, #0c1c34 74%); color: #ffe9b0; font-size: 0.9rem; letter-spacing: 2px;
+}
+.fh-container.art-loading .fh-veil { display: flex; }
+.fh-veil i { width: 38px; height: 38px; border-radius: 50%; border: 4px solid rgba(255, 233, 176, 0.25); border-top-color: #ffdf6e; animation: fh-veil-spin 0.9s linear infinite; }
+@keyframes fh-veil-spin { to { transform: rotate(360deg); } }
+
+.fh-container.can-art { max-width: 980px; --fh-stage-h: clamp(320px, min(60vh, 108vw), 620px); }
+.fh-container.can-art #fh-root { position: relative; }
+.fh-container.can-art .fh-screen { border: 2px solid #c8a860; background: #10182e; color: #f4ecd8; padding: 10px; min-height: 0; }
+.fh-container.can-art .fh-scene { height: var(--fh-stage-h); border: 0; border-radius: 10px; margin-bottom: 10px; background: #0c1c34; }
+.fh-container.has-art .fh-scene-zoomwrap, .fh-container.has-art .fh-vignette, .fh-container.has-art .fh-line-svg, .fh-container.has-art .fh-rod-anchor { display: none; }
+.fh-container.has-art .fh-scene { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+.fh-container.can-art .fh-topbar { margin-bottom: 8px; }
+.fh-container.can-art .fh-dex-counter,
+.fh-container.can-art .fh-pond-map-btn,
+.fh-container.can-art .fh-pond-nav-arrow { background: #1a2646; border: 1px solid #7f92c4; color: #e8ecff; }
+.fh-container.can-art .fh-pond-chip { background: linear-gradient(180deg, #ffe08a, #e0b040); border: 1px solid #fff0b8; }
+
+/* power meter and tension gauge as glass over the picture */
+.fh-container.has-art .fh-cast-meter-overlay { bottom: 10px; padding: 8px 14px 10px; border-radius: 14px; background: rgba(12, 18, 40, 0.72); border: 1px solid rgba(200, 168, 96, 0.8); box-sizing: border-box; }
+.fh-container.has-art .fh-tension-overlay { inset: 0; left: 0; right: 0; top: 0; bottom: 0; width: auto; max-width: none; transform: none; pointer-events: none; }
+.fh-container.has-art .fh-reel-title { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; padding: 6px 14px; border-radius: 12px; background: rgba(12, 18, 40, 0.8); border: 1px solid rgba(200, 168, 96, 0.8); color: #ffe9b0; text-align: center; }
+.fh-container.has-art .fh-reel-gauges-row { position: absolute; right: 10px; bottom: 10px; gap: 8px; padding: 8px; border-radius: 14px; background: rgba(12, 18, 40, 0.6); }
+.fh-container.has-art .fh-reel-gauge, .fh-container.has-art .fh-reel-progress-wrap { height: calc(var(--fh-stage-h) - 96px); max-height: 340px; }
+.fh-container.has-art .fh-reel-gauge { width: 46px; }
+
+/* quiz and result: the catch stays in the picture */
+.fh-container.has-art.fh-show { --fh-stage-h: clamp(210px, 36vh, 340px); }
+.fh-container.has-art.fh-show .fh-topbar, .fh-container.has-art.fh-show .fh-actions { display: none; }
+.fh-container.has-art.fh-show #fh-screen-pond { border-bottom: 0; border-radius: 14px 14px 0 0; padding-bottom: 0; }
+.fh-container.has-art.fh-show #fh-screen-pond .fh-scene { margin-bottom: 0; }
+.fh-container.has-art #fh-screen-quiz, .fh-container.has-art #fh-screen-result { border-top: 0; border-radius: 0 0 14px 14px; }
+.fh-container.can-art .fh-quiz-prompt { color: #ffe9b0; }
+.fh-container.can-art .fh-escape-msg { color: #ffd8d0; }
+.fh-container.has-art .fh-quiz-fish-emoji { font-size: 34px; }
+.fh-container.has-art .fh-splash, .fh-container.has-art .fh-catch-emoji { display: none; }
+.fh-container.has-art .fh-quiz-options { grid-template-columns: 1fr 1fr; }
+
+@media (min-width: 700px) {
+  .fh-container.has-art.fh-show { --fh-stage-h: clamp(330px, 66vh, 660px); }
+  .fh-container.has-art.fh-show #fh-screen-pond { border: 2px solid #c8a860; border-radius: 14px; padding: 10px; }
+  .fh-container.has-art #fh-screen-quiz, .fh-container.has-art #fh-screen-result {
+    position: absolute; top: 22px; right: 22px; bottom: 22px; width: 47%; z-index: 5; overflow-y: auto;
+    border: 1px solid #c8a860; border-radius: 14px; background: rgba(14, 20, 44, 0.86);
+  }
+  /* centred, yet still scrollable from the top when a long word needs more room */
+  .fh-container.has-art #fh-screen-quiz::before, .fh-container.has-art #fh-screen-result::before,
+  .fh-container.has-art #fh-screen-quiz::after, .fh-container.has-art #fh-screen-result::after { content: ''; margin: auto; }
+}
+
+/* maximized */
+body.game-max #zone-fishing.active .fh-container.can-art { --fh-stage-h: max(300px, min(calc(100vh - 250px), 125vw)); }
+body.game-max #zone-fishing.active .fh-container.can-art .fh-screen { min-height: 0; }
+body.game-max #zone-fishing.active .fh-container.can-art .fh-scene { height: var(--fh-stage-h); min-height: 0; }
+body.game-max #zone-fishing.active .fh-container.has-art.fh-show { --fh-stage-h: clamp(210px, 40vh, 460px); }
+body.game-max #zone-fishing.active .fh-container.has-art .fh-quiz-fish-emoji { font-size: 44px; }
+body.game-max #zone-fishing.active .fh-container.has-art .fh-reel-gauge,
+body.game-max #zone-fishing.active .fh-container.has-art .fh-reel-progress-wrap { height: calc(var(--fh-stage-h) - 96px); max-height: 440px; }
+body.game-max #zone-fishing.active .fh-container.has-art .fh-quiz-body .fh-quiz-option { min-width: 0; padding: 14px 10px; }
+body.game-max #zone-fishing.active .fh-container.has-art .fh-quiz-body .fh-spell-tile { min-width: 0; padding: 0; }
+@media (min-width: 700px) {
+  body.game-max #zone-fishing.active .fh-container.has-art.fh-show { --fh-stage-h: max(300px, calc(100vh - 130px)); }
+}
+@media (prefers-reduced-motion: reduce) { .fh-veil i { animation-duration: 3s; } }
+.fh-container.can-art #fh-screen-quiz[style*="block"], .fh-container.can-art #fh-screen-result[style*="block"] { display: flex !important; justify-content: flex-start; gap: 10px; }
+.fh-container.can-art .fh-spell-slot { color: #ffe9b0; border-bottom-color: #7f92c4; }
+.fh-container.can-art .fh-spell-slot.filled { border-bottom-color: #ffd23f; }
+.fh-container.has-art .fh-cast-title { background: none; color: #ffe9b0; text-shadow: none; padding: 0; }
+.fh-container.has-art .fh-cast-hint { color: #dfe6ff; background: none; text-shadow: none; }
+.fh-container.can-art .fh-quiz-body { flex-direction: column; align-items: center; gap: 12px; }
+.fh-container.can-art .fh-escape-msg { margin: 6px auto 12px; }
+.fh-container.can-art .fh-result-btns { margin-top: 14px; }
+@media (max-width: 699px) {
+  body.game-max #zone-fishing.active .fh-container.has-art.fh-show { --fh-stage-h: clamp(190px, 32vh, 400px); }
+  body.game-max #zone-fishing.active .fh-container.has-art .fh-quiz-fish-emoji { font-size: 30px; }
+  body.game-max #zone-fishing.active .fh-container.has-art .fh-quiz-body .fh-spell-backspace { min-width: 0; padding: 8px 14px; font-size: 12px; }
+}
+/* phone held sideways: everything has to fit under the sticky header */
+@media (max-height: 480px) and (min-width: 600px) {
+  .fh-container.can-art, .fh-container.has-art.fh-show { --fh-stage-h: max(250px, calc(100vh - 100px)); }
+  .fh-container.has-art #fh-screen-quiz, .fh-container.has-art #fh-screen-result { top: 14px; bottom: 14px; padding: 8px; }
+  .fh-container.has-art #fh-screen-quiz { gap: 6px; }
+  .fh-container.has-art #fh-screen-quiz .fh-quiz-fish-emoji { display: none; }
+  .fh-container.has-art .fh-quiz-body { gap: 7px; }
+  .fh-container.has-art .fh-quiz-feedback { display: none; }
+  .fh-container.has-art .fh-cast-hint { display: none; }
+}

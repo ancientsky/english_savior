@@ -58,7 +58,7 @@ const RpgCast = (() => {
   });
   const HERO_WORDS = [[/diamond|鑽石/i, 'knight'], [/fire|火焰/i, 'fire'], [/ocean|海洋/i, 'ocean'], [/unicorn|獨角獸/i, 'unicorn'], [/dragon|龍/i, 'dragon'], [/miner|礦工/i, 'miner'], [/巫|魔法|法師|wizard|mage/i, '🧙'], [/忍|ninja/i, '🥷'], [/機器|robot|mech/i, '🤖'], [/太空|astro|space/i, '👨‍🚀'], [/超人|英雄|hero|super/i, '🦸'], [/王|冠軍|救世|金|king|champion|gold|star/i, '👑']];
 
-  let make = null;
+  let make = null, hold = null;
   if (typeof RelicArt !== 'undefined' && RelicArt.extend) RelicArt.extend(K => {
     const { THREE, TAU, G, Bag, uber, lathe, extrude, tube, taper, mirror, mixHex, plainTex, GOLD, ME, SM, ST, GL } = K;
     const SKIN = [0xf6cfae, 0xdca47c, 0x9a6440], SOFT = [0, .03, 0, .25], FUR = [0, .03, 0, .5], DARK = 0x2a1a1c;
@@ -140,6 +140,7 @@ const RpgCast = (() => {
 
     /* build one doll. o.hero: legs become separate parts that can walk. Returns a rig:
        { g, mat, set(state), update(t, dt) } — see the fields written by js/rpg-art.js.               */
+    hold = HOLD;
     make = function (spec, opt) {
       opt = opt || {}; const o = parse(spec); fixHat(o); const px = plainTex(), mat = uber({ vc: true, map: px.map, normalMap: px.normalMap, rough: .7, side: THREE.DoubleSide, rim: .5 });
       mat.userData.u.uFlashCol.value.set(0x46305e);
@@ -212,5 +213,5 @@ const RpgCast = (() => {
     };
   });
   function heroSpec(skin) { if (!skin) return HEROES.default; if (HEROES[skin.icon]) return HEROES[skin.icon]; const s = `${skin.id || ''} ${skin.name || ''}`; for (const [re, k] of HERO_WORDS) if (re.test(s)) return HEROES[k]; return HEROES.default; }
-  return { CAST, heroSpec, make: (s, o) => make(s, o), get ok() { return !!make; } };
+  return { CAST, heroSpec, make: (s, o) => make(s, o), get hold() { return hold; }, get ok() { return !!make; } };
 })();

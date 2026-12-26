@@ -49,7 +49,7 @@ const RpgArt = (() => {
     { m: 'cyber', f: ['metal', 0x6a7890], p: ['metal', 0x58b0c0], w: 'steel', d: 'lamp', l: 'city', k: [0x8090a8, 0xffb038, 0x50f0d0], e: 0x303c50, air: 'spark' },
     { m: 'omen', f: ['stone', 0xb09080], p: ['carpet', 0xe0b040], w: 'castle', d: 'flag', l: 'castle', k: [0xc8b098, 0xd03040, 0xf8d060], e: 0x5a4040, air: 'spark' },
   ];
-  let openScene = null;
+  let openScene = null, parts = null;
   const ok = typeof RelicArt !== 'undefined' && !!RelicArt.extend && typeof RpgCast !== 'undefined' && RpgCast.ok && RelicArt.extend(K => {
     const { THREE, TAU, isTouch, G, Bag, surface, masonry, gray, lathe, extrude, tube, taper, lerp, clamp, smooth, nz, rngOf, mixHex, uber, plainTex, TX,
       skyDome, mist, motes, petals, cloudSea, ranges, newLists, finishGroup, bush, leafCard, caustics, mirror, GOLD, MET, ST, SM, ME, GL, cam, burst, emit, lin } = K;
@@ -198,6 +198,8 @@ const RpgArt = (() => {
       spires(A, W, c) { for (const [x, h, s] of [[-4.2, 3.4, .8], [-2, 4.6, .9], [0, 3, 1.6], [2, 5.2, .9], [4.2, 3.6, .8]]) { W(G.cyl(s * .86, s, h, 14), [x, h / 2 - .3, -2.6], { c: c.k[0], uv: 2 }); A(G.cone(s * 1.2, 1.9, 14), [x, h + .6, -2.6], { c: 0x3a3a90 }); A(G.sph(.1, 8, 6), [x, h + 1.6, -2.6], { c: GOLD, k: ME }); for (let j = 0; j < h - 1; j++) A(box(.3, .5, .1, .04), [x, .7 + j * 1.1, -2.6 + s * .95], { c: 0xffd880, k: [0, .8, 0, 0] }); c.glow(x, h * .5, -1.6, WARM, 2.4, .25); } },
       castle(A, W, c) { mirror(q => { for (const [x, h, s] of [[2.2, 4.4, .8], [4.8, 3.4, .9]]) { W(G.cyl(s, s * 1.1, h, 16), [q * x, h / 2 - .2, -2], { c: c.k[0], uv: 2 }); for (let i = 0; i < 8; i++) W(G.box(.3, .34, .3), [q * x + Math.cos(i * TAU / 8) * s, h, -2 + Math.sin(i * TAU / 8) * s], { r: [0, -i * TAU / 8, 0], c: c.k[0], uv: 2 }); A(G.cone(s * 1.02, 1.8, 16), [q * x, h + .95, -2], { c: c.k[1] }); A(extrude([[0, 0], [.6, .16], [0, .34]], .03), [q * x, h + 1.9, -2], { c: c.k[2], k: [0, 0, .1, .8] }); A(box(.32, .6, .1, .05), [q * x, h * .62, -2 + s * 1.02], { c: 0xffb050, k: [0, .7, 0, 0] }); } }); W(G.box(8.6, 2.6, 1.2), [0, 1.1, -2.2], { c: c.k[0], uv: 2 }); A(extrude([[-.8, 0], [.8, 0], [.8, 1.1], [0, 1.9], [-.8, 1.1]], .1), [0, 0, -1.56], { c: 0x3a1c20 }); A(G.sph(.34, 16, 12), [0, 3.2, -1.8], { c: 0xff3050, k: [0, .8, 0, 0] }); c.glow(0, 3.2, -1.4, 0xff4060, 4, .5); },
     };
+
+    parts = { MOOD_KIT, SURF, WALL, PROP, LAND, SZ, sky, canopy, rock, lamp };   // js/fish-art.js builds its shores from the same pieces
 
     // ---------------------------------------------------------------- one region per chapter
     const isWall = t => t === '#';
@@ -401,5 +403,5 @@ const RpgArt = (() => {
     };
   });
 
-  return { ok: !!ok, CH, regionId: ID, open: (...a) => openScene(...a) };
+  return { ok: !!ok, CH, regionId: ID, open: (...a) => openScene(...a), get parts() { return parts; } };
 })();

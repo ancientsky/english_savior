@@ -40,6 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (zone === 'relic') RelicGame.onShow();
       if (zone === 'tower') TowerGame.onShow();
       if (zone === 'rpg') RpgGame.onShow();
+      if (zone === 'fishing') FishingGame.onShow();
     });
   });
 
