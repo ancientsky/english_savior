@@ -10,6 +10,10 @@
    own case-select section, a bumped case-clear reward, and — when
    case.arcZh is set — a 怪盜主線 interstitial card shown after a correct
    accusation and before the case-clear screen.
+
+   The picture is DetectiveArt's (js/detective-art.js), the sound
+   DetectiveAudio's; both only hear what happened here. Without WebGL the
+   view shows the case emoji and everything plays the same.
 */
 
 const DetectiveGame = (() => {
@@ -25,6 +29,23 @@ const DetectiveGame = (() => {
   let roomRT = null;              // per-room runtime state (firstTry/hintUsed/bank/built)
   let els = {};
 
+  let caseTok = 0;                // changes when a case is entered or left: drops its timers
+  let solving = false;            // this room / line-up is already solved, the next screen is on its way
+  let pendingClose = false;       // culprit found, reward not paid out yet
+
+  // ---- picture and sound
+  const LOAD_CAP = 9000;
+  const snd = typeof DetectiveAudio !== 'undefined' ? DetectiveAudio : { sfx() {}, scene() {}, quiet() {} };
+  let art = null;                 // RelicArt lease
+  let scene = null;               // live 3D scene, null = emoji view
+  let sceneId = null;             // 'H' or a case index
+  let sceneTok = 0;
+  let loading = null;
+  let shown = false;
+  let wide = false;               // 3D is up: give the picture time to play
+  const later = (ms, fn) => { const t = caseTok; setTimeout(() => { if (t === caseTok) fn(); }, ms); };
+  const caseIdx = () => DETECTIVE_CASES.indexOf(cs);
+
   function init() {
     const root = document.getElementById('dt-root');
     if (!root) return;
@@ -33,6 +54,7 @@ const DetectiveGame = (() => {
     bindStatic();
     renderSelect();
     showScreen('select');
+    setupArt();
 
     window.__dtTest = {
       save: () => JSON.parse(JSON.stringify(save)),
@@ -49,7 +71,135 @@ const DetectiveGame = (() => {
         ? { firstTry: roomRT.firstTry, picks: roomRT.picks ? roomRT.picks.slice() : undefined }
         : null),
       dismissArc: () => { if (screen === 'arc') els.arcGo.click(); },
+      scene: () => scene,
+      loading: () => !!loading,
     };
+  }
+
+  // ===== Picture =====
+  function setupArt() {
+    if (typeof DetectiveArt === 'undefined' || !DetectiveArt.ok || typeof RelicArt === 'undefined' || !RelicArt.lease) return;
+    art = RelicArt.lease('detective');
+    RelicArt.onLost(() => { dropScene(); art = null; els.root.classList.remove('can-art'); });
+    const zone = document.getElementById('zone-detective');
+    if (zone) new MutationObserver(() => { if (!zone.classList.contains('active')) onHide(); }).observe(zone, { attributes: true, attributeFilter: ['class'] });
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (shown && art) RelicArt.resize(); }).observe(els.view);
+    els.view.addEventListener('click', e => {
+      if (!scene) return;
+      if (screen === 'select') { scene.wave(); snd.sfx('dt_meow'); return; }
+      const k = scene.pick(e.clientX, e.clientY);
+      const btn = k >= 0 && [...els.root.querySelectorAll(screen === 'accuse' ? '#dt-suspect-grid .dt-opt' : '#dt-stage .dt-opt')].find(b => Number(b.dataset.idx) === k);
+      if (!btn) return;
+      const card = btn.closest('.dt-statement') || btn;
+      scene.speak(k); later(700, () => scene && scene.speak(-1));
+      snd.sfx('dt_tap');
+      card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      card.classList.remove('dt-flash'); void card.offsetWidth; card.classList.add('dt-flash');
+    });
+  }
+
+  // Called by app.js when the zone becomes visible
+  function onShow() {
+    const back = !shown;
+    shown = true;
+    sound();
+    if (back) stage();
+  }
+
+  function onHide() {
+    if (!shown) return;
+    shown = false;
+    dropScene();
+    snd.quiet();
+    TTSManager.stop();
+    if (art) art.show(false);
+  }
+
+  function sound() {
+    if (!shown) return;
+    const part = screen === 'select' ? 'office' : screen === 'accuse' ? 'accuse' : screen === 'arc' ? 'arc' : 'case';
+    snd.scene(part, cs ? caseIdx() : 'H', cs && cs.adv);
+  }
+
+  function dropScene() {
+    sceneTok++;
+    if (scene) { scene.close(); scene = null; }
+    sceneId = null;
+    loading = null;
+    wide = false;
+    els.root.classList.remove('has-art', 'art-loading');
+  }
+
+  // Put the office or the current case on screen
+  async function stage() {
+    const id = cs ? caseIdx() : 'H';
+    if (!shown || !art) return;
+    if (sceneId === id && scene) { syncScene(); return; }
+    if (loading === id) return;
+    dropScene();
+    if (!art.claim(els.artHost)) return;
+    const tok = sceneTok;
+    loading = id;
+    els.root.classList.add('can-art', 'art-loading');
+    setTimeout(() => { if (tok === sceneTok) els.root.classList.remove('art-loading'); }, LOAD_CAP);
+    art.show(true);
+    RelicArt.resize();
+    try {
+      await art.setRegion(DetectiveArt.regionId(id));
+      if (tok !== sceneTok) return;
+      if (!RelicArt.ok()) throw new Error('no picture');
+      art.setMode('battle', { cut: true });
+      scene = DetectiveArt.open(id, { skin: GameEngine.getEquippedSkin?.(), solved: Object.keys(save.done).length, rooms: cs ? cs.rooms.length : 0 });
+    } catch (e) {
+      console.warn('[detective art]', e);
+      if (tok === sceneTok) { dropScene(); els.root.classList.remove('can-art'); }
+      return;
+    }
+    sceneId = id;
+    loading = null;
+    wide = true;
+    scene.onGone = () => { if (screen === 'scene') snd.sfx('dt_gone'); };
+    els.root.classList.remove('art-loading');
+    els.root.classList.add('has-art');
+    RelicArt.resize();
+    syncScene();
+  }
+
+  // Bring the picture to wherever the case is (after loading or coming back)
+  function syncScene() {
+    if (!scene) return;
+    if (screen === 'select') { scene.home(); return; }
+    if (screen === 'scene') { scene.intro(); return; }
+    scene.gone();
+    scene.solved(screen === 'room' ? roomIdx : cs.rooms.length);
+    if (screen === 'room') showRoom();
+    else if (screen === 'accuse') scene.accuse(cs.culprit.suspects);
+    else if (screen === 'arc') scene.arc();
+    else if (screen === 'clear') scene.win([cs.culprit.suspects[cs.culprit.answer]]);
+  }
+
+  // The people an evidence spot is about, in button order
+  function peopleOf(room) {
+    if (room.type === 'witness') return room.options.map(o => ({ emoji: o.emoji, name: o.label }));
+    if (room.type === 'alibi') return room.suspects;
+    if (room.type === 'liar') return room.statements.map(s => { const [emoji, ...n] = s.speaker.split(' '); return { emoji, name: n.join(' ') }; });
+    return null;
+  }
+
+  function showRoom() {
+    const room = currentRoom();
+    if (scene && room) scene.room(roomIdx, room.type, peopleOf(room));
+  }
+
+  // While a line is read aloud, whoever says it moves their mouth (-2 = the detective)
+  function talkOn(btn, k, text) {
+    btn.addEventListener('click', () => {
+      if (!scene) return;
+      scene.speak(k);
+      const on = scene;
+      later(text.length * 62 + 700, () => { if (scene === on) scene.speak(-1); });
+    });
+    return btn;
   }
 
   // ===== Persistence =====
@@ -71,6 +221,12 @@ const DetectiveGame = (() => {
   // ===== Shell HTML =====
   function buildHTML() {
     return `
+      <div class="dt-view" id="dt-view">
+        <div class="dt-view-emoji" id="dt-view-emoji">🕵️</div>
+        <div class="dt-art" id="dt-art"></div>
+        <div class="dt-veil"><i></i><span>🔍 正在趕往現場…</span></div>
+      </div>
+      <div class="dt-side">
       <div class="dt-select" id="dt-select">
         <p class="dt-select-intro">🔍 歡迎加入英語偵探社！閱讀英文線索、找出說謊的人、破解密碼，指認出真正的兇手吧！</p>
         <div class="dt-cases" id="dt-cases"></div>
@@ -81,8 +237,10 @@ const DetectiveGame = (() => {
           <button class="dt-exit-btn" id="dt-exit-btn">⬅ 返回案件列表</button>
           <h3 id="dt-case-title"></h3>
         </div>
-        <div class="dt-progress" id="dt-progress"></div>
-        <button class="dt-clue-toggle" id="dt-clue-toggle">📌 線索板（<span id="dt-clue-count">0</span>）</button>
+        <div class="dt-tools">
+          <div class="dt-progress" id="dt-progress"></div>
+          <button class="dt-clue-toggle" id="dt-clue-toggle">📌 線索板（<span id="dt-clue-count">0</span>）</button>
+        </div>
         <div class="dt-clueboard" id="dt-clueboard" style="display:none"></div>
 
         <div class="dt-scene-overlay" id="dt-scene-overlay">
@@ -115,11 +273,16 @@ const DetectiveGame = (() => {
         <div id="dt-clear-info"></div>
         <button class="dt-clear-btn" id="dt-clear-btn">回案件列表</button>
       </div>
+      </div>
     `;
   }
 
   function cacheEls(root) {
     els = {
+      root,
+      view: root.querySelector('#dt-view'),
+      viewEmoji: root.querySelector('#dt-view-emoji'),
+      artHost: root.querySelector('#dt-art'),
       select: root.querySelector('#dt-select'),
       cases: root.querySelector('#dt-cases'),
       caseScreen: root.querySelector('#dt-case-screen'),
@@ -149,6 +312,7 @@ const DetectiveGame = (() => {
     els.exitBtn.addEventListener('click', exitToSelect);
     els.clearBtn.addEventListener('click', exitToSelect);
     els.clueToggle.addEventListener('click', () => {
+      snd.sfx('dt_card');
       const showing = els.clueboard.style.display !== 'none';
       els.clueboard.style.display = showing ? 'none' : 'block';
     });
@@ -165,6 +329,9 @@ const DetectiveGame = (() => {
     els.stage.style.display = name === 'room' ? 'block' : 'none';
     els.accuse.style.display = name === 'accuse' ? 'block' : 'none';
     els.arcOverlay.style.display = name === 'arc' ? 'flex' : 'none';
+    els.root.dataset.screen = name;
+    els.viewEmoji.textContent = cs ? (name === 'arc' ? '🌙' : cs.icon) : '🕵️';
+    sound();
   }
 
   // ===== Case select =====
@@ -211,15 +378,24 @@ const DetectiveGame = (() => {
   }
 
   function exitToSelect() {
+    TTSManager.stop();
+    // leaving while the culprit is being caught (or at Luna's card): the case is solved, settle it first
+    if (pendingClose) { closeCase(); return; }
+    caseTok++;
+    solving = false;
     GameEngine.setDeferLevelUp(false);
     GameEngine.flushPendingLevelUps();
     cs = null;
     showScreen('select');
     renderSelect();
+    stage();
   }
 
   // ===== Case flow =====
   function enterCase(c) {
+    caseTok++;
+    solving = false;
+    pendingClose = false;
     cs = c;
     roomIdx = 0;
     clues = [];
@@ -233,19 +409,33 @@ const DetectiveGame = (() => {
     els.sceneText.textContent = c.sceneZh;
     renderProgress();
     renderClueBoard();
+    els.clueboard.style.display = 'none';
     showScreen('scene');
+    snd.sfx('dt_open');
+    toView();
+    stage();
   }
 
   function startInvestigation() {
+    if (scene) scene.gone();
     renderRoom(0);
+  }
+
+  // A new step starts at the top: picture first, then its question
+  function toView() {
+    if (!shown) return;
+    const hud = document.getElementById('hud'), bar = hud ? hud.offsetHeight : 0;   // sticky, hidden when maximized
+    els.root.style.setProperty('--dt-top', bar + 'px');
+    const top = els.root.getBoundingClientRect().top - bar;
+    if (top < -4 || top > 60) els.root.scrollIntoView({ block: 'start' });
   }
 
   function renderProgress() {
     els.progress.innerHTML = '';
     cs.rooms.forEach((r, i) => {
       const dot = document.createElement('span');
-      dot.className = 'dt-progress-dot' + (i < roomIdx ? ' done' : (i === roomIdx && screen === 'room' ? ' active' : ''));
-      dot.textContent = i < roomIdx ? '✅' : String(i + 1);
+      dot.className = 'dt-progress-dot' + (i < roomIdx || screen === 'accuse' ? ' done' : (i === roomIdx && screen === 'room' ? ' active' : ''));
+      dot.textContent = i < roomIdx || screen === 'accuse' ? '✅' : String(i + 1);
       els.progress.appendChild(dot);
     });
   }
@@ -264,12 +454,17 @@ const DetectiveGame = (() => {
 
   function renderRoom(idx) {
     roomIdx = idx;
+    solving = false;
+    TTSManager.stop();
     showScreen('room');
     renderProgress();
     const room = currentRoom();
     roomRT = { firstTry: true, hintUsed: false };
     els.stage.innerHTML = '';
     els.stage.appendChild(buildPuzzle(room));
+    snd.sfx(peopleOf(room) ? 'dt_who' : 'dt_step');
+    showRoom();
+    toView();
   }
 
   function buildPuzzle(room) {
@@ -309,7 +504,7 @@ const DetectiveGame = (() => {
         text.textContent = `"${st.textEn}"`;
         row.appendChild(speaker);
         row.appendChild(text);
-        if (TTSManager.isSupported()) row.appendChild(TTSManager.createButton(st.textEn, 'en-US'));
+        if (TTSManager.isSupported()) row.appendChild(talkOn(TTSManager.createButton(st.textEn, 'en-US'), j, st.textEn));
         const btn = document.createElement('button');
         btn.className = 'dt-opt dt-liar-btn';
         btn.dataset.idx = j;
@@ -382,7 +577,7 @@ const DetectiveGame = (() => {
           `<span class="dt-suspect-label">${s.name}</span>` +
           `<span class="dt-alibi-text">"${s.alibiEn}"</span>`;
         btn.addEventListener('click', () => {
-          if (btn.disabled) return;
+          if (btn.disabled || solving) return;
           if (j !== room.a) {
             wrap.classList.add('dt-shake');
             setTimeout(() => wrap.classList.remove('dt-shake'), 500);
@@ -408,13 +603,14 @@ const DetectiveGame = (() => {
       card.addEventListener('click', () => pickTimelineEvent(wrap, room, j));
       evWrap.appendChild(card);
     });
-    wrap.querySelector('#dt-timeline-undo').addEventListener('click', () => resetTimelinePicks(wrap, room));
+    wrap.querySelector('#dt-timeline-undo').addEventListener('click', () => { if (!solving) resetTimelinePicks(wrap, room); });
     renderTimelineStrip(wrap, room);
   }
 
   function pickTimelineEvent(wrap, room, j) {
-    if (roomRT.picks.includes(j) || roomRT.picks.length >= room.events.length) return;
+    if (solving || roomRT.picks.includes(j) || roomRT.picks.length >= room.events.length) return;
     roomRT.picks.push(j);
+    snd.sfx('dt_card');
     const card = wrap.querySelector(`.dt-timeline-card[data-idx="${j}"]`);
     if (card) card.classList.add('picked');
     renderTimelineStrip(wrap, room);
@@ -447,20 +643,22 @@ const DetectiveGame = (() => {
       finishRoomCorrect(room, wrap);
     } else {
       roomRT.firstTry = false;
-      SoundManager.playWrong();
+      snd.sfx('dt_wrong');
+      if (scene) scene.wrong(-1);
       wrap.classList.add('dt-shake');
       setTimeout(() => wrap.classList.remove('dt-shake'), 500);
       const fb = wrap.querySelector('#dt-feedback');
       fb.textContent = `💡 ${room.explainZh} 再試一次！`;
       fb.classList.add('show');
-      setTimeout(() => resetTimelinePicks(wrap, room), 700);
+      const rt = roomRT;
+      later(700, () => { if (roomRT === rt) resetTimelinePicks(wrap, room); });
     }
   }
 
   function ttsAfter(text) {
     const span = document.createElement('div');
     span.className = 'dt-tts-row';
-    if (TTSManager.isSupported()) span.appendChild(TTSManager.createButton(text, 'en-US'));
+    if (TTSManager.isSupported()) span.appendChild(talkOn(TTSManager.createButton(text, 'en-US'), -2, text));
     return span;
   }
 
@@ -483,6 +681,7 @@ const DetectiveGame = (() => {
       if (!GameEngine.hasBuff('hint') || roomRT.hintUsed) return;
       GameEngine.consumeBuff('hint');
       roomRT.hintUsed = true;
+      snd.sfx('dt_hint');
       GameEngine.showToast('🔮 提示水晶生效！', 'achievement');
       const wrongBtns = [...wrap.querySelectorAll('.dt-opt')].filter(b => Number(b.dataset.idx) !== room.a && !b.disabled);
       if (wrongBtns.length) { wrongBtns[0].disabled = true; wrongBtns[0].classList.add('eliminated'); }
@@ -492,7 +691,7 @@ const DetectiveGame = (() => {
   }
 
   function onAnswer(room, idx, btn, wrap) {
-    if (btn.disabled) return;
+    if (btn.disabled || solving) return;
     if (idx === room.a) {
       btn.classList.add('correct');
       finishRoomCorrect(room, wrap);
@@ -500,7 +699,8 @@ const DetectiveGame = (() => {
       btn.disabled = true;
       btn.classList.add('wrong');
       roomRT.firstTry = false;
-      SoundManager.playWrong();
+      snd.sfx('dt_wrong');
+      if (scene) scene.wrong(idx);
       const fb = wrap.querySelector('#dt-feedback');
       fb.textContent = `💡 ${room.explainZh} 再試一次！`;
       fb.classList.add('show');
@@ -508,7 +708,10 @@ const DetectiveGame = (() => {
   }
 
   function finishRoomCorrect(room, wrap) {
-    SoundManager.playCorrect();
+    if (solving) return;
+    solving = true;
+    snd.sfx(room.type === 'code' ? 'dt_safe' : room.type === 'timeline' ? 'dt_clock' : 'dt_right');
+    if (scene) scene.right(peopleOf(room) ? room.a : -1);
     const fb = wrap.querySelector('#dt-feedback');
     if (fb) { fb.textContent = `✅ 答對了！${room.explainZh}`; fb.classList.add('show', 'good'); }
 
@@ -530,13 +733,15 @@ const DetectiveGame = (() => {
     clues.push(room.clueZh);
     renderClueBoard();
 
-    setTimeout(() => {
+    if (fb && shown) fb.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+
+    later(wide ? 1900 : 900, () => {
       if (roomIdx + 1 < cs.rooms.length) {
         renderRoom(roomIdx + 1);
       } else {
         renderAccuse();
       }
-    }, 900);
+    });
   }
 
   // ===== Code puzzle =====
@@ -568,6 +773,7 @@ const DetectiveGame = (() => {
         if (bi === -1) return;
         GameEngine.consumeBuff('hint');
         roomRT.hintUsed = true;
+        snd.sfx('dt_hint');
         GameEngine.showToast('🔮 提示水晶生效！', 'achievement');
         pickLetter(wrap, room, bi);
         hb.remove();
@@ -588,11 +794,13 @@ const DetectiveGame = (() => {
   }
 
   function pickLetter(wrap, room, bi) {
-    if (roomRT.built.length >= room.answer.length) return;
+    if (solving || roomRT.built.length >= room.answer.length) return;
     const entry = roomRT.bank[bi];
     if (!entry || entry.used) return;
     entry.used = true;
     roomRT.built.push(bi);
+    snd.sfx('dt_dial');
+    if (scene) scene.code(roomRT.built.length / room.answer.length);
     const btn = wrap.querySelector(`.dt-letter-btn[data-bi="${bi}"]`);
     if (btn) btn.disabled = true;
     renderCodeDisplay(wrap, room);
@@ -600,7 +808,8 @@ const DetectiveGame = (() => {
   }
 
   function backspaceLetter(wrap, room) {
-    if (!roomRT.built.length) return;
+    if (solving || !roomRT.built.length) return;
+    snd.sfx('dt_dial');
     const bi = roomRT.built.pop();
     roomRT.bank[bi].used = false;
     const btn = wrap.querySelector(`.dt-letter-btn[data-bi="${bi}"]`);
@@ -614,24 +823,32 @@ const DetectiveGame = (() => {
       finishRoomCorrect(room, wrap);
     } else {
       roomRT.firstTry = false;
-      SoundManager.playWrong();
+      snd.sfx('dt_wrong');
+      if (scene) scene.wrong(-1);
       const fb = wrap.querySelector('#dt-feedback');
       fb.textContent = `💡 ${room.explainZh} 再試一次！`;
       fb.classList.add('show');
-      setTimeout(() => {
+      const rt = roomRT;
+      later(700, () => {
+        if (roomRT !== rt) return;
         // reset the attempt so the player (or test) can retry
         roomRT.built.forEach(bi => { roomRT.bank[bi].used = false; });
         roomRT.built = [];
         wrap.querySelectorAll('.dt-letter-btn').forEach(b => { b.disabled = false; });
         renderCodeDisplay(wrap, room);
-      }, 700);
+        if (scene) scene.code(0);
+      });
     }
   }
 
   // ===== Culprit accusation =====
   function renderAccuse() {
+    solving = false;
     showScreen('accuse');
     renderProgress();
+    snd.sfx('dt_lineup');
+    if (scene) scene.accuse(cs.culprit.suspects);
+    toView();
     els.suspectGrid.innerHTML = '';
     cs.culprit.suspects.forEach((s, j) => {
       const btn = document.createElement('button');
@@ -644,25 +861,40 @@ const DetectiveGame = (() => {
   }
 
   function onAccuse(idx, btn) {
+    if (solving) return;
     if (idx === cs.culprit.answer) {
+      solving = true;
+      pendingClose = true;
       btn.classList.add('correct');
-      SoundManager.playQuestComplete();
-      if (cs.arcZh) {
-        els.arcText.textContent = cs.arcZh;
-        showScreen('arc');
-      } else {
-        closeCase();
-      }
+      snd.sfx('dt_caught');
+      if (!scene) { afterCaught(); return; }
+      scene.accuseRight(idx);
+      later(1300, () => snd.sfx('dt_item'));
+      later(3000, afterCaught);
     } else {
       btn.classList.add('wrong');
       wrongAccuseCount++;
-      SoundManager.playWrong();
+      snd.sfx('dt_no');
+      if (scene) scene.accuseWrong(idx);
       GameEngine.showToast('❌ 不是這個人！再想想線索板上的證據吧！', 'error');
       setTimeout(() => { btn.classList.remove('wrong'); }, 500);
     }
   }
 
+  function afterCaught() {
+    if (!cs.arcZh) { closeCase(); return; }
+    els.arcText.textContent = cs.arcZh;
+    showScreen('arc');
+    snd.sfx('dt_moon');
+    if (scene) scene.arc();
+    toView();
+  }
+
   function closeCase() {
+    if (!pendingClose) return;
+    pendingClose = false;
+    caseTok++;
+    solving = false;
     const ratio = firstTryCount / cs.rooms.length;
     let stars = ratio >= 0.9 ? 3 : ratio >= 0.7 ? 2 : 1;
     if (wrongAccuseCount > 0) stars = Math.max(1, stars - 1);
@@ -682,7 +914,7 @@ const DetectiveGame = (() => {
     GameEngine.addXP(xp);
     GameEngine.addGems(gems);
     GameEngine.recordDetectiveCase();
-    SoundManager.playQuestComplete();
+    snd.sfx('dt_case');
 
     save.done[cs.id] = Math.max(save.done[cs.id] || 0, stars);
     persist();
@@ -700,6 +932,8 @@ const DetectiveGame = (() => {
       `獲得 <b>+${xp} XP</b> 和 <b>+${gems} 💎</b><br>` +
       (next ? `🔓 已解鎖：案件 ${idx + 2}：${next.icon} ${next.title}` : '🏆 恭喜你偵破了英語偵探社的所有案件！');
     showScreen('clear');
+    if (scene) scene.win([cs.culprit.suspects[cs.culprit.answer]]);
+    toView();
   }
 
   // ===== Test helpers =====
@@ -785,5 +1019,5 @@ const DetectiveGame = (() => {
     return arr;
   }
 
-  return { init };
+  return { init, onShow };
 })();

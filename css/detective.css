@@ -638,14 +638,112 @@
 }
 .dt-clear-btn:hover { background: #ffe488; }
 
+/* ===== The picture (js/detective-art.js) =====
+   On top of the page and sticky on an upright phone; beside the questions on
+   wide screens and on a phone held sideways. */
+.dt-view {
+  position: relative;
+  height: var(--dt-view-h, 230px);
+  margin-bottom: 12px;
+  border: 3px solid #7a5530;
+  border-radius: 10px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, #6b4a2b 0%, #2b1d10 75%);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.dt-art, .dt-veil, .dt-view-emoji { position: absolute; inset: 0; pointer-events: none; }
+.dt-view-emoji { display: flex; align-items: center; justify-content: center; font-size: 5rem; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.5)); }
+.can-art .dt-view-emoji { display: none; }
+#dt-root:not(.can-art) .dt-view { --dt-view-h: 120px; }
+.dt-art .rl-canvas { opacity: 0; transition: opacity 0.6s; }
+.has-art .dt-art .rl-canvas { opacity: 1; }
+.has-art .dt-view { cursor: pointer; }
+.dt-veil { display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #f4d35e; font-size: 0.9rem; background: radial-gradient(circle at 50% 40%, #5a3d24 0%, #1c120a 80%); }
+.art-loading .dt-veil { display: flex; }
+.dt-veil i { width: 36px; height: 36px; border-radius: 50%; border: 4px solid rgba(244, 211, 94, 0.25); border-top-color: #f4d35e; animation: dt-spin 0.9s linear infinite; }
+@keyframes dt-spin { to { transform: rotate(360deg); } }
+@keyframes dt-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes dt-flash-kf { 0%, 100% { box-shadow: 0 0 0 0 rgba(244, 170, 40, 0); } 30% { box-shadow: 0 0 0 5px rgba(244, 170, 40, 0.85); } }
+.dt-flash { animation: dt-flash-kf 1s ease-out; }
+.dt-puzzle, .dt-scene-card, .dt-arc-card, .dt-accuse, .dt-clear { animation: dt-in 0.35s ease-out; }
+.dt-puzzle.dt-shake { animation: dt-shake-kf 0.4s ease-in-out; }
+.dt-side { min-width: 0; }
+
+/* paper, wood and brass */
+#dt-root { background: radial-gradient(120% 60% at 50% 0%, #5a3e26 0%, transparent 70%), repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.09) 0 2px, transparent 2px 74px), linear-gradient(180deg, #41301f 0%, #24180d 100%); scroll-margin-top: calc(var(--dt-top, 0px) + 4px); }
+.dt-stage { background: linear-gradient(180deg, #f7ebcd 0%, #ecdab2 100%); border-color: #8a6238; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), inset 0 0 40px rgba(150, 105, 50, 0.18); }
+.dt-passage, .dt-riddle, .dt-desc { font-size: 1.02rem; line-height: 1.75; box-shadow: 0 2px 5px rgba(90, 60, 20, 0.18); }
+.dt-statement-text, .dt-alibi-text { font-size: 0.95rem; line-height: 1.55; }
+.dt-opt, .dt-timeline-card { min-height: 44px; font-size: 0.95rem; border-width: 2px 2px 4px; }
+.dt-opt:active:not(:disabled), .dt-timeline-card:active, .dt-letter-btn:active:not(:disabled) { transform: translateY(2px); }
+.dt-letter-btn { width: 44px; height: 44px; border-width: 2px 2px 4px; border-color: #3a2816; }
+.dt-exit-btn, .dt-clue-toggle, .dt-backspace-btn, .dt-timeline-undo, .dt-hint-btn { min-height: 40px; }
+.dt-scene-go, .dt-arc-go, .dt-clear-btn { min-height: 46px; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35); }
+.dt-feedback { font-size: 0.92rem; line-height: 1.6; }
+.dt-feedback.show { background: #fff3dc; border-left: 4px solid #d08838; border-radius: 4px; padding: 8px 10px; }
+.dt-feedback.show.good { background: #e4f5da; border-left-color: #58a848; }
+.dt-case-card { background: linear-gradient(170deg, #64462a 0%, #3f2c19 100%); border-width: 2px; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3); }
+.dt-case-card-adv { background: linear-gradient(160deg, #2e2552 0%, #171233 60%, #100c26 100%); }
+/* the clue board opens over the questions, so nothing below it jumps */
+.dt-case { position: relative; }
+.dt-topbar { margin-bottom: 8px; }
+.dt-topbar h3 { flex: 1; min-width: 0; margin: 0; }
+.dt-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.dt-tools .dt-clue-toggle { margin: 0; }
+.dt-progress { flex-wrap: wrap; gap: 5px; margin: 0; }
+.dt-progress-dot { width: 26px; height: 26px; }
+.dt-header { display: flex; align-items: center; margin-bottom: 8px; }
+.dt-header h2 { margin: 0; }
+.dt-scene-overlay, .dt-arc-overlay { min-height: 0; }
+.dt-scene-card, .dt-arc-card { max-width: none; width: 100%; box-sizing: border-box; }
+.has-art .dt-scene-icon { display: none; }
+.has-art .dt-accuse .dt-suspect-emoji, .has-art .dt-puzzle-witness .dt-suspect-emoji { font-size: 1.7rem; }
+.dt-accuse-opt { text-align: center; }
+.dt-suspect-desc { font-size: 0.82rem; line-height: 1.45; }
+
+#dt-root { --dt-view-h: clamp(220px, 36vh, 360px); }
+#dt-root[data-screen="select"] { --dt-view-h: clamp(190px, 34vh, 330px); }
+
 /* ===== Responsive ===== */
+@media (min-width: 900px), (min-width: 640px) and (max-height: 520px) {
+  #zone-detective { max-width: 1280px; }
+  .dt-container { max-width: 1240px; }
+  #dt-root:not([data-screen="select"]) { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+  #dt-root:not([data-screen="select"]) .dt-view { position: sticky; top: calc(var(--dt-top, 0px) + 6px); margin: 0; }
+  #dt-root:not([data-screen="select"]) { --dt-view-h: min(calc(100vh - var(--dt-top, 0px) - 40px), 560px); }
+  #dt-root:not([data-screen="select"]):not(.can-art) .dt-view { --dt-view-h: 260px; }
+  .dt-options { gap: 9px; }
+  .dt-suspect-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (min-width: 640px) and (max-height: 520px) {
+  .dt-container { padding: 6px; }
+  .dt-header h2 { font-size: 1.1rem; }
+  #dt-root { padding: 8px; gap: 8px; }
+  #dt-root:not([data-screen="select"]) { --dt-view-h: calc(100vh - var(--dt-top, 0px) - 28px); }
+  #dt-root[data-screen="select"] { --dt-view-h: 62vh; }
+  .dt-stage { padding: 10px; }
+}
+@media (max-width: 639px) and (min-height: 521px) {
+  #dt-root:not([data-screen="select"]).can-art .dt-view { position: sticky; top: var(--dt-top, 0px); z-index: 5; margin: -4px -4px 10px; --dt-view-h: 32vh; }
+  .dt-tools { flex-wrap: nowrap; gap: 4px; }
+  .dt-progress { gap: 3px; }
+  .dt-progress-dot { width: 21px; height: 21px; font-size: 0.68rem; border-width: 1.5px; }
+  .dt-clue-toggle { padding: 6px 7px; font-size: 0.78rem; white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dt-veil i, .dt-puzzle, .dt-scene-card, .dt-arc-card, .dt-accuse, .dt-clear, .dt-flash { animation-duration: 0.01s; }
+}
+
 @media (max-width: 480px) {
   .dt-container { padding: 8px; }
   #dt-root { padding: 10px; }
   .dt-cases-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .dt-suspect-grid { grid-template-columns: repeat(2, 1fr); }
   .dt-suspect-emoji { font-size: 2rem; }
-  .dt-letter-btn { width: 34px; height: 34px; font-size: 1rem; }
+  .dt-suspect-opt { padding: 8px 8px; }
+  .dt-stage { padding: 10px; }
+  .dt-scene-card, .dt-arc-card { padding: 14px 14px; }
+  .dt-letter-btn { width: 42px; height: 42px; }
   .dt-code-slot { width: 28px; height: 34px; font-size: 1rem; }
   .dt-alibi-grid { grid-template-columns: 1fr; }
   .dt-timeline-slot { flex-basis: 100%; }

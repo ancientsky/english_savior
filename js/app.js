@@ -41,6 +41,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (zone === 'tower') TowerGame.onShow();
       if (zone === 'rpg') RpgGame.onShow();
       if (zone === 'fishing') FishingGame.onShow();
+      if (zone === 'detective') DetectiveGame.onShow();
     });
   });
 
