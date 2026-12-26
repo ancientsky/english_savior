@@ -1460,7 +1460,7 @@ const SkyArt = (() => {
     out.copy(field === 'hor' || field === 'fog' ? fogBase : CP.day[field]);
     if (state.gt > 0) out.lerp(CP.gal[field], state.gt);
     if (state.ut > 0) out.lerp(CP.und[field], state.ut);
-    return out;
+    return SkyMood.tint(field, out);   // the island's own weather (js/sky-mood.js)
   }
   function updateAtmosphere(py) {
     state.ut = Math.min(1, Math.max(0, (-py - 20) / 40));
@@ -1469,18 +1469,20 @@ const SkyArt = (() => {
     mix3('top', skyU.uTop.value);
     mix3('hor', skyU.uHorizon.value);
     mix3('bot', skyU.uBottom.value);
-    skyU.uStars.value = gt;
-    skyU.uNebula.value = gt * 0.9;
-    skyU.uSun.value = 1 - Math.max(gt * 0.7, ut);
-    skyU.uDisc.value = 1 - Math.max(gt, ut);
+    const disc = SkyMood.num('disc', 1), flash = SkyMood.flash;
+    skyU.uStars.value = SkyMood.num('stars', gt);
+    skyU.uNebula.value = gt * SkyMood.num('neb', 0.9);
+    skyU.uSun.value = (1 - Math.max(gt * 0.7, ut)) * (0.25 + disc * 0.75);
+    skyU.uDisc.value = (1 - Math.max(gt, ut)) * disc;
+    if (flash > 0) { _ca.setHex(0xc4d4ff); skyU.uHorizon.value.lerp(_ca, flash * 0.35); skyU.uTop.value.lerp(_ca, flash * 0.18); }
     mix3('fog', scene.fog.color);
-    scene.fog.near = 70 - ut * 30;
-    scene.fog.far = 420 + (150 - 420) * ut;
+    scene.fog.near = SkyMood.num('near', 70 - ut * 30);
+    scene.fog.far = SkyMood.num('far', 420 + (150 - 420) * ut);
     mix3('hemiS', hemi.color);
     mix3('hemiG', hemi.groundColor);
-    hemi.intensity = HEMI_I() * (1 + ut * 0.35);
+    hemi.intensity = HEMI_I() * (1 + ut * 0.35) * SkyMood.num('hemiI', 1) * (1 + flash * 0.5);
     mix3('sun', sun.color);
-    sun.intensity = SUN_I() * (1 - gt * 0.35 - ut * 0.7);
+    sun.intensity = SUN_I() * (1 - gt * 0.35 - ut * 0.7) * SkyMood.num('sunI', 1);
     if (!low) scene.environmentIntensity = ENV_I * (1 - Math.max(gt, ut) * 0.75);
     mix3('seaL', seaU.uLit.value);
     mix3('seaS', seaU.uShade.value);
@@ -1512,6 +1514,7 @@ const SkyArt = (() => {
     buildSea();
     buildMotes();
     buildPlanet();
+    SkyMood.init({ scene, low, touch: isTouch, dot: TEX.dot, canvasTex, CPU2D, rnd: mulberry(SKY_CONFIG.worldSeed + 77) });
     const sz = renderer.getSize(new THREE.Vector2());
     setupComposer(sz.x, sz.y);
     restartChecks();
@@ -1547,6 +1550,7 @@ const SkyArt = (() => {
           return out;
         },
         shadowState: () => ({ enabled: renderer.shadowMap.enabled, type: renderer.shadowMap.type, sunCast: sun.castShadow, sunMap: !!sun.shadow.map, on: shadowsOn(), feat: FEAT.shadow, fp: islands.reduce((a, it) => a + (it.fp || 0), 0) }),
+        marks: () => Object.fromEntries(islands.map(it => [it.isle.id, it.mark])),
         perIsland: () => islands.map(it => {
           const t = m => (m ? Math.round(m.geometry.index.count / 3) : 0);
           return it.isle.id + ' props ' + t(it.props) + ' body ' + t(it.group.children[0]) + ' grass ' + (it.grass ? it.grass.count * 24 : 0);
@@ -1593,6 +1597,7 @@ const SkyArt = (() => {
     if (planet) planet.position.set(cp.x - 380, cp.y + 260, cp.z + 520);
     updateClouds(dt, cp.x, cp.y, cp.z);
     updateMotes(dt, cp.x, cp.y, cp.z);
+    SkyMood.update(dt, p, cp, !!(warm || warmNeeded));
     updatePointSystems(dt);
     updateIslandsLod(cp);
     updateAnims(dt);
@@ -3267,6 +3272,14 @@ const SkyArt = (() => {
     if (DECOR[isle.type]) DECOR[isle.type](B, rng, isle, st, place, info, g, R);
     gateFor(B, rng, st, info);
     portalRing(B, rng, st, info);
+    // the island's landmark on its own rock beyond the rim (js/sky-mark.js); its own rng, so nothing else moves
+    const mrng = mulberry(SKY_CONFIG.worldSeed + isle.seed * 613 + 5);
+    const away = [];
+    if (typeof SKY_COURSES !== 'undefined') SKY_COURSES.forEach(c => { if (c.isle === isle.id) { const a = c.heading * Math.PI / 180; away.push(a - 0.35, a, a + 0.35); } });
+    SKY_ISLANDS.forEach(o => { if (o !== isle && Math.hypot(o.pos[0] - isle.pos[0], o.pos[2] - isle.pos[2]) < isle.r + o.r + 28 && Math.abs(o.pos[1] - isle.pos[1]) < 30) away.push(Math.atan2(o.pos[2] - isle.pos[2], o.pos[0] - isle.pos[0])); });
+    const angle = quietAngle(info, mrng, away);
+    const movers = SkyMark.build({ B, Batch, geo, isle, st, col, angle, propMat, group: g });
+    movers.forEach(m => anims.push({ kind: 'mark', mesh: m.mesh, tick: m.tick, group: g, ph: isle.seed * 1.7 }));
     const props = B.mesh(propMat, true);
     if (props) g.add(props);
     info.fp = B.fp || null;
@@ -3286,7 +3299,7 @@ const SkyArt = (() => {
     if (grass) g.add(grass);
 
     scene.add(g);
-    islands.push({ isle, group: g, props, grass, depth, x: isle.pos[0], y: isle.pos[1], z: isle.pos[2], fp: info.fp ? info.fp.length : 0,
+    islands.push({ isle, group: g, props, movers, mark: angle, grass, depth, x: isle.pos[0], y: isle.pos[1], z: isle.pos[2], fp: info.fp ? info.fp.length : 0,
       topMap: paint.map, Rm, water: !!st.water });
     return g;
   }
@@ -3298,6 +3311,7 @@ const SkyArt = (() => {
       if (!it.group.visible) continue;
       const d = Math.hypot(it.x - cp.x, it.y - cp.y, it.z - cp.z) - it.isle.r;
       if (it.props) it.props.visible = d < propD;
+      for (let k = 0; k < it.movers.length; k++) it.movers[k].root.visible = d < propD * 0.7;
       if (it.grass) it.grass.visible = d < grassD;
     }
   }
@@ -3653,6 +3667,7 @@ const SkyArt = (() => {
         a.chev.position.y = 2.1 + Math.sin(time * 3 + a.ph) * 0.25;
         a.chev.rotation.y = time * 1.5;
       }
+      else if (a.kind === 'mark') { if (a.mesh.parent.visible) a.tick(a.mesh, time + a.ph); }
       else if (a.kind === 'swirl') {
         a.mesh.rotation.z = -time * 1.6 - a.ph;
         const k = 1 + Math.sin(time * 2.2 + a.ph) * 0.04;
