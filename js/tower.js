@@ -78,8 +78,148 @@ const TowerGame = (() => {
 
   let els = {};
 
+  /* ---------- 3D stage ----------
+     The scene is borrowed: RelicArt owns the page's only WebGL canvas and `art` is this game's lease
+     on it (js/relic-art.js). Everything below is presentation — no rule, reward or timer waits on a
+     promise from it, only on `has3d` for how long an animation is given. Without WebGL (or if the
+     context dies) `has3d` is false and the emoji stage plays exactly as before. */
+  const art = typeof RelicArt !== 'undefined' && typeof TowerArt !== 'undefined' && TowerArt.ok ? RelicArt.lease('tower') : null;
+  const snd = typeof TowerAudio !== 'undefined' ? TowerAudio : { sfx() {}, pick() {}, voice() {}, ambience() {}, TRACKS: [] };
+  const UID = 'boss';
+  let shown = false;        // zone on screen
+  let has3d = false;        // the canvas is up and showing this floor
+  let sceneTok = 0;         // bumped whenever a different scene is wanted
+  let introTok = 0;         // bumped when an entrance starts or is overtaken
+  let introduced = 0;       // last floor whose entrance was played (a retry skips it)
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const realmOf = lv => (lv - 1) % BOSSES.length;
+  const genOf = lv => Math.floor((lv - 1) / BOSSES.length);
+
+  function set3d(on) {
+    has3d = on;
+    els.container.classList.toggle('has-art', on);
+  }
+
+  // Put floor `lv` and its boss on the canvas inside `host`. Resolves true once it can be seen.
+  async function stageScene(host, lv, shot) {
+    const tok = ++sceneTok;
+    if (!art || !shown) return false;
+    if (!art.claim(host)) { set3d(false); return false; }
+    art.show(true);
+    RelicArt.resize();
+    const idx = realmOf(lv);
+    await art.setRegion(TowerArt.regionId(idx));
+    if (tok !== sceneTok || !RelicArt.ok()) return false;
+    art.setMode('boss', { cut: true, shot });
+    art.spawnEnemies([{ uid: UID, look: TowerArt.look(idx, genOf(lv)) }]);
+    set3d(true);
+    return true;
+  }
+
+  // The panel above the start / win / lose text: who is waiting on the next floor.
+  function showHero() {
+    const idx = realmOf(level);
+    els.floor.textContent = `🗼 第 ${level} 層 · ${REALMS[idx].name}`;
+    els.heroFloor.textContent = `第 ${level} 層`;
+    els.heroBoss.textContent = bossNameOf(level);
+    els.heroRealm.textContent = REALMS[idx].name;
+    setTheme(els.container, idx);
+    els.container.classList.remove('hero-on');
+    if (!shown) return;
+    snd.ambience(idx);
+    if (typeof MusicManager !== 'undefined') MusicManager.play('tower_lobby');
+    stageScene(els.hero, level, { pos: [-2.7, 1.0, 8.2], look: [-.2, 2.35, -2.4], fov: 40, fit: 2.4 })
+      .then(ok => { if (ok) els.container.classList.add('hero-on'); });
+  }
+
+  // A battle floor's entrance: title card → camera sweep → name → roar. Input stays locked meanwhile.
+  async function enterArena() {
+    const my = ++introTok, idx = realmOf(level), first = introduced !== level;
+    const live = () => my === introTok && playing;
+    introduced = level;
+    busy = true;
+    els.board.classList.add('locked');
+    els.container.classList.add('intro');
+    const [small, big, sub] = els.card.children;
+    small.textContent = `第 ${level} 層`;
+    big.textContent = REALMS[idx].name;
+    sub.textContent = '';
+    els.card.className = 'tw-card show solid';
+    if (shown) {
+      snd.ambience(idx);
+      if (first) snd.sfx('tw_climb');
+      if (typeof MusicManager !== 'undefined') MusicManager.play(snd.TRACKS[idx] || 'battle');
+    }
+    // never hold a child at a loading card: after 9 s the fight starts on the emoji stage
+    const built = (async () => {
+      if (!await stageScene(els.view, level)) return false;
+      if (first) await art.cinePrep('tower_intro', { regionId: TowerArt.regionId(idx) });
+      return true;
+    })().catch(() => false);
+    const ready = await Promise.race([built, wait(9000).then(() => false), first ? new Promise(() => {}) : wait(5000).then(() => false)]);
+    if (!live()) return;
+    if (first) await wait(500);
+    if (!live()) return;
+    const name = () => { small.textContent = `第 ${level} 層的魔王`; big.textContent = boss.name; els.card.className = 'tw-card show name'; snd.sfx('tw_name'); };
+    if (first && ready && shown) {
+      els.card.className = 'tw-card';
+      await art.cine('tower_intro', { uid: UID, onBeat: b => {
+        if (!live()) return;
+        if (b === 'name') name();
+        if (b === 'roar') { snd.voice(idx); els.stage.classList.add('quake'); setTimeout(() => els.stage.classList.remove('quake'), 600); }
+        if (b === 'done') els.card.className = 'tw-card';
+      } });
+    } else if (first) {
+      name();
+      snd.voice(idx);
+      await wait(900);
+    }
+    if (!live()) return;
+    els.card.className = 'tw-card';
+    els.container.classList.remove('intro');
+    els.board.classList.remove('locked');
+    busy = false;
+    warnIfDue();
+  }
+
+  function skipIntro() {
+    if (art && els.board.classList.contains('locked')) art.cineSkip();
+  }
+
+  // One word away from a counter-attack: the boss winds up.
+  function warnIfDue() {
+    const due = playing && boss.cdLeft <= 1;
+    if (has3d) art.enemyFx(UID, 'telegraph', { on: due });
+    if (due) snd.sfx('tw_warn', { vol: .7 });
+  }
+
+  function onShow() {
+    if (shown || !els.container) return;
+    shown = true;
+    if (playing) {
+      snd.ambience(currentRealmIdx);
+      if (typeof MusicManager !== 'undefined') MusicManager.play(snd.TRACKS[currentRealmIdx] || 'battle');
+      stageScene(els.view, level);
+    } else showHero();
+  }
+
+  function onHide() {
+    if (!shown) return;
+    shown = false;
+    sceneTok++;
+    snd.ambience(null);
+    if (art) { art.cineSkip(); art.show(false); }
+  }
+
   function init() {
     els = {
+      container: document.querySelector('#zone-tower .tw-container'),
+      hero: document.getElementById('tw-hero'),
+      heroFloor: document.getElementById('tw-hero-floor'),
+      heroBoss: document.getElementById('tw-hero-boss'),
+      heroRealm: document.getElementById('tw-hero-realm'),
+      view: document.getElementById('tw-view'),
+      card: document.getElementById('tw-card'),
       floor: document.getElementById('tw-floor'),
       stage: document.getElementById('tw-stage'),
       boss: document.getElementById('tw-boss'),
@@ -117,6 +257,13 @@ const TowerGame = (() => {
     document.addEventListener('pointerup', onPointerUp);
     els.board.addEventListener('pointercancel', onPointerUp);
 
+    els.stage.addEventListener('pointerdown', skipIntro);
+    els.board.addEventListener('pointerdown', skipIntro);
+    const zone = document.getElementById('zone-tower');
+    new MutationObserver(() => { if (!zone.classList.contains('active')) onHide(); })
+      .observe(zone, { attributes: true, attributeFilter: ['class'] });
+    if (art) RelicArt.onLost(() => { sceneTok++; set3d(false); els.container.classList.remove('hero-on'); });
+
     els.startFloor.textContent = `目前塔層：第 ${level} 層`;
     if (els.traceSvg) els.traceSvg.setAttribute('viewBox', `0 0 ${COLS} ${ROWS}`);
 
@@ -136,6 +283,8 @@ const TowerGame = (() => {
         return true;
       },
       isBusy: () => busy,
+      has3d: () => has3d,
+      setLevel: n => { level = n; showHero(); },
       wordPath: w => findWordPath(w.toUpperCase()),
       realm: () => ({ idx: currentRealmIdx, name: REALMS[currentRealmIdx].name }),
       traceActive: () => {
@@ -194,13 +343,18 @@ const TowerGame = (() => {
   }
 
   // ===== Boss / battle setup =====
+  function bossNameOf(lv) {
+    const b = BOSSES[realmOf(lv)], gen = genOf(lv);
+    return gen > 0 ? `${b.name} ${'Ⅱ Ⅲ Ⅳ Ⅴ'.split(' ')[Math.min(gen - 1, 3)]}` : b.name;
+  }
+
   function makeBoss() {
     const idx = (level - 1) % BOSSES.length;
     const gen = Math.floor((level - 1) / BOSSES.length); // 0-based cycle count
     const b = BOSSES[idx];
     return {
       emoji: b.emoji,
-      name: gen > 0 ? `${b.name} ${'Ⅱ Ⅲ Ⅳ Ⅴ'.split(' ')[Math.min(gen - 1, 3)]}` : b.name,
+      name: bossNameOf(level),
       maxHp: 150 + idx * 70 + gen * 900,
       hp: 150 + idx * 70 + gen * 900,
       atk: 12 + idx * 2 + gen * 8,
@@ -213,9 +367,13 @@ const TowerGame = (() => {
   // descendant (stage + board + orbs' .active state) inherits the palette.
   function applyRealm(idx) {
     currentRealmIdx = idx;
-    const r = REALMS[idx];
-    const el = els.game;
+    setTheme(els.game, idx);
+    setTheme(els.container, idx);
+  }
+
+  function setTheme(el, idx) {
     if (!el) return;
+    const r = REALMS[idx];
     el.style.setProperty('--tw-bgA', r.bgA);
     el.style.setProperty('--tw-bgB', r.bgB);
     el.style.setProperty('--tw-glow', r.glow);
@@ -247,6 +405,10 @@ const TowerGame = (() => {
     updateHUD();
     setTrace('');
     els.boss.className = 'tw-boss idle';
+    els.container.classList.add('fighting');
+    // on a phone the nav fills the first screen: bring stage and orbs into view together
+    if (shown && els.board.getBoundingClientRect().bottom > window.innerHeight) els.container.scrollIntoView({ block: 'start' });
+    enterArena();
   }
 
   function endBattle(won) {
@@ -257,6 +419,8 @@ const TowerGame = (() => {
     GameEngine.setDeferLevelUp(false);
     GameEngine.flushPendingLevelUps();
     els.game.style.display = 'none';
+    els.container.classList.remove('fighting');
+    snd.sfx(won ? 'tw_win' : 'tw_lose');
 
     if (won) {
       const tier = questTier();
@@ -275,7 +439,6 @@ const TowerGame = (() => {
       GameEngine.addXP(xp);
       GameEngine.addGems(gems);
       GameEngine.recordTowerBoss();
-      SoundManager.playQuestComplete();
 
       els.winInfo.innerHTML =
         `你用單字的力量打倒了 <b>${boss.emoji} ${boss.name}</b>！<br>` +
@@ -291,6 +454,7 @@ const TowerGame = (() => {
       els.loseScreen.style.display = 'flex';
     }
     els.startFloor.textContent = `目前塔層：第 ${level} 層`;
+    showHero();
   }
 
   // ===== Board generation =====
@@ -532,6 +696,7 @@ const TowerGame = (() => {
     if (!cell) return;
     e.preventDefault();
     tracing = true;
+    snd.pick(1);
     path = [cell];
     paintPath();
     setTrace(currentWord());
@@ -554,6 +719,7 @@ const TowerGame = (() => {
     // Backtrack: sliding back onto the previous orb pops the last one
     if (path.length >= 2 && cell.r === path[path.length - 2].r && cell.c === path[path.length - 2].c) {
       path.pop();
+      snd.pick(path.length);
       paintPath();
       setTrace(currentWord());
       return;
@@ -562,6 +728,7 @@ const TowerGame = (() => {
     const adj = Math.abs(cell.r - last.r) <= 1 && Math.abs(cell.c - last.c) <= 1;
     if (!adj || path.some(p => p.r === cell.r && p.c === cell.c)) return;
     path.push(cell);
+    snd.pick(path.length);
     paintPath();
     setTrace(currentWord());
   }
@@ -613,7 +780,7 @@ const TowerGame = (() => {
     if (word.length < MIN_WORD_LEN || !dict.has(word)) {
       // Not a word — no turn used, but the combo chain breaks
       if (word.length >= MIN_WORD_LEN) {
-        SoundManager.playWrong();
+        snd.sfx('tw_miss');
         combo = 0;
         setTrace('');
         els.trace.textContent = `❌ ${word} 不在單字表裡`;
@@ -638,7 +805,6 @@ const TowerGame = (() => {
     const dmg = computeDamage(word, isQuest, chargedCount, crit);
     lastHit = { dmg, crit, chargedCount };
 
-    SoundManager.playCorrect();
     GameEngine.recordTowerWord();
     if (isQuest) GameEngine.recordWord(word);
 
@@ -651,6 +817,7 @@ const TowerGame = (() => {
         el.classList.remove('active');
         setTimeout(() => {
           el.classList.add('cleared');
+          snd.sfx('tw_pop', { pitch: i * 2, vol: .7 });
           const pos = elPercent(el, els.board);
           if (!pos) return;
           if (charged[cell.r][cell.c]) {
@@ -666,8 +833,17 @@ const TowerGame = (() => {
       ? `⭐ ${word}！任務單字雙倍傷害＋回血！`
       : crit ? `⚡ ${word}（暴擊！）` : `⚔️ ${word}（${word.length} 字母）`;
 
+    // the word flies across: the 3D shot takes 340 ms and lands with the damage
     setTimeout(() => {
-      // Boss takes the hit
+      snd.sfx('tw_cast');
+      if (has3d) art.playerFx('cast', { kind: isQuest ? 'skill' : crit ? 'power' : 'attack', uid: UID });
+    }, Math.max(0, p.length * 60 - 20));
+
+    setTimeout(() => {
+      const heavy = crit || isQuest || dmg >= boss.maxHp * .3;
+      snd.sfx(crit ? 'tw_crit' : 'tw_hit');
+      if (crit || heavy) snd.voice(currentRealmIdx, { vol: .45, pitch: 3 });
+      if (has3d) art.enemyFx(UID, 'hit', { heavy });
       boss.hp -= dmg;
       floatDamage(dmg, isQuest, false, crit);
       spawnHitRing();
@@ -679,6 +855,8 @@ const TowerGame = (() => {
         playerHp = Math.min(PLAYER_MAX_HP, playerHp + QUEST_HEAL);
         GameEngine.addXP(10);
         GameEngine.addGems(1);
+        snd.sfx('tw_quest');
+        if (has3d) art.playerFx('heal');
       }
 
       refill(p);
@@ -688,7 +866,10 @@ const TowerGame = (() => {
         stageFlash('death');
         burstParticles(els.stage, 50, 42, { count: 30, big: true, colors: ['#fff', '#ffe066', '#ffce54', '#7dffb0'] });
         els.boss.className = 'tw-boss dying';
-        setTimeout(() => endBattle(true), 900);
+        snd.sfx('tw_fall');
+        snd.voice(currentRealmIdx, { pitch: -4, vol: .8 });
+        if (has3d) art.cine('tower_win', { uid: UID });
+        setTimeout(() => endBattle(true), has3d ? 2500 : 900);
         return;
       }
 
@@ -703,6 +884,7 @@ const TowerGame = (() => {
       } else {
         busy = false;
         updateHUD();
+        if (boss.cdLeft <= 1) warnIfDue();
       }
     }, p.length * 60 + 320);
   }
@@ -722,12 +904,22 @@ const TowerGame = (() => {
     if (playerHp - boss.atk <= 0 && GameEngine.hasBuff('revive')) {
       GameEngine.consumeBuff('revive');
       GameEngine.showToast('🪶 復活羽毛擋下了魔王的攻擊！', 'achievement');
+      if (has3d) { art.playerFx('block'); art.enemyFx(UID, 'telegraph', { on: false }); }
       busy = false;
       updateHUD();
       return;
     }
+    // the 3D lunge makes contact 400 ms after it starts
+    snd.voice(currentRealmIdx, { vol: .7 });
+    if (has3d) art.enemyFx(UID, 'attack');
+    setTimeout(landAttack, has3d ? 390 : 0);
+  }
+
+  function landAttack() {
+    if (!playing) return;
     playerHp -= boss.atk;
-    SoundManager.playWrong();
+    snd.sfx('tw_hurt');
+    if (has3d) art.playerFx('hit', { dmg: boss.atk });
     els.boss.className = 'tw-boss attacking';
     els.stage.classList.add('hurt');
     floatDamage(boss.atk, false, true);
@@ -737,7 +929,8 @@ const TowerGame = (() => {
     }, 500);
     updateHUD();
     if (playerHp <= 0) {
-      setTimeout(() => endBattle(false), 700);
+      if (has3d) art.setMode('defeat', { ms: 700 });
+      setTimeout(() => endBattle(false), has3d ? 1100 : 700);
     } else {
       busy = false;
     }
@@ -884,5 +1077,5 @@ const TowerGame = (() => {
     }, 350);
   }
 
-  return { init };
+  return { init, onShow };
 })();

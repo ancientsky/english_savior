@@ -30,7 +30,7 @@ const RelicArt = (() => {
   let alive = false, inited = false, shown = false, raf = 0, last = 0, T = 0, W = 1, H = 1, DPR = 1;
   let region = null, mode = 'title', env = null;
   const envs = {};
-  let lostFn = null, lostTold = false;
+  let lostFns = [], lostTold = false;
   const frameFns = new Set();
 
   // ================================================================ maths
@@ -1201,13 +1201,13 @@ const RelicArt = (() => {
     E.promise = (async () => {
       sharedTex(); const M = regionMats(id);
       for (const f of M._lazy || []) { f(); await wait(0); } delete M._lazy;
-      for (const f of ({ dunes: buildDunes, jungle: buildJungle, bazaar: buildBazaar, peaks: buildPeaks, aegean: buildAegean, fjord: buildFjord, kyoto: buildKyoto, andes: buildAndes, raj: buildRaj, venice: buildVenice, rapa: buildRapa, savanna: buildSavanna })[id](E, M)) { f(); await wait(0); }
+      for (const f of (EXT_BUILD[id] || { dunes: buildDunes, jungle: buildJungle, bazaar: buildBazaar, peaks: buildPeaks, aegean: buildAegean, fjord: buildFjord, kyoto: buildKyoto, andes: buildAndes, raj: buildRaj, venice: buildVenice, rapa: buildRapa, savanna: buildSavanna }[id])(E, M)) { f(); await wait(0); }
       for (const m of ['title', 'map', 'battle', 'boss', 'puzzle']) E.shots = Object.assign({}, cam0, (SHOTS[id] || {}));
       E.ready = true; return E;
     })();
     return E.promise;
   }
-  const SHOTS = {};
+  const SHOTS = {}, EXT_BUILD = {}, EXT_VEIL = {};   // the last two are filled by extend()
   /* Twelve built regions are too much for a phone. Touch devices keep the current region only, desktops
      the first three (the opening flies through them) plus the current one. A region goes about two
      seconds after it was left, never during a cinematic or between cinePrep() and cine(), and is
@@ -3703,8 +3703,21 @@ const RelicArt = (() => {
       renderer.setRenderTarget(composer.renderTarget1); const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER); renderer.setRenderTarget(null); if (st !== gl.FRAMEBUFFER_COMPLETE) throw new Error('fb');
     } catch (e) { composer = bloomPass = null; useBloom = false; }
   }
+  /* One WebGL canvas, several games. Whoever is on screen holds the lease: claim(key, host) moves the
+     canvas into its host, ends whatever the previous tenant had running and makes the scene-changing
+     calls of every other key no-ops, so a late timer in a hidden game can never repaint this one.
+     秘境遠征 is the default tenant ('relic') and calls the plain API; others use lease(key).        */
+  let owner = 'relic', claims = 0, hostRO = null;
+  function claim(key, hostEl) {
+    if (!init(hostEl)) { owner = key; return false; }
+    if (owner !== key) {
+      owner = key; claims++; settleAll(); cineTok = null; pins = null; prepBlack = 0; hideExtras(); dropFoes(); clearStage(); fade.v = fade.black = 0; cam.shake = 0; cam.still = 0; lights.pop.intensity = 0;
+      region = null; env = null; mood = null; for (const k in envs) envs[k].root.visible = false;
+    }
+    return alive;
+  }
   function init(hostEl) {
-    if (inited) { if (hostEl && hostEl !== host) { host = hostEl; host.appendChild(cv); resize(); } return alive; }
+    if (inited) { if (hostEl && hostEl !== host) { host = hostEl; if (getComputedStyle(host).position === 'static') host.style.position = 'relative'; host.appendChild(cv); if (hostRO) { hostRO.disconnect(); hostRO.observe(host); } resize(); } return alive; }
     if (!has3 || !hostEl) return false;
     try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' }); } catch (e) { renderer = null; return false; }
     host = hostEl; cv = renderer.domElement; cv.className = 'rl-canvas'; cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none';
@@ -3724,7 +3737,7 @@ const RelicArt = (() => {
     kit.scene = scene; kit.camera = camera; kit.stage = stage;
     makeParts(); makeVeil(); setupComposer();
     cv.addEventListener('webglcontextlost', onGone); cv.addEventListener('webglcontextrestored', onBack);
-    window.addEventListener('resize', resize); if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(host);
+    window.addEventListener('resize', resize); if (typeof ResizeObserver !== 'undefined') (hostRO = new ResizeObserver(resize)).observe(host);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
     window.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && shown) { const r = host.getBoundingClientRect(); cam.tx = clamp((e.clientX - r.left) / W * 2 - 1, -1, 1); cam.ty = clamp((e.clientY - r.top) / H * 2 - 1, -1, 1); } }, { passive: true });
     if (isTouch) window.addEventListener('deviceorientation', e => { if (shown && e.gamma !== null) { cam.tx = clamp((e.gamma || 0) / 28, -1, 1); cam.ty = clamp(((e.beta || 45) - 45) / 40, -1, 1); } }, { passive: true });
@@ -3738,7 +3751,7 @@ const RelicArt = (() => {
   let goneAt = 0, losses = 0;
   function onGone(e) {
     e.preventDefault(); alive = false; stopLoop(); losses++; const id = goneAt = Date.now();
-    const giveUp = () => { if (alive || goneAt !== id) return; if (document.hidden) return setTimeout(giveUp, 3000); settleAll(); if (!lostTold) { lostTold = true; if (lostFn) lostFn(); } };
+    const giveUp = () => { if (alive || goneAt !== id) return; if (document.hidden) return setTimeout(giveUp, 3000); settleAll(); if (!lostTold) { lostTold = true; lostFns.forEach(f => f && f()); } };
     if (losses > 2) giveUp(); else setTimeout(giveUp, 3000);
   }
   function onBack() { if (lostTold) return; alive = true; useBloom = false; composer = bloomPass = null; kick(); }   // come back without the composer
@@ -3815,7 +3828,7 @@ const RelicArt = (() => {
     E.vista.visible = !ins; E.court.visible = !ins; E.chamber.visible = ins;
     for (const k in E.dress) E.dress[k].visible = false; if (mode === 'camp' || mode === 'merchant' || mode === 'treasure') dressing(E, mode).visible = true;
     foes.visible = mode === 'battle' || mode === 'boss' || (mode === 'victory' && !!cineRun); stage.visible = ins;
-    veil.material.uniforms.uCol.value.set({ dunes: 0xe0ac70, jungle: 0xa8c8b4, bazaar: 0x5a68a8, peaks: 0xe4d8e8, aegean: 0xb0e4ee, fjord: 0x4a88a0, kyoto: 0xf0b0c8, andes: 0xf4f0e8, raj: 0xf4b890, venice: 0xa890e8, rapa: 0xa0d8d0, savanna: 0xf0a868 }[E.id]);
+    veil.material.uniforms.uCol.value.set(EXT_VEIL[E.id] || { dunes: 0xe0ac70, jungle: 0xa8c8b4, bazaar: 0x5a68a8, peaks: 0xe4d8e8, aegean: 0xb0e4ee, fjord: 0x4a88a0, kyoto: 0xf0b0c8, andes: 0xf4f0e8, raj: 0xf4b890, venice: 0xa890e8, rapa: 0xa0d8d0, savanna: 0xf0a868 }[E.id]);
   }
   const shotOf = m => Object.assign({ lift: LIFT[m] || 0 }, env.shots[m] || cam0[m]);
   function treasureOpen(opts) {   // the chest starts shut and opens by itself; pass { open: false } to keep it shut
@@ -3823,7 +3836,7 @@ const RelicArt = (() => {
     later((opts && opts.openAt) || 900, () => { if (mode === 'treasure' && env.dress.treasure && env.dress.treasure.userData.chest === c) c.userData.open(); }, 'core');
   }
   async function setRegion(id) {
-    if (!inited || !PAL[id]) return; const E = await buildEnv(id); if (!alive) return;
+    if (!inited || !PAL[id]) return; const c = claims, E = await buildEnv(id); if (!alive || c !== claims) return;
     if (region !== id) { region = id; env = E; if (moodTw) { const d = moodTw.done; moodTw = null; d(); } mood = moodOf(id, mode); dress(); setShot(shotOf(mode), 0); treasureOpen(); }
     kick();
   }
@@ -3832,7 +3845,7 @@ const RelicArt = (() => {
     if (cineRun) { if (cineRun.travel) cineRun.free = true; else cineSkip(); }
     const DR = { camp: 1, merchant: 1 }, swap = !!INSIDE[m] !== !!INSIDE[mode] || (m !== mode && (DR[m] || DR[mode])), covered = fade.v > .9 || fade.black > .9, cut = opts.cut || reducedM;
     const shot = Object.assign(shotOf(m), opts.shot || {}); if (opts.lift !== undefined) shot.lift = opts.lift;
-    if (swap && !cut && !covered) await fadeTo('v', 1, 380, 'in');
+    const c = claims; if (swap && !cut && !covered) { await fadeTo('v', 1, 380, 'in'); if (c !== claims) return; }
     mode = m; dress(); lights.pop.intensity = 0; cam.still = 0; treasureOpen(opts);
     if (cut) { moodTo(m, 0); fade.v = fade.black = 0; return setShot(shot, 0); }
     if (swap || covered) { moodTo(m, 0); setShot(Object.assign({}, shot, { pos: [shot.pos[0] * .9, shot.pos[1] + .5, shot.pos[2] + 1.9] }), 0); fadeTo('v', 0, 720, 'out'); fadeTo('black', 0, 600, 'out'); return setShot(shot, 1400, 'outCubic'); }
@@ -3901,8 +3914,23 @@ const RelicArt = (() => {
   }
   function debug() { return { calls, tris, tier: composer ? 'bloom' : 'plain', region, mode, dpr: DPR, gpu: gpuName, frames, lost: losses }; }
 
+  // scene-changing calls answer only to the current tenant
+  const SCENE = { show, setRegion, setMode, spawnEnemies, enemyFx, playerFx, cine, cineSkip, cinePrep };
+  function lease(key) { const o = { claim: h => claim(key, h), mine: () => owner === key }; for (const k in SCENE) o[k] = (...a) => owner === key ? SCENE[k](...a) : Promise.resolve(); return o; }
+  const relicLease = lease('relic');
+  /* Another module adds its own worlds, bodies and film sequences. fn gets the modelling kit; it registers
+     through the maps (BUILD, TEXTURES, PAL, MOOD, SHOTS, VEIL, BODY, SCORE, TL, LEN). Runs once at load. */
+  function extend(fn) {
+    if (!has3) return false;
+    fn({ THREE, TAU, isTouch, G, Bag, uber, surface, masonry, gray, canvasOf, texOf, CPU2D, TX, lathe, extrude, tube, taper, mat4, lin, lerp, clamp, smooth, nz, rngOf, rnd, mixHex, EASE, glide, V, U,
+      skyDome, auroraSky, halos, flames, mist, shafts, motes, birds, water, sea, falls, petals, cloudSea, lava, grass, caustics, ranges, terrain, shader, OUT, blobs, newLists, finishGroup, decal, brazier, bush, fern, leafCard, clothBanner, plainTex, leafTex, mirror, beast,
+      GOLD, BRONZE, MET, EMI, ST, SM, ME, GL, MOODCOL, BUILD: EXT_BUILD, VEIL: EXT_VEIL, TEXTURES, PAL, MOOD, SHOTS, BODY, SCORE, TL, LEN,
+      emit, burst, tweenRaw, fadeTo, moodTo, flamesTo, enter, settle, shotOf, cam, foeMap, fade, enemyFx, shake: v => { cam.shake = Math.max(cam.shake, v); }, pop: (hex, p, i) => { lights.pop.color.set(hex); lights.pop.position.copy(p); lights.pop.intensity = i; }, region: () => region, now: () => T });
+    return true;
+  }
+
   return {
-    init, ok: () => alive, show, resize, setRegion, setMode, spawnEnemies, enemyFx, playerFx, enemyScreenPos, pickEnemy, clearStage,
-    onFrame: f => { frameFns.add(f); }, offFrame: f => { frameFns.delete(f); }, onLost: f => { lostFn = f; if (lostTold && f) f(); }, kit, cine, cineSkip, cineBeats, cinePrep, debug,
+    init, lease, extend, ok: () => alive, resize, ...relicLease, claim: h => claim('relic', h), enemyScreenPos, pickEnemy, clearStage,
+    onFrame: f => { frameFns.add(f); }, offFrame: f => { frameFns.delete(f); }, onLost: f => { lostFns.push(f); if (lostTold && f) f(); }, kit, cineBeats, debug,
   };
 })();

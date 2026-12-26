@@ -38,6 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (zone === 'wizard') WizardGame.onShow();
       if (zone === 'rhythm') RhythmGame.onShow();
       if (zone === 'relic') RelicGame.onShow();
+      if (zone === 'tower') TowerGame.onShow();
     });
   });
 
