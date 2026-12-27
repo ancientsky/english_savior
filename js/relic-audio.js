@@ -19,8 +19,10 @@ const RelicAudio = (() => {
     'drum_spin drum_lock dial_up dial_down urn_drop urn_ok urn_wrong cord_tie cord_snap oracle_ask ' +
     'plaque_ok plaque_wrong stone_crack chisel_fix ' +
     'page_turn letter_place letter_wrong word_done gate_open gate_rattle forge_pour forge_hammer forge_fail ' +
-    'slab_slide slab_lock sign_swing sign_ok sign_wrong').split(' ');
-  const REGIONS = ['dunes', 'jungle', 'bazaar', 'peaks', 'aegean', 'fjord', 'kyoto', 'andes', 'raj', 'venice', 'rapa', 'savanna'];
+    'slab_slide slab_lock sign_swing sign_ok sign_wrong ' +
+    'horn_call horn_ok thread_tie thread_snap loom_done seal_press seal_wrong bust_sink bust_wrong ' +
+    'shell_ring rhyme_ok rhyme_wrong board_flip board_ok board_wrong').split(' ');
+  const REGIONS = ['dunes', 'jungle', 'bazaar', 'peaks', 'aegean', 'fjord', 'kyoto', 'andes', 'raj', 'venice', 'rapa', 'savanna', 'steppe', 'celtic', 'abyss'];
   const VOICES = {
     guide: { pitch: 1.0, rate: 0.92 },
     keeper: { pitch: 0.82, rate: 0.86 },
@@ -585,6 +587,45 @@ const RelicAudio = (() => {
     }
   }
 
+  // horse-head fiddle: two bowed strings sliding up into the note
+  function fiddle(g, t, m, len, peak, pan = 0) {
+    const f = hz(m);
+    [-8, 8].forEach(c => tone(g, t, { type: 'sawtooth', f: f * 0.87, f2: f, glide: 0.22, detune: c, len, a: 0.09, hold: len * 0.6, peak, filter: 'bandpass', ff: 1250, q: 1.2, vib: 0.012, vibRate: 5.6, rev: 0.45, pan }));
+    tone(g, t, { type: 'triangle', f: f * 0.87, f2: f, glide: 0.22, len, a: 0.09, hold: len * 0.55, peak: peak * 0.8, vib: 0.012, vibRate: 5.6, rev: 0.35, pan });
+  }
+
+  // throat singing: a low buzzing note with a whistling overtone above it
+  function throat(g, t, m, len, peak, pan = 0) {
+    const f = hz(m);
+    tone(g, t, { type: 'sawtooth', f, len, a: 0.4, hold: len * 0.6, peak: peak * 2.2, filter: 'bandpass', ff: f * 6, ff2: f * 12, q: 9, rev: 0.4, pan });
+    tone(g, t, { type: 'sawtooth', f, detune: 7, len, a: 0.4, hold: len * 0.6, peak: peak * 0.6, filter: 'lowpass', ff: 650, q: 1, rev: 0.3, pan });
+  }
+
+  function whistle(g, t, m, len, peak, pan = 0) {
+    const f = hz(m);
+    tone(g, t, { f: f * 0.94, f2: f, glide: 0.045, len, a: 0.025, hold: len * 0.6, peak, vib: 0.005, rev: 0.5, pan });
+    tone(g, t, { type: 'triangle', f: f * 2, len: len * 0.8, a: 0.03, peak: peak * 0.1, rev: 0.4, pan });
+    noise(g, t, { filter: 'bandpass', ff: f * 1.5, q: 6, len: Math.min(len, 0.16), a: 0.01, peak: peak * 0.8, pan });
+  }
+
+  function bodhran(g, t, hit, peak, pan = 0) {
+    tone(g, t, { f: hit ? 170 : 230, f2: hit ? 105 : 150, glide: 0.05, len: hit ? 0.28 : 0.13, peak: peak * (hit ? 1 : 0.55), rev: 0.25, pan });
+    noise(g, t, { filter: 'bandpass', ff: hit ? 700 : 1300, q: 1.4, len: 0.05, peak: peak * (hit ? 0.9 : 0.6), rev: 0.2, pan });
+  }
+
+  // whale song: long bending tone
+  function whaleSong(g, t, f, len, peak, pan = 0) {
+    [[0, 0.42, 0.8, 1.55], [0.36, 0.3, 1.55, 1.3], [0.62, 0.38, 1.3, 0.7]].forEach(([d, l, a, b]) => {
+      tone(g, t + d * len, { f: f * a, f2: f * b, len: l * len + 0.25, a: 0.2, hold: l * len * 0.4, peak, vib: 0.018, vibRate: 4, rev: 0.9, pan });
+      tone(g, t + d * len, { type: 'triangle', f: f * a * 2, f2: f * b * 2, len: l * len, a: 0.25, peak: peak * 0.22, rev: 0.9, pan });
+    });
+  }
+
+  // one water bubble
+  function bubble(g, t, f, peak, pan = 0) {
+    tone(g, t, { f, f2: f * 2.1, len: 0.09, a: 0.012, peak, rev: 0.4, pan });
+  }
+
   // ---------- SFX ----------
   const SFX_FN = {
     ui_tap(g, t) {
@@ -1096,6 +1137,79 @@ const RelicAudio = (() => {
     sign_wrong(g, t) {
       [0, 0.17].forEach(d => [311, 330].forEach(f => tone(g, t + d, { type: 'square', f, len: 0.14, hold: 0.07, peak: 0.14, filter: 'bandpass', ff: 900, q: 0.7, rev: 0.2 })));
     },
+    horn_call(g, t) {
+      horn(g, t, 55, 0.55, 0.2, -0.15);
+      horn(g, t + 0.42, 62, 1.1, 0.24, 0.15);
+    },
+    horn_ok(g, t) {
+      [55, 59, 62].forEach((m, i) => horn(g, t + i * 0.16, m + 12, 0.7 + i * 0.15, 0.13, (i - 1) * 0.3));
+      bell(g, t + 0.5, hz(79), 0.16, 1.4, 0.5);
+    },
+    thread_tie(g, t) {
+      pluck(g, t, 67, 0.3, 0.5, -0.2);
+      pluck(g, t + 0.11, 74, 0.34, 0.7, 0.2);
+      knock(g, t + 0.2, 900, 0.14, 0.2);
+    },
+    thread_snap(g, t) {
+      noise(g, t, { filter: 'bandpass', ff: 2400, q: 1, len: 0.05, peak: 0.9, rev: 0.25 });
+      tone(g, t + 0.01, { type: 'sawtooth', f: 520, f2: 170, len: 0.4, peak: 0.32, filter: 'bandpass', ff: 1000, q: 1.2, vib: 0.07, vibRate: 24, rev: 0.25 });
+    },
+    loom_done(g, t) {
+      [0, 0.14, 0.28].forEach((d, i) => knock(g, t + d, 420 + i * 70, 0.32, 0.25, (i - 1) * 0.5));
+      [62, 66, 69, 74, 78, 81].forEach((m, i) => pluck(g, t + 0.42 + i * 0.075, m, 0.2, 1.3, (i - 2.5) * 0.2));
+      sparkle(g, t + 0.9, 86, 6, 0.07, 0.07);
+    },
+    seal_press(g, t) {
+      noise(g, t, { filter: 'bandpass', ff: 3200, ff2: 1500, q: 0.8, len: 0.12, a: 0.05, peak: 0.25, rev: 0.2 });
+      knock(g, t + 0.1, 260, 0.55, 0.3);
+      thump(g, t + 0.1, 130, 0.35, 0.22);
+      noise(g, t + 0.3, { filter: 'bandpass', ff: 1800, q: 1.5, len: 0.1, a: 0.02, peak: 0.22, rev: 0.25 });
+    },
+    seal_wrong(g, t) {
+      knock(g, t, 230, 0.35, 0.2);
+      [0.08, 0.27].forEach(d => [233, 247].forEach(f => tone(g, t + d, { type: 'sawtooth', f, len: 0.16, hold: 0.08, peak: 0.2, filter: 'bandpass', ff: 800, q: 0.8, rev: 0.2 })));
+    },
+    bust_sink(g, t) {
+      grind(g, t, 1.1, 0.4);
+      noise(g, t, { filter: 'bandpass', ff: 800, ff2: 350, q: 1.2, len: 1.1, a: 0.1, hold: 0.6, peak: 0.75, rev: 0.3 });
+      knock(g, t + 1.12, 300, 0.4, 0.45);
+    },
+    bust_wrong(g, t) {
+      knock(g, t, 420, 0.4, 0.35, -0.3);
+      knock(g, t + 0.13, 390, 0.34, 0.35, 0.3);
+      tone(g, t + 0.1, { type: 'sawtooth', f: 392, f2: 247, len: 0.6, a: 0.04, peak: 0.26, filter: 'bandpass', ff: 700, q: 1.5, rev: 0.4 });
+    },
+    shell_ring(g, t) {
+      [[523.25, 0.31], [659.25, 0.21], [1046.5, 0.13], [1318.5, 0.07]].forEach(([f, p], i) =>
+        tone(g, t + i * 0.05, { f, len: 1.4 - i * 0.2, a: 0.08, peak: p, vib: 0.008, vibRate: 7, rev: 0.7, pan: (i % 2 ? 0.35 : -0.35) }));
+      noise(g, t, { filter: 'bandpass', ff: 900, ff2: 1900, q: 3, len: 1.1, a: 0.3, peak: 0.2, rev: 0.6 });
+    },
+    rhyme_ok(g, t) {
+      [659.25, 830.61, 987.77].forEach((f, i) => bell(g, t + i * 0.12, f, 0.19, 1.1, 0.5, (i - 1) * 0.35));
+      for (let i = 0; i < 5; i++) bubble(g, t + 0.3 + i * 0.07, 700 + i * 170, 0.07, (i - 2) * 0.3);
+    },
+    rhyme_wrong(g, t) {
+      [0, 0.2].forEach((d, i) => {
+        tone(g, t + d, { f: 660 - i * 140, f2: 260 - i * 50, len: 0.22, a: 0.01, peak: 0.34, rev: 0.35 });
+        tone(g, t + d, { type: 'triangle', f: 1320 - i * 280, f2: 520 - i * 100, len: 0.14, peak: 0.08, rev: 0.3 });
+      });
+      splash(g, t + 0.3, 0.12);
+    },
+    board_flip(g, t) {
+      for (let i = 0; i < 12; i++) {
+        noise(g, t + i * 0.045, { filter: 'bandpass', ff: 1700 + (i % 3) * 450, q: 2, len: 0.028, peak: 0.85 - i * 0.025, rev: 0.2, pan: (i / 11 - 0.5) * 0.8 });
+        knock(g, t + i * 0.045, 520 + (i % 2) * 90, 0.19, 0.15);
+      }
+    },
+    board_ok(g, t) {
+      [[659.25, 0], [880, 0.22], [1108.73, 0.44]].forEach(([f, d]) => {
+        tone(g, t + d, { f, len: 0.8, a: 0.01, peak: 0.24, rev: 0.55 });
+        tone(g, t + d, { f: f * 2, len: 0.35, peak: 0.05, rev: 0.5 });
+      });
+    },
+    board_wrong(g, t) {
+      [0, 0.24].forEach(d => [196, 208].forEach(f => tone(g, t + d, { type: 'square', f, len: 0.18, hold: 0.12, peak: 0.18, filter: 'bandpass', ff: 750, q: 0.7, rev: 0.2 })));
+    },
   };
 
   let lastSfx = {};
@@ -1405,6 +1519,73 @@ const RelicAudio = (() => {
     [[6, [67, 71]], [18, [69, 72]], [31, [67, 74]]].forEach(([b, ch]) => at(t0 + b * step, (g, x) => choir(g, x, ch, 1.3, 0.05, 0.12)));
   }
 
+  function regionSteppe(at, t0, len) {
+    at(t0, (g, x) => {
+      throat(g, x, 40, len, 0.085, -0.1);
+      choir(g, x, [52, 59, 64], len, 0.022, 1.8);
+      subSwell(g, x, len, 41.2, 0.24, 1.4);
+      noise(g, x, { filter: 'bandpass', ff: 600, ff2: 1500, q: 0.9, len, a: len * 0.4, peak: 0.13, rev: 0.4 });   // wind
+    });
+    const beat = len / 16;
+    for (let i = 0; i < 16; i++) {
+      at(t0 + i * beat, (g, x) => {
+        [0, 0.5, 0.75].forEach((d, j) => knock(g, x + d * beat, j ? 420 : 330, j ? 0.14 : 0.24, 0.2, j ? 0.3 : -0.3));
+        pluck(g, x, i % 4 < 2 ? 52 : 59, 0.09, 0.4, -0.35);
+        if (i % 2 === 0) taiko(g, x, i % 8 ? 0.28 : 0.45, 62, 0.8);
+      });
+    }
+    [[0, 64, 1.5], [1.5, 71, 2.5], [4, 74, 1], [5, 71, 1], [6, 69, 2], [8, 76, 3], [11, 74, 0.5], [11.5, 76, 0.5], [12, 81, 2], [14, 76, 2]]
+      .forEach(([b, m, d]) => at(t0 + b * beat, (g, x) => fiddle(g, x, m, d * beat + 0.25, 0.085, 0.15)));
+    at(t0 + len * 0.72, (g, x) => horn(g, x, 52, 2, 0.06, -0.4));
+  }
+
+  function regionCeltic(at, t0, len) {
+    at(t0, (g, x) => {
+      choir(g, x, [50, 57, 62], len, 0.03, 1.8);
+      subSwell(g, x, len, 36.7, 0.22, 1.4);
+      horn(g, x, 38, len, 0.028, -0.2);                                       // pipes' drone
+      noise(g, x, { filter: 'highpass', ff: 3000, len, a: 2, hold: len * 0.5, peak: 0.05, rev: 0.3 });   // rain
+    });
+    const step = len / 36;                                 // 6/8, six bars
+    const harp = [62, 69, 74, 67, 71, 74, 60, 67, 72, 62, 69, 74];
+    for (let i = 0; i < 36; i++) {
+      at(t0 + i * step, (g, x) => {
+        if (i >= 6) bodhran(g, x, i % 3 === 0, i < 18 ? 0.24 : 0.34, 0.2);
+        pluck(g, x, harp[i % 12], i % 3 === 0 ? 0.11 : 0.075, 0.9, -0.35);
+      });
+    }
+    let b = 0;
+    [[74, 3], [76, 1], [77, 2], [81, 3], [79, 2], [83, 1], [81, 2], [77, 1], [76, 3], [74, 2], [76, 1], [79, 3], [81, 2], [84, 1], [83, 2], [79, 1], [86, 6]]
+      .forEach(([m, d]) => { const s = b; b += d; if (s < 36) at(t0 + s * step, (g, x) => whistle(g, x, m, d * step + 0.12, 0.13, 0.15)); });
+  }
+
+  function regionAbyss(at, t0, len) {
+    at(t0, (g, x) => {
+      choir(g, x, [48, 55, 64, 66], len, 0.03, 2);
+      choir(g, x + len * 0.5, [60, 67, 71, 78], len * 0.5, 0.024, 1.5);
+      subSwell(g, x, len, 32.7, 0.3, 1.4);
+      noise(g, x, { brown: true, filter: 'bandpass', ff: 380, ff2: 700, q: 0.8, len, a: len * 0.4, peak: 0.22, rev: 0.5 });   // the deep
+    });
+    at(t0 + 0.2, (g, x) => whaleSong(g, x, 220, 3.6, 0.085, -0.45));
+    at(t0 + len * 0.55, (g, x) => whaleSong(g, x, 294, 3, 0.06, 0.5));
+    const beat = len / 16;
+    const ost = [60, 66, 72, 66];
+    for (let i = 0; i < 16; i++) {
+      at(t0 + i * beat, (g, x) => {
+        if (i % 2 === 0) thump(g, x, 60, 0.28, 0.4);
+        if (i >= 6) {
+          for (let k = 0; k < 4; k++) tone(g, x + k * beat / 4, { type: 'sawtooth', f: hz(ost[k] + (i >= 12 ? 2 : 0)), len: beat * 0.28, peak: 0.035 + i * 0.0022, filter: 'lowpass', ff: 2400, rev: 0.3, pan: k % 2 ? 0.3 : -0.3 });
+          taiko(g, x, 0.16 + i * 0.018, 50, 0.7);
+        }
+        if (i % 2) bubble(g, x, 500 + (i * 137) % 900, 0.035, i % 4 === 1 ? 0.5 : -0.5);
+      });
+    }
+    [[0, 78], [2, 83], [4, 81], [6, 86], [8, 88], [10, 86], [12, 90], [14, 95]]
+      .forEach(([b, m], i) => at(t0 + b * beat, (g, x) => bell(g, x, hz(m), 0.1, 2.6, 0.75, i % 2 ? 0.4 : -0.4)));
+    [[8, [60, 64, 67]], [12, [62, 66, 69]], [14, [64, 68, 71]]]
+      .forEach(([b, ch]) => at(t0 + b * beat, (g, x) => brassHit(g, x, ch, beat * 2.4, 0.03)));
+  }
+
   const CUES = {
     cue_opening: { len: 30, beats: { needle: 1.0, dunes: 3, jungle: 10.5, bazaar: 18, riser: 24.4, title: 26 }, build(at) {
       at(0, (g, x) => { subSwell(g, x, 3.1, 36.7, 0.55, 2.4); noise(g, x, { brown: true, filter: 'lowpass', ff: 200, ff2: 700, len: 3, a: 2.5, peak: 0.4, rev: 0.4 }); });
@@ -1441,6 +1622,9 @@ const RelicAudio = (() => {
     cue_region_venice: { len: 14, beats: { name: 3.5, line1: 5, impact: 11 }, build(at) { regionCue(at, regionVenice, [50, 57, 62, 65], 38); } },
     cue_region_rapa: { len: 14, beats: { name: 3.5, line1: 5, impact: 11 }, build(at) { regionCue(at, regionRapa, [53, 60, 65, 69], 41); } },
     cue_region_savanna: { len: 14, beats: { name: 3.5, line1: 5, impact: 11 }, build(at) { regionCue(at, regionSavanna, [55, 62, 67, 71], 43); } },
+    cue_region_steppe: { len: 14, beats: { name: 3.5, line1: 5, impact: 11 }, build(at) { regionCue(at, regionSteppe, [52, 59, 64, 71], 40); } },
+    cue_region_celtic: { len: 14, beats: { name: 3.5, line1: 5, impact: 11 }, build(at) { regionCue(at, regionCeltic, [50, 57, 62, 69], 38); } },
+    cue_region_abyss: { len: 14, beats: { name: 3.5, line1: 5, impact: 11 }, build(at) { regionCue(at, regionAbyss, [48, 55, 64, 66], 36); } },
     cue_travel: { len: 1.6, short: true, beats: { impact: 0.75 }, build(at) {
       at(0, (g, x) => { whoosh(g, x, 1.3, 180, 3200, 0.55); whoosh(g, x + 0.1, 1.1, 700, 6000, 0.18, 0.5); subSwell(g, x, 1.4, 49, 0.4, 0.6); });
       at(0.75, (g, x) => { taiko(g, x, 0.55, 55, 0.8); noise(g, x, { filter: 'highpass', ff: 2500, len: 0.7, a: 0.1, peak: 0.12, rev: 0.5 }); });
@@ -1890,6 +2074,74 @@ const RelicAudio = (() => {
           tone(g, t, { type: 'sawtooth', f: 130, f2: 88, len: 1.7, a: 0.35, hold: 0.4, peak: 0.07, filter: 'bandpass', ff: 420, q: 1.4, vib: 0.1, vibRate: 27, rev: 0.9, pan: -0.5 });
           noise(g, t, { filter: 'bandpass', ff: 500, ff2: 300, q: 2, len: 1.6, a: 0.4, peak: 0.06, rev: 0.9, pan: -0.5 });
         } },
+      ],
+    },
+  });
+
+  Object.assign(AMBIENCE, {
+    steppe: {
+      beds(g, t) {
+        bed(g, t, { filter: 'bandpass', ff: 650, q: 1.3, gain: 0.19, am: [0.11, 0.7], sweep: [0.07, 260], rev: 0.25, pan: -0.3 });   // wind
+        bed(g, t, { filter: 'bandpass', ff: 2200, q: 0.9, gain: 0.06, am: [0.16, 0.85], sweep: [0.12, 600], rev: 0.2, pan: 0.4 });   // grass
+        bed(g, t, { brown: true, filter: 'lowpass', ff: 320, gain: 0.07, am: [0.08, 0.5] });
+      },
+      events: [
+        { gap: [9, 18], play(g, t) {      // a horse whinnies, far off
+          const pan = rnd(-0.7, 0.7);
+          tone(g, t, { type: 'sawtooth', f: 1250, f2: 520, len: 1.1, a: 0.06, hold: 0.3, peak: 0.055, filter: 'bandpass', ff: 1500, q: 2, vib: 0.09, vibRate: 11, rev: 0.7, pan });
+          noise(g, t + 1.15, { filter: 'bandpass', ff: 700, q: 1.5, len: 0.22, a: 0.03, peak: 0.05, rev: 0.6, pan });
+        } },
+        { gap: [7, 14], play(g, t) {      // hooves passing
+          const pan = rnd(-0.6, 0.6);
+          for (let i = 0; i < 6; i++) [0, 0.13, 0.22].forEach((d, j) => knock(g, t + i * 0.4 + d, j ? 420 : 330, 0.022 + 0.018 * Math.sin(i / 5 * Math.PI), 0.5, pan + (i - 3) * 0.08));
+        } },
+        { gap: [5, 11], play(g, t) {      // skylark
+          const pan = rnd(-0.8, 0.8);
+          for (let i = 0; i < 5; i++) tone(g, t + i * 0.11, { f: rnd(2400, 3600), f2: rnd(2400, 3600), len: 0.07, a: 0.01, peak: 0.022, rev: 0.6, pan });
+        } },
+        { gap: [20, 36], play(g, t) { fiddle(g, t, 64, 1.2, 0.012, -0.5); fiddle(g, t + 1.1, 71, 2, 0.012, -0.5); } },   // someone plays by a ger
+      ],
+    },
+    celtic: {
+      beds(g, t) {
+        bed(g, t, { filter: 'bandpass', ff: 2400, q: 0.5, gain: 0.085, am: [0.09, 0.3], rev: 0.15 });                              // rain
+        bed(g, t, { filter: 'bandpass', ff: 420, q: 1.6, gain: 0.17, am: [0.07, 0.75], sweep: [0.05, 140], rev: 0.35, pan: -0.3 });   // low wind
+        bed(g, t, { brown: true, filter: 'lowpass', ff: 280, gain: 0.07, am: [0.06, 0.5] });
+      },
+      events: [
+        { gap: [0.15, 0.6], play(g, t) {  // drops off the stones
+          bubble(g, t, rnd(800, 1800), rnd(0.012, 0.04), rnd(-0.8, 0.8));
+        } },
+        { gap: [6, 13], play(g, t) {      // crows
+          const pan = rnd(-0.8, 0.8), n = 2 + Math.floor(Math.random() * 2);
+          for (let i = 0; i < n; i++) {
+            tone(g, t + i * 0.36, { type: 'sawtooth', f: 640, f2: 500, len: 0.22, a: 0.025, hold: 0.08, peak: 0.075, filter: 'bandpass', ff: 1250, q: 2.5, vib: 0.08, vibRate: 55, rev: 0.6, pan });
+            noise(g, t + i * 0.36, { filter: 'bandpass', ff: 1400, q: 3, len: 0.2, a: 0.02, peak: 0.05, rev: 0.6, pan });
+          }
+        } },
+        { gap: [16, 30], play(g, t) {     // thunder over the loch
+          noise(g, t, { brown: true, filter: 'lowpass', ff: 520, ff2: 160, len: 3.5, a: 0.5, peak: 0.14, rev: 0.7, pan: rnd(-0.5, 0.5) });
+        } },
+        { gap: [22, 40], play(g, t) { [[74, 0], [81, 0.7], [79, 1.3]].forEach(([m, d]) => whistle(g, t + d, m, 0.9, 0.016, 0.5)); } },
+      ],
+    },
+    abyss: {
+      beds(g, t) {
+        bed(g, t, { brown: true, filter: 'lowpass', ff: 260, gain: 0.08, am: [0.07, 0.5] });                                            // rumble
+        bed(g, t, { brown: true, filter: 'bandpass', ff: 620, q: 1.1, gain: 0.4, am: [0.11, 0.55], sweep: [0.08, 180], rev: 0.4, pan: -0.25 });   // water pressing
+        bed(g, t, { filter: 'bandpass', ff: 1150, q: 3, gain: 0.1, am: [0.19, 0.8], sweep: [0.13, 400], rev: 0.6, pan: 0.35 });        // currents
+      },
+      events: [
+        { gap: [0.6, 2.4], play(g, t) {   // bubbles rising
+          const pan = rnd(-0.7, 0.7), f = rnd(380, 800);
+          const n = 3 + Math.floor(Math.random() * 5);
+          for (let i = 0; i < n; i++) bubble(g, t + i * rnd(0.05, 0.11), f * (1 + i * 0.12), rnd(0.025, 0.065), pan);
+        } },
+        { gap: [10, 20], play(g, t) { whaleSong(g, t, rnd(180, 300), rnd(3, 4.5), 0.04, rnd(-0.7, 0.7)); } },
+        { gap: [8, 17], play(g, t) {      // old stone settling
+          knock(g, t, rnd(220, 340), 0.05, 0.9, rnd(-0.6, 0.6));
+        } },
+        { gap: [18, 32], play(g, t) { [1568, 1975.5].forEach((f, i) => tone(g, t + i * 0.4, { f, len: 2, a: 0.5, peak: 0.012, rev: 0.9, pan: i - 0.5 })); } },   // jellyfish light
       ],
     },
   });
