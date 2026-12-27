@@ -86,14 +86,6 @@ body.at-hub #hud { background: rgba(18, 22, 52, .88); border-bottom: 1px solid r
   .hb-hello { gap: 8px; } .hb-hello h1 img { width: min(100%, 270px); } .hb-go { padding: 10px 22px; }
 }
 #hud .hud-btn { color: #fff; }
-body.at-hub .xp-text { white-space: nowrap; }
-/* the bar on top: two short rows on a phone */
-@media (max-width: 600px) {
-  body.at-hub #hud { padding: 6px 8px; gap: 6px; }
-  body.at-hub .hud-left { flex-wrap: nowrap; } body.at-hub .hud-center { min-width: 120px; }
-  body.at-hub .hud-right { flex-wrap: wrap; justify-content: center; gap: 4px; } body.at-hub .hud-btn { padding: 4px 6px; font-size: 15px; } body.at-hub :is(.hud-coins, .hud-streak) { font-size: 12.5px; white-space: nowrap; }
-}
-
 /* ---------- loading a game ---------- */
 #zone-curtain { position: fixed; inset: 0; z-index: 150; display: flex; flex-direction: column; align-items: center; font-family: var(--ui-font); user-select: none; -webkit-user-select: none; background: #1a1a3c; overflow: hidden; transition: opacity .3s; }
 #zone-curtain[hidden] { display: none; }

@@ -37,6 +37,7 @@ body {
   top: 0;
   z-index: 100;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   padding: 8px 16px;
@@ -106,7 +107,8 @@ body.game-max #item-bar {
   border-radius: 4px;
 }
 
-.hud-center { flex: 1; max-width: 300px; }
+/* the basis keeps room for "1080 / 1100 XP"; when it does not fit, #hud wraps the buttons to a second row */
+.hud-center { flex: 1 1 160px; min-width: 160px; max-width: 300px; }
 
 .xp-bar-container {
   position: relative;
@@ -127,8 +129,11 @@ body.game-max #item-bar {
 .xp-text {
   position: absolute;
   top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
+  left: 0;
+  width: 100%;   /* with left: 50% the text only had half the bar and wrapped */
+  transform: translateY(-50%);
+  text-align: center;
+  white-space: nowrap;
   font-size: 10px;
   font-family: var(--pixel-font);
   color: #fff;
@@ -1148,3 +1153,10 @@ body[data-theme="galaxy"] {
 body[data-fontscale="lg"]:not(.game-max) { zoom: 1.12; }
 body[data-fontscale="xl"]:not(.game-max) { zoom: 1.25; }
 #btn-fontsize { font-weight: 700; letter-spacing: -1px; }
+
+/* the bar on top: two short rows on a phone */
+@media (max-width: 600px) {
+  #hud { padding: 6px 8px; gap: 6px; }
+  #hud .hud-left { flex-wrap: nowrap; } #hud .hud-center { flex-basis: 140px; min-width: 140px; }
+  #hud .hud-right { flex-wrap: wrap; justify-content: center; gap: 4px; } #hud .hud-btn { padding: 4px 6px; font-size: 15px; } #hud :is(.hud-coins, .hud-streak) { font-size: 12.5px; white-space: nowrap; }
+}
