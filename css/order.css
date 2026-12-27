@@ -495,3 +495,27 @@ body.game-max #zone-order .od-container { max-width: none; padding: 8px; }
   .od-mi-e { font-size: 22px; }
   .od-line-head { gap: 6px; }
 }
+
+/* ===== 3D counter up (js/order-art.js): #od-customer becomes the gap the customer stands in ===== */
+.od-counter.can-art { position: relative; overflow: hidden; }
+.od-counter.has-art { align-items: flex-start; min-height: 290px; padding: 12px 14px; }
+.od-counter .ps-art { border-radius: 10px; }
+.od-counter.has-art .od-customer { font-size: 0; width: 170px; height: 262px; margin-left: 120px; flex: none; position: relative; }
+.od-counter.has-art .od-bubble {
+  flex: 0 1 430px; margin-top: 6px; position: relative; background: rgba(255, 253, 246, .95); color: #2c2438;
+  border-radius: 16px; font-weight: 600; box-shadow: 0 4px 14px rgba(0, 0, 0, .3);
+}
+.od-counter.has-art .od-bubble::before {
+  content: ''; position: absolute; left: -13px; top: 26px; border: 8px solid transparent; border-right-color: rgba(255, 253, 246, .95); border-left-width: 0;
+  border-right-width: 14px;
+}
+.od-counter.has-art .od-counter-side { margin-left: auto; position: relative; }
+.od-counter.has-art .od-progress { background: rgba(20, 14, 34, .68); color: #fff; opacity: 1; padding: 3px 9px; border-radius: 9px; white-space: nowrap; }
+.od-counter.has-art .od-counter-side .od-btn { background: rgba(20, 14, 34, .74); color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+@media (max-width: 720px) {
+  .od-counter.has-art { flex-wrap: wrap; min-height: 0; padding: 8px 10px 40px; gap: 6px; }
+  .od-counter.has-art .od-counter-side { position: absolute; right: 8px; bottom: 7px; flex-direction: row-reverse; align-items: center; }
+  .od-counter.has-art .od-bubble { order: -2; flex: 1 1 100%; margin: 0; }
+  .od-counter.has-art .od-bubble::before { left: 62px; top: auto; bottom: -13px; border: 8px solid transparent; border-top: 14px solid rgba(255, 253, 246, .95); border-bottom-width: 0; }
+  .od-counter.has-art .od-customer { width: 118px; height: 178px; margin-left: 14px; }
+}

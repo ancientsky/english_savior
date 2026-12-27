@@ -37,6 +37,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (zone === 'sky') SkyGame.onShow();
       if (zone === 'wizard') WizardGame.onShow();
       if (zone === 'rhythm') RhythmGame.onShow();
+      if (zone === 'order') OrderGame.onShow();
+      if (zone === 'listening') ListeningGame.onShow();
       if (zone === 'relic') RelicGame.onShow();
       if (zone === 'tower') TowerGame.onShow();
       if (zone === 'rpg') RpgGame.onShow();

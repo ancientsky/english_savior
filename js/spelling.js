@@ -101,6 +101,7 @@ const SpellingGame = (() => {
   let gemCoins = [];          // floating collectible gems
   let gemCoinsCollected = 0;
   let nextGemAt = 0;
+  let phaseHold = null;       // __spTest only
   let skyPhase = 0;           // 0 day → 1 sunset → 2 night → 3 dawn
   let biomeIndex = 0;         // current BIOMES index
 
@@ -142,6 +143,18 @@ const SpellingGame = (() => {
   // Idle animation
   let idleAnimId = null;
   let idleFrame = 0;
+
+  // The 3D stage (js/spelling-art.js). scene3 = null → the pixel picture below, same rules.
+  let stage = null, scene3 = null;
+  const snd = (name, o) => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.sfx(name, o); };
+  const show3 = (name, ...a) => { if (scene3) scene3[name](...a); };
+  const readScene = () => ({
+    state, scroll: mountainScroll || 0, biome: biomeIndex, phase: skyPhase, shake: screenShake,
+    obstacles: obstacles || [], flyers, gems: gemCoins, powerups,
+    dino: { y: state === 'idle' || charY === undefined ? GROUND_Y : charY, vy: charVY || 0, jumping: state !== 'idle' && !!isJumping,
+      jumps: jumpsUsed, duck: ducking, squash: landSquash, tier: state === 'running' ? comboTier() : 0, shield: shieldActive },
+  });
+  const dress = () => { if (stage.shown && typeof ArcadeAudio !== 'undefined') ArcadeAudio.scene('sp' + biomeIndex); };
 
   // DOM refs
   let hpEl, wordEl, zhEl, scoreEl;
@@ -207,6 +220,13 @@ const SpellingGame = (() => {
     for (let i = 0; i < 40; i++) {
       starSeed.push({ x: (i * 137.5 + 23) % CANVAS_W, y: (i * 73.3 + 11) % (GROUND_Y - 30), s: i % 3 === 0 ? 2 : 1 });
     }
+
+    const box = canvas.parentElement;
+    stage = typeof SpellingArt !== 'undefined' && SpellingArt.ok
+      ? PlaneStage.mount('spelling', { box, host: box, zone: document.getElementById('zone-spelling'),
+        onChange(sc) { scene3 = sc; }, onHide() { ArcadeAudio.quiet(); } })
+      : { set() {}, show() {}, shown: false };
+    stage.set('sp', () => SpellingArt.open(readScene));
 
     // Initial render (show background behind start screen)
     frameCount = 0;
@@ -321,6 +341,7 @@ const SpellingGame = (() => {
     lastTime = 0;
     gameTime = 0;
     biomeIndex = 0;
+    dress();
     powerups = [];
     nextPowerupAt = (8 + Math.random() * 6) * 60;
     shieldActive = false;
@@ -434,6 +455,7 @@ const SpellingGame = (() => {
 
   // Called by app.js when the zone becomes visible again
   function onShow() {
+    if (stage && !stage.shown) { stage.show(); dress(); }
     if (state === 'running' && paused) {
       paused = false;
       lastTime = 0;
@@ -473,13 +495,15 @@ const SpellingGame = (() => {
         isJumping = false;
         jumpsUsed = 0;
         landSquash = 6; // squash on landing
+        snd('sp_land');
+        show3('land');
       }
     }
     if (landSquash > 0) landSquash -= dt;
 
     // Sky day-cycle eases toward the phase for the current progress
     const targetPhase = Math.min(3, (wordsCompleted / WORDS_TO_WIN) * 3.6);
-    skyPhase += (targetPhase - skyPhase) * 0.015 * dt;
+    skyPhase = phaseHold !== null ? phaseHold : skyPhase + (targetPhase - skyPhase) * 0.015 * dt;
 
     // Combo transformation trail: tier scales with the streak length
     const cTier = comboTier();
@@ -597,7 +621,8 @@ const SpellingGame = (() => {
         gemCoinsCollected++;
         GameEngine.addGems(1);
         gemsEarnedThisRound += 1;
-        SoundManager.playCorrect();
+        snd('sp_gem');
+        show3('gem', g);
         for (let j = 0; j < 8; j++) {
           particles.push({
             x: g.x, y: g.y,
@@ -681,7 +706,8 @@ const SpellingGame = (() => {
     } else if (kind === 'slow') {
       slowT = SLOWMO_DURATION;
     }
-    SoundManager.playCorrect();
+    snd('sp_power');
+    show3('power', kind);
     collectEffects.push({
       letter: POWERUP_LABEL[kind], small: true,
       x: CHAR_X + 60, y: charY - 95, life: 40,
@@ -712,6 +738,8 @@ const SpellingGame = (() => {
         f.hit = true;
         if (ducking) {
           // Dodged! Small whoosh particles overhead.
+          snd('sp_whoosh');
+          show3('dodge');
           for (let j = 0; j < 6; j++) {
             particles.push({
               x: f.x, y: f.y + f.h,
@@ -772,6 +800,8 @@ const SpellingGame = (() => {
     isJumping = true;
     jumpsUsed++;
     charVY = isDouble ? JUMP_VEL * 0.88 : JUMP_VEL;
+    snd(isDouble ? 'sp_jump2' : 'sp_jump');
+    show3('jump', isDouble);
     if (isDouble) {
       // Air-ring puff for the double jump
       for (let i = 0; i < 10; i++) {
@@ -797,7 +827,8 @@ const SpellingGame = (() => {
   function collectLetter(obs) {
     letterIndex++;
     combo++;
-    SoundManager.playCorrect();
+    snd('sp_letter', { step: letterIndex });
+    show3('collect', obs);
 
     // Combo popup from ×2 up
     if (combo >= 2) {
@@ -837,6 +868,8 @@ const SpellingGame = (() => {
     if (shieldActive) {
       // Shield absorbs the hit: no HP loss, combo preserved, consumed once
       shieldActive = false;
+      snd('sp_shield');
+      show3('shield');
       for (let i = 0; i < 12; i++) {
         const a = (Math.PI * 2 * i) / 12;
         particles.push({
@@ -855,7 +888,8 @@ const SpellingGame = (() => {
     hp--;
     combo = 0;
     damageThisWord = true;
-    SoundManager.playWrong();
+    snd('sp_hurt');
+    show3('hurt', obs);
     screenShake = 10;
     damageFlash = 1;
 
@@ -879,6 +913,8 @@ const SpellingGame = (() => {
     wordsCompleted++;
     hp = Math.min(hp + HP_REWARD, MAX_HP);
     wordCompleteFlash = 1;
+    snd('sp_word');
+    show3('word');
 
     // XP reward (with buff)
     let xp = XP_PER_WORD;
@@ -922,6 +958,7 @@ const SpellingGame = (() => {
     if (newBiomeIndex !== biomeIndex) {
       biomeIndex = newBiomeIndex;
       const biome = BIOMES[biomeIndex];
+      dress();
       if (biome.toast) GameEngine.showToast(biome.toast, 'info');
     }
 
@@ -958,7 +995,8 @@ const SpellingGame = (() => {
     }
     GameEngine.addGems(gems);
     gemsEarnedThisRound += gems;
-    SoundManager.playQuestComplete();
+    snd('ar_win');
+    show3('win');
 
     document.getElementById('sp-complete-words').textContent = wordsCompleted;
     // Show the true payout for the round (per-word gems + round bonus)
@@ -974,6 +1012,8 @@ const SpellingGame = (() => {
 
   function gameOver() {
     state = 'gameover';
+    snd('ar_over');
+    show3('over');
 
     document.getElementById('sp-final-words').textContent = wordsCompleted;
     gameoverScreen.style.display = 'flex';
@@ -1000,6 +1040,11 @@ const SpellingGame = (() => {
     }
     idleFrame++;
     // Slow gentle bounce: period ~180 frames (~3 seconds at 60fps)
+    if (scene3) {
+      ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+      idleAnimId = requestAnimationFrame(idleLoop);
+      return;
+    }
     const bounce = Math.sin(idleFrame * 0.035) * 6;
     drawSky();
     drawStars();
@@ -1018,45 +1063,13 @@ const SpellingGame = (() => {
     ctx.save();
     ctx.translate(sx, sy);
 
-    drawSky();
-    drawStars();
-    drawMountains(mountainScroll);
-    drawCloudsScene();
-
-    // Flyers (behind character/ground foreground elements, at head height)
-    for (let i = 0; i < flyers.length; i++) {
-      if (!flyers[i].hit) drawFlyer(flyers[i]);
+    if (scene3) {
+      // The scene shows the world; this canvas keeps the letters and everything that must stay flat
+      ctx.clearRect(-20, -20, CANVAS_W + 40, CANVAS_H + 40);
+      for (const o of obstacles) if (!o.hit) drawObstacleLetter(o);
+    } else {
+      drawWorld();
     }
-
-    // Obstacles
-    for (let i = 0; i < obstacles.length; i++) {
-      if (!obstacles[i].hit) drawObstacle(obstacles[i]);
-    }
-
-    // Floating gem coins
-    ctx.font = '22px serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (let i = 0; i < gemCoins.length; i++) {
-      const g = gemCoins[i];
-      ctx.fillText('💎', g.x, g.y + Math.sin(g.bob) * 5);
-    }
-
-    // Floating power-ups
-    for (let i = 0; i < powerups.length; i++) {
-      const p = powerups[i];
-      drawPowerupPickup(p);
-    }
-
-    // Combo transformation aura (drawn behind the character)
-    const tier = comboTier();
-    if (tier >= 1) drawComboAura(tier);
-
-    // Character
-    drawCharacterAt(CHAR_X, charY, runFrame, isJumping, ducking);
-
-    // Ground (draw after character feet for proper layering)
-    drawGround(groundScroll);
 
     // Particles
     for (let i = 0; i < particles.length; i++) {
@@ -1110,6 +1123,49 @@ const SpellingGame = (() => {
 
     // Active-effect HUD (top-right of the canvas, unaffected by screen shake)
     drawPowerupHud();
+  }
+
+  // The 2D picture: sky, country, everything on the track, the runner
+  function drawWorld() {
+    drawSky();
+    drawStars();
+    drawMountains(mountainScroll);
+    drawCloudsScene();
+
+    // Flyers (behind character/ground foreground elements, at head height)
+    for (let i = 0; i < flyers.length; i++) {
+      if (!flyers[i].hit) drawFlyer(flyers[i]);
+    }
+
+    // Obstacles
+    for (let i = 0; i < obstacles.length; i++) {
+      if (!obstacles[i].hit) drawObstacle(obstacles[i]);
+    }
+
+    // Floating gem coins
+    ctx.font = '22px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let i = 0; i < gemCoins.length; i++) {
+      const g = gemCoins[i];
+      ctx.fillText('💎', g.x, g.y + Math.sin(g.bob) * 5);
+    }
+
+    // Floating power-ups
+    for (let i = 0; i < powerups.length; i++) {
+      const p = powerups[i];
+      drawPowerupPickup(p);
+    }
+
+    // Combo transformation aura (drawn behind the character)
+    const tier = comboTier();
+    if (tier >= 1) drawComboAura(tier);
+
+    // Character
+    drawCharacterAt(CHAR_X, charY, runFrame, isJumping, ducking);
+
+    // Ground (draw after character feet for proper layering)
+    drawGround(groundScroll);
   }
 
   // Interpolated sky palette for the current phase of the day cycle
@@ -1412,6 +1468,13 @@ const SpellingGame = (() => {
         break;
     }
 
+    ctx.restore();
+    drawObstacleLetter(obs);
+  }
+
+  function drawObstacleLetter(obs) {
+    const x = obs.x, y = GROUND_Y - obs.h;
+    ctx.save();
     // Letter shadow
     ctx.font = 'bold 18px "Press Start 2P", monospace';
     ctx.textAlign = 'center';
@@ -1573,6 +1636,8 @@ const SpellingGame = (() => {
 
   // ===== TEST HOOKS (do not affect normal play) =====
   window.__spTest = {
+    art: () => scene3,
+    set: o => { if (o.scroll) mountainScroll += o.scroll; if (o.biome !== undefined) biomeIndex = o.biome; if (o.phase !== undefined) phaseHold = o.phase; if (o.hp) hp = o.hp; if (o.combo !== undefined) combo = o.combo; if (o.shield) shieldActive = true; if (o.duck !== undefined) setDucking(o.duck); },
     state: () => ({
       playing: state === 'running',
       letterIndex,
@@ -1610,8 +1675,8 @@ const SpellingGame = (() => {
       takeDamage({ x: CHAR_X, w: 30, h: 40, letter: '#', isCorrect: false, hit: false });
     },
     give: kind => activatePowerup(kind),
-    spawnFlyer: () => {
-      flyers.push({ x: CHAR_X + 40, w: 34, h: 26, y: GROUND_Y - 54, hit: false });
+    spawnFlyer: x => {
+      flyers.push({ x: x || CHAR_X + 40, w: 34, h: 26, y: GROUND_Y - 54, hit: false });
     },
     setDuck: on => setDucking(on),
     start: d => {

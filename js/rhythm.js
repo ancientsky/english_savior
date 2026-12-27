@@ -71,6 +71,22 @@ const RhythmGame = (() => {
     return GROOVE_FEEL[s.groove] || GROOVE_FEEL.pop;
   }
 
+  // The 3D concert (js/rhythm-art.js). scene3 = null → the plain gradient stage in draw(), same rules.
+  let stage3 = null, scene3 = null;
+  const snd = (name, o) => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.sfx(name, o); };
+  const active = () => { const z = document.getElementById('zone-rhythm'); return !!z && z.classList.contains('active'); };
+  const modelled = w => ArcadeItems.has(w.e, w.w);   // no little model for this word → its emoji is drawn as before
+  const singing = () => wordSpans.find(sp => !sp.cleared) || wordSpans[wordSpans.length - 1];
+  function readScene() {
+    const w = playing && singing();
+    return { playing, beat: playing ? Math.max(0, now()) / (60000 / songTempo(song)) : 0, combo: stats && playing ? stats.combo : 0,
+      gauge: song ? gauge : 60, song: songIndex, word: w && modelled(w.word) ? { e: w.word.e, w: w.word.w } : null };
+  }
+  // Between songs the hall plays its own tune; a preview is quiet because the words are being spoken
+  function lobby(ms) {
+    setTimeout(() => { if (!playing && active() && !els.preview.classList.contains('open') && typeof ArcadeAudio !== 'undefined') ArcadeAudio.scene('rh'); }, ms || 0);
+  }
+
   let canvas = null, ctx = null, rafId = null;
   let els = {};
   let audioCtx = null;
@@ -387,6 +403,7 @@ const RhythmGame = (() => {
     n.verdict = verdict;
     const y = laneY(n.lane);
     judgeSound(verdict, n.stressed);
+    if (scene3) scene3.hit(verdict, n.stressed, y);
     gauge = Math.max(0, Math.min(100, gauge + (GAUGE_DELTA[verdict] || 0)));
     if (verdict === 'perfect') {
       stats.perfect++; stats.score += 100; stats.combo++;
@@ -440,7 +457,9 @@ const RhythmGame = (() => {
     stopBand();
     GameEngine.setDeferLevelUp(false);
     GameEngine.flushPendingLevelUps();
-    blip(300, 90, 'sawtooth', 0.16, 0.7);
+    snd('rh_fail');
+    if (scene3) scene3.fail();
+    lobby(2200);
     showFailed();
   }
 
@@ -482,7 +501,9 @@ const RhythmGame = (() => {
 
     GameEngine.setDeferLevelUp(false);
     GameEngine.flushPendingLevelUps();
-    if (clear) SoundManager.playQuestComplete();
+    if (clear) { snd('rh_cheer'); snd('ar_win'); }
+    if (scene3 && clear) scene3.win(fc);
+    lobby(clear ? 3600 : 1200);
     showDone({ acc, rank, fc, gems, first, clear });
   }
 
@@ -532,6 +553,7 @@ const RhythmGame = (() => {
     if (!bAnnounced && bSectionT > 0 && t >= bSectionT - LEAD_MS) {
       bAnnounced = true;
       sectionFlash = 1.4;
+      if (scene3) scene3.section();
     }
     sectionFlash = Math.max(0, sectionFlash - dt);
 
@@ -561,14 +583,18 @@ const RhythmGame = (() => {
     const g = ctx.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, heat > 0.5 ? `rgb(${27 + heat * 28},${18 + heat * 4},${54 + heat * 12})` : '#1b1236');
     g.addColorStop(1, heat > 0.5 ? `rgb(${58 + heat * 34},${31 + heat * 8},${92 + heat * 16})` : '#3a1f5c');
-    ctx.fillStyle = g;
-    ctx.fillRect(-20, -20, W + 40, H + 40);
+    if (scene3) {
+      ctx.clearRect(-20, -20, W + 40, H + 40);
+    } else {
+      ctx.fillStyle = g;
+      ctx.fillRect(-20, -20, W + 40, H + 40);
+    }
 
     // lanes
     const rows = lanes === 1 ? [{ y: laneY(0), lane: 0 }]
                              : [{ y: LANE_HI, lane: 1 }, { y: LANE_LO, lane: 0 }];
     rows.forEach(r => {
-      ctx.fillStyle = 'rgba(255,255,255,.06)';
+      ctx.fillStyle = scene3 ? 'rgba(18,8,44,.46)' : 'rgba(255,255,255,.06)';
       roundRect(0, r.y - 40, W, 80, 0);
       ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,.14)';
@@ -677,7 +703,9 @@ const RhythmGame = (() => {
     // the word being sung right now
     const cur = wordSpans.find(sp => !sp.cleared) || wordSpans[wordSpans.length - 1];
     if (cur) {
-      drawEmoji(cur.word.e, 62, 42, 34);
+      if (scene3) { ctx.fillStyle = 'rgba(18,8,44,.5)'; const m = modelled(cur.word) ? 86 : 30; roundRect(m, 10, 232 - m, 56, m > 80 ? 12 : 28); ctx.fill(); }
+      if (!scene3 || !modelled(cur.word)) drawEmoji(cur.word.e, 62, 42, 34);
+      if (scene3) { ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 5; }
       ctx.textAlign = 'left';
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 22px system-ui, sans-serif';
@@ -688,6 +716,7 @@ const RhythmGame = (() => {
       ctx.fillStyle = 'rgba(255,255,255,.7)';
       ctx.font = '14px system-ui, sans-serif';
       ctx.fillText(cur.word.zh, 92, 56);
+      ctx.shadowBlur = 0;
     }
 
     // Combo sits bottom-right, clear of the HUD chips that float over the
@@ -730,7 +759,7 @@ const RhythmGame = (() => {
       ctx.restore();
     }
 
-    drawDancer(t, beat);
+    if (!scene3) drawDancer(t, beat);
     drawGauge();
 
     // 3-2-1 during the lead-in, so nobody is dropped straight into a beat
@@ -962,6 +991,7 @@ const RhythmGame = (() => {
     root.querySelector('#rh-preview-back').addEventListener('click', () => {
       clearPreviewTimers();
       els.preview.classList.remove('open');
+      lobby();
       openSongs();
     });
     return true;
@@ -981,6 +1011,7 @@ const RhythmGame = (() => {
   // rather not wait.
   function openPreview(i) {
     clearPreviewTimers();
+    if (!playing && typeof MusicManager !== 'undefined') MusicManager.stop();
     previewIndex = i;
     const s = RHYTHM_SONGS[i];
     els.previewSub.textContent = `${s.e} ${s.name}　${DIFFS[difficulty].label}`;
@@ -1140,6 +1171,12 @@ const RhythmGame = (() => {
   function init() {
     loadSave();
     if (!buildShell()) return;
+    const box = canvas.parentElement;
+    stage3 = typeof RhythmArt !== 'undefined' && RhythmArt.ok
+      ? PlaneStage.mount('rhythm', { box, host: box, zone: document.getElementById('zone-rhythm'),
+        onChange(sc) { scene3 = sc; if (!song) ctx.clearRect(0, 0, W, H); } })
+      : { set() {}, show() {}, shown: false };
+    stage3.set('rh', () => RhythmArt.open(readScene));
     renderDiffRow(els.diffRow);
     renderKeys();
     renderHUD();
@@ -1156,6 +1193,7 @@ const RhythmGame = (() => {
         failed: !playing && !!song && notes.some(n => !n.judged),
       }),
       start: i => startSong(i),
+      art: () => scene3,
       preview: i => openPreview(i),
       setGauge: v => { gauge = v; },
       // Play the whole chart perfectly by judging every note on the beat.
@@ -1173,6 +1211,8 @@ const RhythmGame = (() => {
   function onShow() {
     if (!canvas) return;
     fitCanvas();
+    stage3.show();
+    lobby(60);
     if (song) ensureLoop();
   }
 

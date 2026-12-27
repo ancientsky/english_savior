@@ -70,6 +70,33 @@ const ListeningGame = (() => {
 
     // Wizard click = replay audio
     els.wizard.addEventListener('click', replayAudio);
+
+    const box = wrap();
+    stage3 = typeof ListeningArt !== 'undefined' && ListeningArt.ok
+      ? PlaneStage.mount('listening', { box, host: box, zone: document.getElementById('zone-listening'),
+        onChange(sc) { scene3 = sc; }, onHide() { ArcadeAudio.quiet(); } })
+      : { set() {}, show() {}, shown: false };
+    stage3.set('ls', () => ListeningArt.open(readScene));
+  }
+
+  // ----- the 3D classroom (js/listening-art.js); scene3 = null → the emoji wizard, same rules -----
+  let stage3 = null, scene3 = null;
+  const snd = (name, o) => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.sfx(name, o); };
+  const show3 = (name, ...a) => { if (scene3) scene3[name](...a); };
+  const wrap = () => els.wizard.closest('.ls-game-wrapper');
+  // middle of an element, in CSS px inside the game box
+  function spot(el) {
+    const r = el.getBoundingClientRect(), b = wrap().getBoundingClientRect();
+    return { x: r.left - b.left + r.width / 2, y: r.top - b.top + r.height / 2, left: r.left - b.left, top: r.top - b.top, w: r.width, h: r.height };
+  }
+  function readScene() {
+    const box = wrap(), s = spot(els.startScreen.style.display === 'none' ? els.wizard : els.startScreen.querySelector('.ls-start-wizard'));
+    return { w: box.clientWidth, h: box.clientHeight, box: { x: s.left, y: s.top, w: s.w, h: s.h } };
+  }
+  function onShow() {
+    if (!stage3 || stage3.shown) return;
+    stage3.show();
+    if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.scene('ls');
   }
 
   function startGame() {
@@ -111,6 +138,8 @@ const ListeningGame = (() => {
     pickCards();
     renderCards();
 
+    snd('ls_deal');
+    show3('deal');
     // Deal animation: after a small delay, add 'dealt' class
     const cardEls = els.cardsContainer.querySelectorAll('.ls-card');
     setTimeout(() => {
@@ -211,6 +240,7 @@ const ListeningGame = (() => {
 
     els.wizard.classList.add('casting');
     setTimeout(() => els.wizard.classList.remove('casting'), 600);
+    show3('speak');
 
     TTSManager.speak(word.word, 'en-US', 0.85);
   }
@@ -278,7 +308,8 @@ const ListeningGame = (() => {
       cardEls[index].classList.add('correct');
       disableAllCards();
       showFeedback('correct', '正確！✨');
-      SoundManager.playCorrect();
+      snd('ls_right');
+      show3('right', spot(cardEls[index]));
 
       correctCount++;
       const config = DIFF_CONFIG[difficulty];
@@ -328,7 +359,8 @@ const ListeningGame = (() => {
         return;
       }
 
-      SoundManager.playWrong();
+      snd('wz_wrong');
+      show3('wrong', spot(cardEls[index]));
       lives--;
       updateHUD();
 
@@ -367,7 +399,8 @@ const ListeningGame = (() => {
       return;
     }
 
-    SoundManager.playWrong();
+    snd('wz_wrong');
+    show3('wrong', null);
     lives--;
     updateHUD();
 
@@ -413,9 +446,12 @@ const ListeningGame = (() => {
 
       els.completeGems.textContent = totalGems + GEMS_BONUS_COMPLETE;
       els.completeScreen.style.display = 'flex';
-      SoundManager.playQuestComplete();
+      snd('ar_win');
+      show3('win');
     } else {
       // Game over
+      snd('ar_over');
+      show3('over');
       els.gameoverWords.textContent = correctCount;
       els.gameoverReward.textContent = totalGems > 0 ? `已獲得 ${totalGems} 💎` : '';
       els.gameoverScreen.style.display = 'flex';
@@ -450,5 +486,5 @@ const ListeningGame = (() => {
     els.feedback.className = 'ls-feedback';
   }
 
-  return { init };
+  return { init, onShow };
 })();

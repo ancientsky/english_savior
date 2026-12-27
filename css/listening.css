@@ -443,3 +443,25 @@
   .ls-start-screen h3 { font-size: 14px; }
   .ls-start-screen .ls-start-wizard { font-size: 48px; }
 }
+
+/* ===== 3D classroom up (js/listening-art.js): the wizard button becomes the gap he stands in ===== */
+.ls-game-wrapper .ps-art { border-radius: 10px; }
+.ls-game-wrapper.has-art .ls-hud { background: rgba(14, 8, 40, 0.62); }
+.ls-game-wrapper.has-art .ls-wizard { font-size: 0; width: 200px; height: 190px; filter: none; animation: none; }
+.ls-game-wrapper.has-art .ls-game-area { padding-top: 34px; gap: 14px; }
+.ls-game-wrapper.has-art .ls-replay-hint { color: #f0e4ff; background: rgba(20, 10, 50, 0.6); padding: 3px 12px; border-radius: 10px; }
+.ls-game-wrapper.has-art .ls-feedback { text-shadow: 0 1px 4px #000, 0 0 10px rgba(0, 0, 0, 0.8); }
+.ls-game-wrapper.has-art .ls-start-screen { background: linear-gradient(rgba(16, 8, 44, 0.05) 45%, rgba(16, 8, 44, 0.8) 62%); text-shadow: 0 1px 4px #000; }
+.ls-game-wrapper.has-art .ls-start-screen .ls-start-wizard { font-size: 0; height: 210px; width: 200px; animation: none; }
+.ls-game-wrapper.has-art .ls-start-screen .ls-instructions { color: #e8e0f8; line-height: 1.35; }
+.ls-game-wrapper.has-art .ls-gameover-screen,
+.ls-game-wrapper.has-art .ls-complete-screen { background: rgba(14, 8, 40, 0.66); }
+@media (max-width: 640px) {
+  .ls-game-wrapper.has-art .ls-wizard { width: 170px; height: 150px; }
+  .ls-game-wrapper.has-art .ls-start-screen .ls-start-wizard { height: 150px; }
+}
+.ls-game-wrapper.has-art .ls-start-screen h3 { color: #ffe9a8; }
+.ls-game-wrapper.has-art .ls-game-area { background: linear-gradient(rgba(16, 8, 44, 0) 210px, rgba(16, 8, 44, 0.6) 300px); min-height: 420px; }
+
+/* the picture lies behind everything in the box */
+.ls-game-wrapper.can-art > .ls-hud, .ls-game-wrapper.can-art > .ls-game-area { position: relative; z-index: 1; }

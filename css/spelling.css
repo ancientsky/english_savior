@@ -252,3 +252,12 @@
   .sp-start-screen h3 { font-size: 16px; }
   .sp-letter { padding: 1px 4px; min-width: 18px; font-size: 12px; }
 }
+
+/* 3D stage up: the overlays let the country behind them show through */
+.sp-canvas-container.has-art .sp-start-screen,
+.sp-canvas-container.has-art .sp-gameover-screen,
+.sp-canvas-container.has-art .sp-complete-screen {
+  background: radial-gradient(ellipse at center, rgba(10, 12, 40, .74) 30%, rgba(10, 12, 40, .3));
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .8);
+}
+.sp-canvas-container.has-art .sp-start-screen .sp-instructions { color: #e8ecf8; }
