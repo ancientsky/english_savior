@@ -15,7 +15,7 @@ const ZoneLoader = (() => {
     data/vocab data/vocab2 data/grammar data/grammar2 data/video data/empire data/empire2 data/rpg data/rpg2 data/rpg3 data/rpg4
     data/sky data/sky-play data/pets data/detective data/detective2 data/detective3 data/detective4 data/fishing data/wizard data/rhythm
     data/alchemy data/order data/order2 data/order3 data/relic data/relic-cards data/relic-puz data/relic2 data/relic-cards2 data/relic-puz2
-    data/relic3 data/relic-cards3 data/relic-puz3 data/relic4 data/relic-cards4 data/relic-puz4 data/relic-voice data/candy
+    data/relic3 data/relic-cards3 data/relic-puz3 data/relic4 data/relic-cards4 data/relic-puz4 data/relic5 data/relic-cards5 data/relic-puz5 data/relic-voice data/candy
     sky-loader relic-audio sky-audio sky-mood sky-mark sky-art sky-probe sky-avatar sky-play sky
     relic-art tower-art tower-audio tower rpg-cast rpg-art rpg-audio rpg fish-items fish-catch fish-art
     plane-stage arcade-items arcade-items2 candy-items sling-art spelling-art wizard-art rhythm-art listening-art candy-art
@@ -53,7 +53,7 @@ const ZoneLoader = (() => {
     detective: `data/detective data/detective2 data/detective3 data/detective4 ${DOLLS} detective-set detective-art detective-audio detective`,
     fishing: `data/fishing ${DOLLS} fish-items fish-catch fish-art fish-audio fishing`,
     sky: `${WORDS} ${GRAMMAR} ${TALK} data/sky data/sky-play vendor/three.min sky-loader relic-audio sky-audio sky-mood sky-mark sky-art sky-probe sky-avatar sky-play sky`,
-    relic: `data/relic data/relic-cards data/relic-puz data/relic2 data/relic-cards2 data/relic-puz2 data/relic3 data/relic-cards3 data/relic-puz3 data/relic4 data/relic-cards4 data/relic-puz4 data/relic-voice ${ART} relic-puzzles relic`,
+    relic: `data/relic data/relic-cards data/relic-puz data/relic2 data/relic-cards2 data/relic-puz2 data/relic3 data/relic-cards3 data/relic-puz3 data/relic4 data/relic-cards4 data/relic-puz4 data/relic5 data/relic-cards5 data/relic-puz5 data/relic-voice ${ART} relic-puzzles relic`,
   };
   const SHEETS = { hub3d: 'plane-stage', sky: 'sky sky-play fullscreen' };
 

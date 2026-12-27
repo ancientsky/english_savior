@@ -130,7 +130,7 @@ const RelicGame = (() => {
     // What one heat level adds, by region.no: [enemy life %, enemy damage %].
     // The further regions already sit close to the edge at base heat, so the same
     // step there would be a wall instead of a challenge.
-    const HEAT_STEP = [[15, 10], [12, 8], [8, 5], [7, 4], [4, 3], [3, 2], [4, 3], [3, 2], [3, 2], [3, 2], [3, 2], [3, 2]];
+    const HEAT_STEP = [[15, 10], [12, 8], [8, 5], [7, 4], [4, 3], [3, 2], [4, 3], [3, 2], [3, 2], [3, 2], [3, 2], [3, 2], [4, 3], [4, 3], [3, 2]];
     const heatStep = no => HEAT_STEP[Math.max(1, Math.min(no || 1, HEAT_STEP.length)) - 1];
     function newBattle(o) {
       const heat = o.heat || 0, step = heatStep(o.regionNo);
@@ -497,7 +497,7 @@ const RelicGame = (() => {
     }
 
     /* ----- encounters & offers ----- */
-    const HP_BUDGET = [38, 58, 66, 84, 84, 90, 100, 104, 108, 114, 118, 124]; // by region.no
+    const HP_BUDGET = [38, 58, 66, 84, 84, 90, 100, 104, 108, 114, 118, 124, 130, 136, 142]; // by region.no
     function encounter(region, floor, kind, rng) {
       if (kind === 'boss') return [region.boss];
       if (kind === 'elite') return [pick(rng, region.elites)];
@@ -547,7 +547,7 @@ const RelicGame = (() => {
     const starterDeck = () => CARDS().filter(c => c.rarity === 'starter').map(c => ({ id: c.id, up: false }));
     // The far regions hit far harder, but every run starts from the same ten
     // plain cards; a veteran sets out with some of them refined and more life.
-    const VETERAN = [[0, 0], [0, 0], [0, 0], [2, 4], [6, 14], [10, 24], [10, 48, 2], [10, 62, 2], [10, 78, 3], [10, 114, 3, 3], [10, 150, 4, 4], [10, 160, 4, 4]]; // [refined cards, extra life, relics, fine cards] by region.no
+    const VETERAN = [[0, 0], [0, 0], [0, 0], [2, 4], [6, 14], [10, 24], [10, 48, 2], [10, 62, 2], [10, 78, 3], [10, 114, 3, 3], [10, 150, 4, 4], [10, 160, 4, 4], [10, 240, 5, 6], [10, 240, 5, 6], [10, 335, 6, 8]]; // [refined cards, extra life, relics, fine cards] by region.no
     function outfit(region, seed = 0) {
       const [ups, hp, gifts = 0, finds = 0] = VETERAN[Math.min(region.no, VETERAN.length) - 1];
       const deck = starterDeck();
@@ -555,7 +555,7 @@ const RelicGame = (() => {
       const rng = makeRng(hashSeed(seed, region.id, 'outfit')), relics = [];
       const skip = RELICS().filter(r => r.fx && r.fx.maxHp).map(r => r.id); // its life would have to be paid out here too
       for (let i = 0; i < gifts; i++) { const id = offerRelic(relics, rng, skip); if (id) relics.push(id); }
-      // the last three also carry a few fine cards home from the region before
+      // those from the tenth on also carry a few fine cards home from the region before
       if (finds) offerCards(REGIONS()[region.no - 2] || region, finds, rng, { rarity: ['rare', 'epic'] }).forEach(id => deck.push({ id, up: false }));
       return { deck, max: HERO_HP + hp, relics, finds };
     }
@@ -745,12 +745,26 @@ const RelicGame = (() => {
     buffalo: '<path d="M50 26C40 14 22 26 16 34C8 32 6 18 12 8C0 16 -2 44 16 48C28 50 36 42 42 38H58C64 42 72 50 84 48C102 44 100 16 88 8C94 18 92 32 84 34C78 26 60 14 50 26Z"/><path d="M20 52l12-4 2 10zM80 52l-12-4-2 10z"/><path d="M34 40H66L70 58L62 84C58 94 42 94 38 84L30 58Z"/><path d="M42 82a3 3 0 1 0 .1 0M58 82a3 3 0 1 0 .1 0" fill="#000" fill-opacity=".7"/>',
     hyena: '<path d="M22 30C8 22 8 4 20 2C32 4 36 14 36 22ZM78 30C92 22 92 4 80 2C68 4 64 14 64 22Z"/><path d="M42 18L45 4L50 14L55 4L58 18Z"/><path d="M50 14C68 14 78 26 76 42C74 56 64 60 62 72C60 84 56 90 50 90S40 84 38 72C36 60 26 56 24 42C22 26 32 14 50 14Z"/><path d="M44 72h12l-6 8z" fill="#000" fill-opacity=".7"/><path d="M34 58a2 2 0 1 0 .1 0M66 58a2 2 0 1 0 .1 0M30 50a2 2 0 1 0 .1 0M70 50a2 2 0 1 0 .1 0M44 22a2 2 0 1 0 .1 0M56 22a2 2 0 1 0 .1 0" fill="#000" fill-opacity=".5"/>',
   });
+  Object.assign(BODIES, {
+    stag: '<path d="M42 34C30 30 20 22 18 4L24 14L28 2L32 18C36 24 42 26 46 30ZM58 34C70 30 80 22 82 4L76 14L72 2L68 18C64 24 58 26 54 30Z"/><path d="M24 24L6 16L14 28L4 34L30 32ZM76 24L94 16L86 28L96 34L70 32Z"/><path d="M34 42L16 38Q20 52 36 50ZM66 42L84 38Q80 52 64 50Z"/><path d="M50 28C62 28 68 36 66 48L60 72C59 82 56 86 50 86S41 82 40 72L34 48C32 36 38 28 50 28Z"/><path d="M44 76h12l-6 7z" fill="#000" fill-opacity=".65"/><path d="M50 34V66M44 40l6 6 6-6" fill="none" stroke="#000" stroke-opacity=".4" stroke-width="2"/><path d="M22 98C24 86 32 76 40 74L50 90L60 74C68 76 76 86 78 98Z"/>',
+    horse: '<path d="M34 20L30 0L46 12L54 12L70 0L66 20C76 34 72 50 66 62L62 84C60 94 56 97 50 97S40 94 38 84L34 62C28 50 24 34 34 20Z"/><path d="M50 6C60 14 60 28 54 42L50 52L46 42C40 28 40 14 50 6Z" fill="#000" fill-opacity=".45"/><path d="M30 24C16 40 16 62 26 84C28 68 32 58 34 50ZM70 24C84 40 84 62 74 84C72 68 68 58 66 50Z"/><path d="M44 84a2.500 3 0 1 0 .1 0M56 84a2.500 3 0 1 0 .1 0" fill="#000" fill-opacity=".7"/><path d="M36 70H64" fill="none" stroke-width="3"/>',
+    fish: '<path d="M50 2C56 12 58 18 62 24C74 30 82 42 82 54L98 72L78 68C74 82 62 92 50 94C38 92 26 82 22 68L2 72L18 54C18 42 26 30 38 24C42 18 44 12 50 2Z"/><path d="M28 62Q50 50 72 62Q66 82 50 84Q34 82 28 62Z" fill="#000" fill-opacity=".72"/><path d="M30 62l5 10 5-13 5 12 5-14 5 14 5-12 5 13 5-10Q50 50 30 62ZM36 78l5-8 4 11 5-9 5 9 4-11 5 8Q50 88 36 78Z" fill="#fff" fill-opacity=".9" stroke="none"/><path d="M22 44l8 3M20 51l9 2M78 44l-8 3M80 51l-9 2" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="2.200"/>',
+    angler: '<path d="M50 26C74 26 90 42 90 62C90 82 72 96 50 96S10 82 10 62C10 42 26 26 50 26Z"/><path d="M12 48L0 38L4 62ZM88 48L100 38L96 62Z"/><path d="M48 28C46 12 56 2 70 8" fill="none" stroke-width="3.500" stroke-linecap="round"/><circle cx="74" cy="12" r="7"/><path d="M18 62Q50 48 82 62Q76 90 50 90T18 62Z" fill="#000" fill-opacity=".75"/><path d="M20 62l6 18 6-23 6 20 6-23 6 22 6-22 6 23 6-20 6 23 6-18Q50 48 20 62ZM30 84l5-12 5 15 5-12 5 13 5-13 5 12 5-15 5 12Q50 96 30 84Z" fill="#fff" fill-opacity=".85" stroke="none"/>',
+    ray: '<path d="M50 14C56 14 60 18 62 24C76 30 90 42 99 62C84 58 72 62 62 72C58 78 54 82 50 84C46 82 42 78 38 72C28 62 16 58 1 62C10 42 24 30 38 24C40 18 44 14 50 14Z"/><path d="M42 16C38 10 36 6 38 2M58 16C62 10 64 6 62 2" fill="none" stroke-width="4" stroke-linecap="round"/><path d="M50 82C52 90 46 94 50 100" fill="none" stroke-width="3" stroke-linecap="round"/><path d="M50 30V76M34 36Q22 46 14 54M66 36Q78 46 86 54M40 50h20M42 58h16" fill="none" stroke="#000" stroke-opacity=".4" stroke-width="2"/>',
+    crab: '<path d="M22 42C8 40 2 26 10 10C12 18 16 20 20 20C20 12 24 6 30 4C36 18 34 32 28 42ZM78 42C92 40 98 26 90 10C88 18 84 20 80 20C80 12 76 6 70 4C64 18 66 32 72 42Z"/><path d="M42 44V32M58 44V32" fill="none" stroke-width="4"/><circle cx="42" cy="30" r="6"/><circle cx="58" cy="30" r="6"/><path d="M50 40C74 40 90 50 88 62C86 78 70 86 50 86S14 78 12 62C10 50 26 40 50 40Z"/><path d="M14 66L2 78L6 90M20 76L10 90L16 98M86 66L98 78L94 90M80 76L90 90L84 98" fill="none" stroke-width="5" stroke-linecap="round"/><path d="M28 52Q50 44 72 52M24 62Q50 54 76 62M40 74Q50 80 60 74" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="2.600" stroke-linecap="round"/>',
+    eagle: '<path d="M50 8C70 8 80 22 78 38L90 62L78 60L82 78L70 74L68 92L50 98L32 92L30 74L18 78L22 60L10 62L22 38C20 22 30 8 50 8Z"/><path d="M36 28L50 34L64 28M34 32L46 40M66 32L54 40" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="3"/><path d="M42 42Q50 36 58 42L56 58Q54 68 50 74Q46 68 44 58Z" fill="#ffd98a"/><path d="M44 52Q50 56 56 52" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="2"/><path d="M34 76l6 8M50 80v8M66 76l-6 8" fill="none" stroke="#000" stroke-opacity=".4" stroke-width="2"/>',
+    wolf: '<path d="M22 40L16 2L40 22Q50 18 60 22L84 2L78 40L92 54L78 58L84 74L68 72L58 92L50 97L42 92L32 72L16 74L22 58L8 54Z"/><path d="M24 14L36 26L28 34ZM76 14L64 26L72 34Z" fill="#000" fill-opacity=".5"/><path d="M50 40L58 62L56 80Q50 86 44 80L42 62Z" fill="#000" fill-opacity=".25"/><path d="M44 74h12l-6 8z" fill="#000" fill-opacity=".75"/><path d="M50 22V40M30 60l8 4M70 60l-8 4" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="2.200"/>',
+    dolmen: '<path d="M10 4H90L94 20L86 28H14L6 20Z"/><path d="M16 28H40L42 90H12ZM60 28H84L88 90H58Z"/><path d="M40 34H60V66L50 76L40 66Z"/><path d="M27 48a5 5 0 1 1-5 5a9 9 0 0 1 14-7M73 48a5 5 0 1 0 5 5a9 9 0 0 0-14-7M20 14h60" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="2.600"/><path d="M8 90H46V97H6ZM54 90H92L94 97H54Z"/>',
+    leviathan: '<path d="M50 14L42 0L36 14L22 2L22 20L4 16L14 32L0 42L16 46L8 62L24 58ZM50 14L58 0L64 14L78 2L78 20L96 16L86 32L100 42L84 46L92 62L76 58Z"/><path d="M50 10C70 10 80 24 78 42C76 56 68 64 64 76C62 88 58 96 50 97S38 88 36 76C32 64 24 56 22 42C20 24 30 10 50 10Z"/><path d="M34 66Q50 58 66 66L60 86Q50 92 40 86Z" fill="#000" fill-opacity=".72"/><path d="M36 66l4 11 4-13 6 12 6-12 4 13 4-11Q50 58 36 66ZM42 86l3-8 5 9 5-9 3 8Q50 91 42 86Z" fill="#fff" fill-opacity=".9" stroke="none"/><path d="M50 16V50M42 24l8 6 8-6M40 34l10 7 10-7" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="2.200"/>',
+  });
   const EYES = { golem: [[45, 26], [55, 26]], beetle: [[45, 25], [55, 25]], serpent: [[43, 19], [57, 19]], feline: [[41, 36], [59, 36]],
     wraith: [[44, 34], [56, 34]], idol: [[39, 40], [61, 40]], automaton: [[45, 22], [55, 22]], bird: [[52, 22]],
     ram: [[42, 38], [58, 38]], knight: [[45, 36], [55, 36]], squid: [[41, 46], [59, 46]],
     oni: [[40, 38], [60, 38]], elephant: [[37, 38], [63, 38]], monkey: [[42, 37], [58, 37]], peacock: [[46, 37], [54, 37]],
     harlequin: [[41, 43], [59, 43]], turtle: [[45, 14], [55, 14]], crocodile: [[37, 17], [63, 17]], moai: [[37, 37], [63, 37]], tiki: [[38, 38], [62, 38]],
-    lion: [[39, 40], [61, 40]], lioness: [[38, 42], [62, 42]], phantom: [[41, 38], [59, 38]], buffalo: [[40, 55], [60, 55]], hyena: [[39, 40], [61, 40]] };
+    lion: [[39, 40], [61, 40]], lioness: [[38, 42], [62, 42]], phantom: [[41, 38], [59, 38]], buffalo: [[40, 55], [60, 55]], hyena: [[39, 40], [61, 40]],
+    stag: [[41, 46], [59, 46]], horse: [[36, 40], [64, 40]], fish: [[37, 42], [63, 42]], angler: [[32, 45], [68, 45]], ray: [[43, 24], [57, 24]], crab: [[42, 30], [58, 30]],
+    eagle: [[40, 38], [60, 38]], wolf: [[37, 48], [63, 48]], dolmen: [[45, 46], [55, 46]], leviathan: [[37, 42], [63, 42]] };
   function medallion(look) {
     const l = look || {}, u = 'rlm' + (++svgSeq);
     const c1 = safeHex(l.c1), c2 = safeHex(l.c2), glow = safeHex(l.glow);
@@ -1005,6 +1019,72 @@ const RelicGame = (() => {
         <path d="M352 560L370 258C372 246 428 246 430 258L448 560Z" fill="${url('t')}"/><path d="M412 248C424 250 429 252 430 258L448 560H418C424 440 420 330 412 248Z" fill="#2a1634" opacity=".42"/>${Array.from({ length: 25 }, (_, i) => { const y = 272 + i * 11.5, w = 30 + i * 0.72 + 1; return `<path d="M${(400 - w).toFixed(1)} ${y}Q400 ${y + 6} ${(400 + w).toFixed(1)} ${y}" fill="none" stroke="#3a2230" stroke-width="1.600" opacity=".6"/>`; }).join('')}<g fill="#ffd796">${[0, 1, 2, 3].map(i => `<path d="M${370 + i * 15} 292l7.500 -12 7.500 12v6l-7.500 -12 -7.500 12z"/>`).join('')}</g><g fill="#3a1f34">${[0, 1, 2, 3].map(i => `<path d="M${370 + i * 15} 308l7.500 -12 7.500 12v6l-7.500 -12 -7.500 12z"/>`).join('')}</g></g>
         <g class="rl-v3"><g fill="#170d26">${baobab}</g><path d="M12 6h78v10H12z" fill="#2a1420"/>${cloth}${grass}</g>`, 'rl-vista');
     }
+    if (id === 'steppe') {
+      const r = Engine.makeRng(131);
+      let grass = '', tufts = '', silk = '';
+      for (let i = 0; i < 220; i++) { const x = r() * 800, h = 26 + r() * 62, b = 14 + r() * 26; grass += `<path d="M${x.toFixed(0)} 604Q${(x + b * 0.2).toFixed(0)} ${(604 - h * 0.6).toFixed(0)} ${(x + b).toFixed(0)} ${(604 - h).toFixed(0)}L${(x + 5).toFixed(0)} 604Z" fill="${['#3f8f63', '#2c6f56', '#7dbb74', '#1f5548'][i % 4]}"/>`; }
+      for (let i = 0; i < 90; i++) { const x = r() * 800, y = 420 + r() * 150; tufts += `<path d="M${x.toFixed(0)} ${y.toFixed(0)}l5 -${(7 + r() * 9).toFixed(0)}l1 ${(7 + r() * 5).toFixed(0)}l5 -8l-2 10z" opacity="${(0.25 + r() * 0.5).toFixed(2)}"/>`; }
+      const cloud = (x, y, s, o) => `<g transform="translate(${x} ${y}) scale(${s})" opacity="${o || 1}"><path d="M-130 24C-150 4 -122 -14 -98 -8C-92 -40 -44 -50 -24 -26C-6 -58 50 -52 56 -18C84 -30 120 -10 108 12C140 10 150 28 128 32H-112C-122 32 -128 30 -130 24Z" fill="${url('c')}"/><path d="M-104 32C-60 20 -10 28 30 20C70 14 110 20 128 32Z" fill="#9cc4e2" opacity=".7"/></g>`;
+      const ger = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><ellipse cy="4" rx="118" ry="12" fill="#1d4a3c" opacity=".45"/><path d="M-104 0V-52H104V0Z" fill="${url('f')}"/><path d="M-110 -50C-84 -92 -40 -112 -18 -118H18C40 -112 84 -92 110 -50Z" fill="#fbf6ea"/><path d="M20 -118C42 -112 84 -92 110 -50H62C54 -82 36 -104 20 -118Z" fill="#b9c6d2" opacity=".7"/><path d="M-20 -124h40v9h-40z" fill="#c8622a"/><path d="M-104 -58H104V-46H-104Z" fill="#2f6fb0"/><path d="M-100 -52${Array.from({ length: 20 }, (_, i) => `l5 ${i % 2 ? 5 : -5}`).join('')}" stroke="#f4d58a" stroke-width="2" fill="none"/><path d="M-26 0V-54H26V0Z" fill="#8f3a18"/><path d="M-21 0V-49H-2V0ZM2 0V-49H21V0Z" fill="#e5772c"/><path d="M-12 -32l5 7-5 7-5-7zM12 -32l5 7-5 7-5-7z" fill="#ffe09a"/><path d="M-104 -20H-28M28 -20H104" stroke="#cdbf9f" stroke-width="3"/><path d="M-70 -86L-86 -8M70 -86L86 -8M-46 -102L-52 -58M46 -102L52 -58" stroke="#b59a68" stroke-width="2"/></g>`;
+      const tug = (x, y, s, c) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-3 0V-206H3V0Z" fill="#5a3420"/><path d="M0 -252L9 -226L0 -210L-9 -226Z" fill="#f0c04a"/><path d="M-16 -226Q0 -204 16 -226L11 -206H-11Z" fill="#d8a23a"/><path d="M-19 -206H19L13 -197H-13Z" fill="#c8402a"/><path d="M-17 -198C-24 -168 -14 -142 -20 -108C-12 -122 -8 -120 -8 -100C-2 -120 4 -118 8 -96C10 -120 18 -120 24 -104C20 -140 28 -166 17 -198Z" fill="${c}"/><path d="M-8 -196V-130M2 -196V-122M10 -196V-134" stroke="#8fa2b4" stroke-width="1.500" opacity=".6"/></g>`;
+      for (let i = 0; i < 9; i++) silk += `<path d="M${628 + i * 14} ${430 - i * 3}C${640 + i * 15} ${412 - i * 2} ${662 + i * 14} ${436 - i * 5} ${690 + i * 12} ${404 - i * 6}L${686 + i * 12} ${418 - i * 6}C${660 + i * 14} ${448 - i * 4} ${642 + i * 14} ${426} ${630 + i * 14} ${440 - i * 3}Z" fill="${['#2f7fd0', '#5aa8ec', '#1f5fa8'][i % 3]}" opacity=".9"/>`;
+      const horse = (x, y, s, f) => `<path transform="translate(${x} ${y}) scale(${f ? -s : s} ${s})" d="M-34 0L-30 -24C-38 -30 -38 -40 -30 -44C-14 -50 6 -46 16 -48L28 -66L26 -72L32 -70L46 -60L44 -54L34 -54L26 -36L22 -24L24 0H19L15 -22L-12 -22L-20 -14L-18 0H-23L-26 -14L-29 0ZM-32 -42C-46 -40 -46 -26 -44 -14C-40 -22 -38 -28 -32 -32Z"/>`;
+      const eagle = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 4C-10 -8 -30 -14 -56 -8L-66 -2L-54 -2L-62 5L-48 2L-52 9L-36 5C-22 6 -12 10 -6 14L0 24L6 14C12 10 22 6 36 5L52 9L48 2L62 5L54 -2L66 -2L56 -8C30 -14 10 -8 0 4Z"/>`;
+      return svgEl('0 0 800 600', `<defs>${g('s', [[0, '#0f55a8'], [.4, '#3b96dc'], [.7, '#a6dcf2'], [1, '#e8f8f4']])}${g('c', [[0, '#ffffff'], [.7, '#eaf5fc'], [1, '#bcdaee']])}${g('m', [[0, '#eef6fb'], [.4, '#8fb0cc'], [1, '#5e8fa8']])}${g('h', [[0, '#7cc27c'], [1, '#3a8a68']])}${g('n', [[0, '#5fb073'], [1, '#1d5a48']])}${g('f', [[0, '#e8e0cc'], [1, '#c3b89c']])}${g('w', [[0, '#ffffff'], [.55, '#e3f1fb'], [1, '#8fc0e4', .5]])}
+        ${rg('g', [[0, '#ffffff', .9], [.4, '#d5efff', .4], [1, '#d5efff', 0]])}</defs>
+        <rect width="800" height="600" fill="${url('s')}"/><circle cx="400" cy="190" r="260" fill="${url('g')}"/>
+        <g class="rl-v1">${cloud(120, 90, 1.05, .9)}${cloud(690, 118, 1.15, .95)}${cloud(250, 268, .8, .8)}${cloud(590, 270, .75, .85)}
+        <g transform="translate(400 186) scale(1.12)"><path d="M-66 -18L-84 -112L-32 -64Q0 -76 32 -64L84 -112L66 -18L108 16L78 24L96 58L58 58L36 94L16 118H-16L-36 94L-58 58L-96 58L-78 24L-108 16Z" fill="${url('w')}"/><path d="M-70 -86L-42 -56L-58 -34ZM70 -86L42 -56L58 -34Z" fill="#4c93cc"/><path d="M-50 -4L-16 14L-22 24Q-44 20 -50 -4ZM50 -4L16 14L22 24Q44 20 50 -4Z" fill="#1c5c9e"/><path d="M-34 8L-20 16M34 8L20 16" stroke="#fff3b0" stroke-width="5" stroke-linecap="round"/><path d="M0 -58L10 -10L22 40L18 84Q0 100 -18 84L-22 40L-10 -10Z" fill="#a9d2ee" opacity=".7"/><path d="M-15 76H15L6 92H-6Z" fill="#1c4c84"/><path d="M0 92v12M0 104q-10 10 -20 0M0 104q10 10 20 0" stroke="#1c4c84" stroke-width="3" fill="none"/></g></g>
+        <path d="M0 400L70 344L130 378L210 326L290 380L360 350L430 384L520 330L610 382L690 336L800 384V470H0Z" fill="${url('m')}"/>
+        <g class="rl-v2"><path d="M0 420C120 372 240 398 370 410S640 372 800 408V600H0Z" fill="${url('h')}"/><g fill="#24423c">${horse(214, 424, .52)}${horse(262, 430, .44)}${horse(546, 424, .46, 1)}</g><path d="M0 474C160 432 300 450 440 462S690 440 800 466V600H0Z" fill="${url('n')}"/><g fill="#a8dc9a">${tufts}</g>${ger(172, 486, .6)}</g>
+        ${ger(400, 540, 1.02)}
+        <g class="rl-v3">${tug(268, 560, 1.25, '#fbfdff')}${tug(532, 560, 1.25, '#24303e')}<g fill="#7f8c94"><path d="M590 548L612 500L640 470L668 440L694 470L724 498L752 548Z"/><path d="M596 540h34l8-22h-30zM640 540h40l-6-24h-30zM688 540h48l-14-24h-38zM622 510h36l4-22h-24zM668 510h40l-14-24h-26zM648 480h36l-16-32z" fill="#a4b0b6"/></g><path d="M666 442V372" stroke="#5a3420" stroke-width="5"/>${silk}${grass}</g><g fill="#1d3550">${eagle(566, 86, .9)}${eagle(236, 160, .5)}</g>`, 'rl-vista');
+    }
+    if (id === 'celtic') {
+      const r = Engine.makeRng(142);
+      let rain = '', heath = '', wisps = '';
+      for (let i = 0; i < 90; i++) { const x = r() * 840, y = r() * 560, l = 14 + r() * 26; rain += `<path d="M${x.toFixed(0)} ${y.toFixed(0)}l${(-l * 0.22).toFixed(1)} ${l.toFixed(0)}" opacity="${(0.12 + r() * 0.3).toFixed(2)}"/>`; }
+      for (let i = 0; i < 190; i++) { const x = r() * 800, d = Math.abs(x - 400) / 400, y = 604 - r() * (30 + d * 74); heath += `<path d="M${x.toFixed(0)} 606L${(x + 4).toFixed(0)} ${y.toFixed(0)}L${(x + 7).toFixed(0)} 606Z" fill="${['#27573f', '#1b4234', '#3d7a4c'][i % 3]}"/>` + (i % 2 ? `<circle cx="${(x + 4).toFixed(0)}" cy="${(y - 1).toFixed(0)}" r="${(2.5 + r() * 3).toFixed(1)}" fill="${['#a86fb8', '#c98fd0', '#7f4f97'][i % 3]}"/>` : ''); }
+      const spiral = (n, k) => { let d = 'M0 0'; for (let i = 1; i <= n * 14; i++) { const a = i / 14 * Math.PI * 2, q = a * k; d += `L${(Math.cos(a) * q).toFixed(1)} ${(Math.sin(a) * q).toFixed(1)}`; } return d; };
+      const stone = (x, y, s, f, m) => `<g transform="translate(${x} ${y}) scale(${m ? -s : s} ${s})"><path d="M-34 0L-40 -96L-32 -168L-14 -186L16 -182L34 -160L38 -80L32 0Z" fill="${f}"/><path d="M10 -182L34 -160L38 -80L32 0H12C20 -60 20 -124 10 -182Z" fill="#0f1620" opacity=".42"/><path d="M-32 -168L-14 -186L16 -182L34 -160C14 -166 -12 -168 -32 -150Z" fill="#4d8a55" opacity=".85"/></g>`;
+      for (const [x, y, s] of [[156, 448, 1], [262, 392, .6], [646, 430, .9], [566, 380, .5], [92, 360, .5], [724, 350, .6]]) wisps += `<g transform="translate(${x} ${y}) scale(${s})"><circle r="52" fill="${url('w')}"/><path d="M0 -20C12 -6 10 10 0 12C-10 10 -12 -4 0 -20Z" fill="#eafff0"/></g>`;
+      const crow = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d="M-30 -10Q-16 -20 -4 -4L6 -8L14 -4L6 0Q16 -14 34 -14Q26 -8 24 -2L16 0L14 6L4 8L-10 16L-6 6Q-14 0 -22 0Z"/>`;
+      const knot = `<path d="M-44 -132q11 -14 22 0t22 0t22 0t22 0M-44 -132q11 14 22 0t22 0t22 0t22 0M-40 78q10 -13 20 0t20 0t20 0t20 0M-40 78q10 13 20 0t20 0t20 0t20 0" fill="none" stroke="#a8ffcf" stroke-width="3" opacity=".8"/>`;
+      return svgEl('0 0 800 600', `<defs>${g('s', [[0, '#1c1c34'], [.38, '#474668'], [.66, '#8a7f9e'], [.84, '#c2b6bd'], [1, '#d9d2cc']])}${g('m', [[0, '#5e5c80'], [1, '#8d879f']])}${g('l', [[0, '#8f92a6'], [.3, '#39465a'], [1, '#101a28']])}${g('p', [[0, '#8b94a0'], [.5, '#5a6472'], [1, '#2b333f']])}${g('q', [[0, '#6d7488'], [1, '#434a5c']])}${g('n', [[0, '#3f7d52'], [1, '#12332c']])}${g('f', [[0, '#dfe3ea', 0], [.5, '#dfe3ea', .62], [1, '#dfe3ea', 0]])}
+        ${rg('g', [[0, '#f4f0ff', .85], [.35, '#c9bfe6', .4], [1, '#c9bfe6', 0]])}${rg('w', [[0, '#d8ffe6', .95], [.25, '#7dffb8', .5], [1, '#5dffaa', 0]])}</defs>
+        <rect width="800" height="600" fill="${url('s')}"/><circle cx="400" cy="170" r="270" fill="${url('g')}"/><circle cx="400" cy="140" r="52" fill="#f1ecf8" opacity=".75"/><path d="M0 70Q210 20 420 66T800 50V0H0ZM80 176Q250 150 400 178T760 160v18Q560 206 390 192T80 190Z" fill="#25253f" opacity=".5"/>
+        <g class="rl-v1"><path d="M0 380L110 268L190 320L290 232L380 330L470 276L590 214L690 306L800 250V460H0Z" fill="${url('m')}"/><path d="M96 330V214L104 200L112 214L120 196L130 212L138 198L146 216V262L156 274V332Z" fill="#33344e"/><path d="M118 236h9v18h-9zM116 280h9v18h-9z" fill="#c8b98a" opacity=".6"/></g>
+        <path d="M0 382H800V470H0Z" fill="${url('l')}"/><path d="M280 404h160M330 420h200M220 436h120M470 440h130" stroke="#d8d4e6" stroke-width="2" opacity=".4"/>
+        <g class="rl-v2"><path d="M0 450C120 404 230 424 400 430S690 402 800 440V600H0Z" fill="${url('n')}"/>${stone(196, 462, .74, url('q'))}${stone(286, 452, .56, url('q'), 1)}${stone(514, 452, .56, url('q'))}${stone(604, 462, .74, url('q'), 1)}<path d="M160 334L170 314H312L322 334L316 344H166Z" fill="#6d7488"/><path d="M160 334L170 314H312L322 334C270 326 210 326 160 334Z" fill="#4d8a55"/></g>
+        <rect y="392" width="800" height="110" fill="${url('f')}"/>
+        <g transform="translate(400 330)"><path d="M-74 226L-84 40L-76 -120L-50 -196L-8 -214L38 -204L70 -150L84 20L76 226Z" fill="${url('p')}"/><path d="M26 -208L38 -204L70 -150L84 20L76 226H36C50 90 48 -70 26 -208Z" fill="#0f1620" opacity=".4"/><path d="M-76 -120L-50 -196L-8 -214L38 -204L70 -150C44 -172 8 -186 -18 -178C-46 -170 -60 -140 -76 -120ZM-84 60C-70 80 -64 130 -66 226H-74Z" fill="#4d8a55" opacity=".9"/><circle cy="-30" r="150" fill="${url('w')}" opacity=".6"/><g fill="none" stroke="#a8ffcf" stroke-width="4.500" stroke-linecap="round" stroke-linejoin="round"><path transform="translate(0 -72) rotate(90)" d="${spiral(2.5, 2.1)}"/><path transform="translate(-34 -10) rotate(-30)" d="${spiral(2.5, 2.1)}"/><path transform="translate(34 -10) rotate(210)" d="${spiral(2.5, 2.1)}"/><circle cy="-32" r="80" stroke-width="2.500" opacity=".7"/></g>${knot}</g>
+        ${stone(66, 600, 1.7, url('p'))}${stone(740, 604, 1.8, url('p'), 1)}
+        <g class="rl-v3">${heath}${wisps}<g fill="#0c0f1a">${crow(312, 96, 1)}${crow(524, 116, .8)}${crow(752, 262, 1.3)}</g></g><rect y="500" width="800" height="90" fill="${url('f')}" opacity=".6"/><g stroke="#e6ecff" stroke-width="1.500">${rain}</g>`, 'rl-vista');
+    }
+    if (id === 'abyss') {
+      const r = Engine.makeRng(153);
+      let bub = '', kelp = '', coral = '', caust = '', mosaic = '';
+      for (let i = 0; i < 80; i++) { const x = r() * 800, y = r() * 560, q = 1.5 + r() * r() * 9; bub += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${q.toFixed(1)}" opacity="${(0.25 + r() * 0.5).toFixed(2)}"/>`; }
+      for (const [x, h, s] of [[20, 360, 1], [58, 280, -1], [96, 210, 1], [712, 230, -1], [748, 320, 1], [786, 390, -1]]) { let d = `M${x} 604`, l = ''; for (let i = 1; i <= 8; i++) { const y = 604 - h * i / 8, w = 14 * s * (i % 2 ? 1 : -1); d += `Q${x + w} ${(y + h / 16).toFixed(0)} ${x} ${y.toFixed(0)}`; l += `<path d="M${x} ${y.toFixed(0)}q${w * 2} -6 ${w * 2.6} -26q${-w * 2} 4 ${-w * 2.6} 26z"/>`; } kelp += `<path d="${d}" fill="none" stroke="#0f5a4a" stroke-width="5"/><g fill="${x % 4 ? '#15705a' : '#0f5a4a'}">${l}</g>`; }
+      const fanCoral = (x, y, s, c) => { let q = ''; for (let i = -4; i <= 4; i++) q += `<path d="M0 0Q${i * 5} -34 ${i * 15} ${-74 + Math.abs(i) * 7}M${i * 7} ${-42 + Math.abs(i) * 2}q${i < 0 ? -10 : 10} -10 ${i < 0 ? -8 : 8} -24"/>`; return `<g transform="translate(${x} ${y}) scale(${s})" fill="none" stroke="${c}" stroke-width="6" stroke-linecap="round">${q}</g>`; };
+      coral = fanCoral(150, 566, 1, '#e8577a') + fanCoral(238, 584, .7, '#ff9a5e') + fanCoral(640, 570, 1.05, '#ff7f66') + fanCoral(560, 588, .66, '#c65ad0') + fanCoral(690, 592, .7, '#ffc05e');
+      const col = (x, y, h, w, cut) => `<path d="M${x - w} ${y}V${y - h}L${x - w * 0.4} ${y - h - cut}L${x + w * 0.2} ${y - h + 4}L${x + w} ${y - h - cut * 0.6}V${y}Z" fill="${url('p')}"/><path d="M${x - w * 0.55} ${y}V${y - h + 4}M${x - w * 0.1} ${y}V${y - h + 8}M${x + w * 0.4} ${y}V${y - h + 4}" stroke="#1d5f74" stroke-width="3" opacity=".6"/><path d="M${x - w - 8} ${y}h${w * 2 + 16}v-13h${-w * 2 - 16}z" fill="#a9d6d0"/>`;
+      const cap = (x, y, w) => `<path d="M${x - w} ${y}h${w * 2}v-10h${-w * 2}zM${x - w - 10} ${y - 10}h${w * 2 + 20}l5 -14h${-w * 2 - 30}z" fill="#b5ded6"/>`;
+      const jelly = (x, y, s, c) => `<g transform="translate(${x} ${y}) scale(${s})"><circle r="78" fill="${url(c)}"/><path d="M-32 6C-36 -34 -14 -46 0 -46S36 -34 32 6Q24 0 16 6Q8 0 0 6Q-8 0 -16 6Q-24 0 -32 6Z" fill="${c === 'j' ? '#ffb3e6' : '#a8fff0'}" opacity=".85"/><path d="M-18 -6C-20 -26 -8 -34 0 -34" stroke="#fff" stroke-width="3" fill="none" opacity=".7"/><path d="M-22 8q-8 22 0 40t-4 36M-8 8q8 24 0 46t4 36M8 8q-8 22 0 42t-3 34M22 8q8 20 0 38t5 32" fill="none" stroke="${c === 'j' ? '#ff9ade' : '#7dffe6'}" stroke-width="2.600" opacity=".8"/></g>`;
+      for (let i = 0; i < 16; i++) { const x = i * 52 - 10; caust += `<path d="M${x} ${(496 + (i % 3) * 22).toFixed(0)}q24 -14 48 0q-8 18 -30 16q-22 0 -18 -16z"/>`; }
+      for (let i = 0; i < 24; i++) { const a = i * 15 * Math.PI / 180; mosaic += `<path transform="translate(${(400 + Math.cos(a) * 152).toFixed(0)} ${(560 + Math.sin(a) * 27).toFixed(0)})" d="M-7 0q7 -9 14 0q-7 5 -14 0z" fill="${['#ff8f7a', '#f6e3b8', '#2fb5ae'][i % 3]}"/>`; }
+      const ray = (x, w, t, o) => `<path d="M${x} -10h${w}l${t + w * 1.6} 560h${-w * 3.4}z" fill="${url('r')}" opacity="${o}"/>`;
+      const fishes = (x, y, s) => Array.from({ length: 11 }, (_, i) => `<path transform="translate(${(x + (i % 4) * 26 * s + (i > 5 ? 12 : 0)).toFixed(0)} ${(y + Math.floor(i / 4) * 15 * s + (i % 3) * 5).toFixed(0)}) scale(${s})" d="M-10 0Q0 -7 9 0L15 -5V5L9 0Q0 7 -10 0Z"/>`).join('');
+      return svgEl('0 0 800 600', `<defs>${g('s', [[0, '#5fe0dc'], [.14, '#1f9fb8'], [.45, '#0c4f86'], [.8, '#0a2a5c'], [1, '#0c2348']])}${g('p', [[0, '#cdeee4'], [.4, '#6fb2b8'], [1, '#1f5c78']])}${g('q', [[0, '#2f7f9c'], [1, '#123f68']])}${g('t', [[0, '#ffe9a6'], [.4, '#d9983a'], [1, '#6a4a2c']])}${g('r', [[0, '#d6fff4', .7], [.6, '#8ff0ea', .16], [1, '#8ff0ea', 0]])}${g('d', [[0, '#e6dcb4'], [.5, '#7fa8a0'], [1, '#2a5670']])}
+        ${rg('g', [[0, '#eafff6', .95], [.35, '#7df0e6', .45], [1, '#7df0e6', 0]])}${rg('j', [[0, '#ff9ade', .6], [1, '#ff9ade', 0]])}${rg('k', [[0, '#7dffe6', .55], [1, '#7dffe6', 0]])}</defs>
+        <rect width="800" height="600" fill="${url('s')}"/><ellipse cx="400" cy="0" rx="380" ry="210" fill="${url('g')}"/>${ray(330, 40, 60, .9)}${ray(210, 30, -120, .6)}${ray(480, 34, 160, .7)}${ray(90, 22, -140, .4)}${ray(620, 24, 190, .45)}
+        <g class="rl-v1"><path d="M520 214C560 176 640 166 706 186C736 170 758 150 786 154C778 172 772 180 776 194C782 208 790 216 794 230C768 230 750 214 730 206C690 238 640 252 590 246L574 270L566 244C546 238 530 228 520 214Z" fill="#0b3f74" opacity=".85"/><path d="M526 220C560 236 610 240 660 228" stroke="#3f8fb8" stroke-width="2.500" fill="none" opacity=".6"/><g fill="#9fe8e0" opacity=".7">${fishes(96, 226, .9)}${fishes(600, 330, .7)}</g></g>
+        <g class="rl-v2"><path d="M0 520V396H36V356H76V330H112V372H156V410H214V380H250V440H300V520ZM500 520V430H548V376H588V400H640V350H676V322H716V362H760V392H800V520Z" fill="${url('q')}"/><path d="M548 376L568 352L588 376ZM76 330L94 306L112 330Z" fill="#2f7f9c"/></g>
+        <path d="M0 512C160 494 280 500 400 502S660 494 800 510V600H0Z" fill="${url('d')}"/><g fill="none" stroke="#eafff0" stroke-width="2.500" opacity=".4">${caust}</g>
+        ${col(196, 536, 246, 25, 20)}${col(604, 536, 246, 25, -4)}${cap(604, 292, 29)}${col(284, 520, 170, 18, 16)}${col(516, 520, 212, 18, 0)}${cap(516, 310, 21)}
+        <g><ellipse cx="400" cy="560" rx="176" ry="34" fill="#c9bf98" opacity=".55"/>${mosaic}<path d="M340 552L350 506H450L460 552ZM330 562h140v-14H330z" fill="${url('p')}"/><path d="M392 512V196H408V512Z" fill="${url('t')}"/><path d="M400 62L418 106L409 104V204H391V104L382 106ZM330 96L346 142L338 140C338 182 360 196 392 198V216C346 214 320 188 320 140L312 142ZM470 96L488 142L480 140C480 188 454 214 408 216V198C440 196 462 182 462 140L454 142Z" fill="${url('t')}"/><path d="M400 62L418 106L409 104V204H403Z" fill="#7a5226" opacity=".5"/><path d="M380 222h40v14h-40zM384 300h32v8h-32zM384 420h32v8h-32z" fill="#ffe9a6"/><circle cx="400" cy="208" r="13" fill="#7dfff0" stroke="#ffe9a6" stroke-width="3"/></g>
+        <g class="rl-v3">${jelly(252, 170, .95, 'j')}${jelly(560, 126, .7, 'k')}${jelly(690, 420, .6, 'j')}${jelly(122, 372, .55, 'k')}${coral}${kelp}</g><g fill="none" stroke="#e6fffb" stroke-width="1.600">${bub}</g>`, 'rl-vista');
+    }
     return svgEl('0 0 800 600', `<defs>${g('s', [[0, '#160c1c'], [.35, '#5a2a2c'], [.68, '#d07a3c'], [.85, '#f5c679'], [1, '#f8dca0']])}${g('a', [[0, '#e0a35a'], [1, '#8a4f28']])}${g('d', [[0, '#8f5227'], [1, '#4a2714']])}${g('e', [[0, '#4a2614'], [1, '#160b08']])}
       ${rg('g', [[0, '#fff4cf', 1], [.2, '#ffd98a', .7], [1, '#ff9a4a', 0]])}</defs>
       <rect width="800" height="600" fill="${url('s')}"/><circle cx="470" cy="352" r="270" fill="${url('g')}"/><circle cx="470" cy="352" r="42" fill="#ffd98c"/>
@@ -1026,7 +1106,7 @@ const RelicGame = (() => {
      3. SHELL — save, stage layers, scopes, wrappers around the other modules
      ================================================================ */
   const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const NO_ZH = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
+  const NO_ZH = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五'];
   let speed = 1;            // __relicTest.fast() shortens every wait
   let save = null;
   let el = {};              // stage layers
@@ -1069,7 +1149,7 @@ const RelicGame = (() => {
     if (!Engine.pathValid(Engine.makeMap(seed, region.id), path)) return null;
     const deck = Array.isArray(r.deck) ? r.deck.filter(c => c && cardDef(c.id)).slice(0, 80).map(c => ({ id: c.id, up: !!c.up })) : [];
     if (!deck.some(c => cardDef(c.id).kind === 'attack')) return null;
-    const max = clampInt(r.max, 10, 200, HERO_HP);
+    const max = clampInt(r.max, 10, 999, HERO_HP); // far above any kit: a cap within reach would cost life on every reload
     const st = r.stat || {};
     return { region: region.id, heat: clampInt(r.heat, 0, 3, 0), seed, path, max, hp: clampInt(r.hp, 1, max, max),
       gold: clampInt(r.gold, 0, 9999, 0), deck, relics: strList(r.relics, id => !!relicDef(id)), pend: cleanPend(r.pend),
@@ -1694,7 +1774,7 @@ const RelicGame = (() => {
     else relics.append(icon('scarab'));
     relics.append(h('em', '', r.relics.length));
     el.top.replaceChildren(
-      h('div', 'rl-top-place', h('strong', '', regionDef(r.region).name), h('small', '', `第 ${floorNow(r)} / ${FLOORS} 層` + (r.heat ? `・試煉 ${r.heat}` : ''))),
+      h('div', 'rl-top-place' + (r.max > 99 ? ' is-tight' : ''), h('strong', '', regionDef(r.region).name), h('small', '', `第 ${floorNow(r)} / ${FLOORS} 層` + (r.heat ? `・試煉 ${r.heat}` : ''))),
       h('div', 'rl-top-stat is-hp', icon('heart'), h('span', '', `${r.hp}/${r.max}`)),
       h('div', 'rl-top-stat is-gold', icon('coin'), h('span', '', r.gold)),
       h('span', 'rl-top-gap'), relics,
@@ -1716,7 +1796,7 @@ const RelicGame = (() => {
   }
 
   /* ================= title ================= */
-  const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'];
   const HEAT_ZH = ['原始路線', '試煉一', '試煉二', '試煉三'];
   function renderTitle() {
     go('title');
@@ -1737,6 +1817,7 @@ const RelicGame = (() => {
     // travel further; on a wide stage they hang side by side as narrow banners and the
     // one in focus opens into a picture. Either way the plate in focus is `selRegion`.
     const strip = () => gates.scrollWidth > gates.clientWidth + 4;
+    const swipe = () => getComputedStyle(gates).scrollSnapType !== 'none'; // the phone layout: the plate in the middle is the chosen one
     const centreOf = p => p.offsetLeft + p.offsetWidth / 2 - gates.clientWidth / 2;
     const glide = (i, how) => { if (strip()) gates.scrollTo({ left: centreOf(gates.children[i]), behavior: reduced() ? 'auto' : how }); };
     const choose = i => { if (i === selRegion || !regions[i]) return; sfx('ui_tap'); selRegion = i; heat = 0; draw(true); };
@@ -1758,7 +1839,7 @@ const RelicGame = (() => {
       track.append(h('i', open ? '' : 'is-locked'));
     });
     gates.addEventListener('scroll', () => {
-      if (!strip()) return;
+      if (!swipe()) return;
       clearTimeout(settle);
       settle = later(130, () => {
         const x = gates.scrollLeft;
@@ -1770,8 +1851,10 @@ const RelicGame = (() => {
     function draw(load) {
       const r = regions[selRegion], open = r.no <= save.unlocked, away = run() && run().region !== r.id;
       const max = run() || !open ? 0 : Math.min(3, save.heat[r.id] || 0);
-      const slide = load === true && !strip() && !reduced() && gates.animate, was = slide ? [...gates.children].map(p => p.offsetLeft) : null;
+      const slide = load === true && !swipe() && !reduced() && gates.animate, was = slide ? [...gates.children].map(p => p.offsetLeft) : null;
       [gates, track].forEach(box => [...box.children].forEach((p, i) => p.classList.toggle('is-sel', i === selRegion)));
+      // like cards held in a fan: the nearer to the open one, the wider a banner hangs
+      [...gates.children].forEach((p, i) => p.style.setProperty('--w', Math.max(1, 1.75 - 0.15 * Math.abs(i - selRegion)).toFixed(2)));
       prev.disabled = !selRegion; onward.disabled = selRegion === regions.length - 1;
       // the row re-spaces at once; every banner then travels from where it hung to its new place
       if (slide) [...gates.children].forEach((p, i) => {
@@ -1847,6 +1930,8 @@ const RelicGame = (() => {
       }
       chips.replaceChildren(...[0, ...tiers].map(t => btn('rl-chip' + (t === tier ? ' is-on' : ''), '', () => { sfx('ui_tap'); tier = t; draw(); },
         h('b', '', t ? `${NO_ZH[t]}階` : '全部'), h('small', '', t ? `${masteredIn(t)}/${of(t).length}` : `${masteredCount()}/${total}`))));
+      const on = chips.querySelector('.is-on');
+      chips.scrollLeft = on.offsetLeft - chips.offsetLeft - chips.clientWidth / 2 + on.offsetWidth / 2;
       let any = false;
       tiers.filter(t => !tier || t === tier).forEach(t => {
         const rows = of(t).filter(c => (tab === 'done' ? mastered(c.id) : save.seenCards.includes(c.id) && !mastered(c.id)))
@@ -2794,7 +2879,8 @@ const RelicGame = (() => {
   }
 
   /* ================= puzzle chambers ================= */
-  const DATA_PUZ = ['riddle', 'plates', 'beam', 'cipher', 'scales', 'sundial', 'bridge', 'bells', 'wheels', 'abacus', 'urns', 'knots', 'oracle', 'tablet', 'scrolls', 'glyphs', 'gates', 'forge', 'chronicle', 'signs'];
+  const DATA_PUZ = ['riddle', 'plates', 'beam', 'cipher', 'scales', 'sundial', 'bridge', 'bells', 'wheels', 'abacus', 'urns', 'knots', 'oracle', 'tablet', 'scrolls', 'glyphs', 'gates', 'forge', 'chronicle', 'signs',
+    'heralds', 'looms', 'seals', 'misfit', 'rhymes', 'ledger'];
   const LATE_TIER = [2, 3, 3, 2, 3, 3, 3, 3, 3]; // chamber tier from region 4 on
   const puzzleTypes = () => (typeof RelicPuzzles !== 'undefined' && Array.isArray(RelicPuzzles.types) ? RelicPuzzles.types : [])
     .filter(t => !DATA_PUZ.includes(t) || (PUZ()[t] || []).length);
@@ -2873,6 +2959,8 @@ const RelicGame = (() => {
     }
     renderResult(false, r, { quit });
   }
+  // a third of the way, by region.no: what the end of an old journey says now that there is more road
+  const PROUD = { 9: '九境都記住了你的名字，旅程還在繼續', 12: '十二境都在傳誦你的故事，遠方還有路' };
   function renderResult(win, r, o) {
     go('result');
     GameEngine.setDeferLevelUp(true); // nothing pops over this screen; leaving it does
@@ -2891,7 +2979,7 @@ const RelicGame = (() => {
       next ? h('p', 'rl-unlock', icon('key'), `新的秘境開放：${next.name}`) : null,
       win && o.first && !r.heat && last ? h('p', 'rl-unlock is-final', icon('boss'), `${NO_ZH[region.no]}座秘境的守護者，都已倒下`) : null,
       win && o.first && !r.heat && last ? h('p', 'rl-unlock-more', '一路上的每一句話，都是你自己找回來的。') : null,
-      win && o.first && !r.heat && region.no === 9 && !last ? h('p', 'rl-unlock', icon('boss'), '九境都記住了你的名字，旅程還在繼續') : null,
+      win && o.first && !r.heat && PROUD[region.no] && !last ? h('p', 'rl-unlock', icon('boss'), PROUD[region.no]) : null,
       win && o.first && r.heat < 3 ? h('p', 'rl-unlock', icon('burn'), `${region.name}可以挑戰「${HEAT_ZH[r.heat + 1]}」了`) : null,
       r.newMaster.length ? h('div', 'rl-review', h('h4', '', `這次精通了 ${r.newMaster.length} 張`), r.newMaster.map(id => phraseRow(id))) : null,
       r.miss.length ? h('div', 'rl-review', h('h4', '', '出發前再聽一次'), r.miss.slice(-8).map(id => phraseRow(id))) : null,
