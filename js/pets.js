@@ -13,6 +13,7 @@
      11-15 are hard.
    - 圖鑑: PET_SPECIES.length-slot collection grid (caught pets show
      word/zh/level, TTS on tap; uncaught show a ??? silhouette).
+   The 3D island behind it is js/pets-art.js (presentation only; scene3 = null keeps the emoji look, same rules).
    Save: localStorage `english_savior_pets` = { collection, team, gymsBeaten }.
 */
 
@@ -109,9 +110,14 @@ const PetsGame = (() => {
     loadSave();
     buildDom(root);
     renderMain();
+    const box = root.closest('.pt-container');
+    stage3 = typeof PetsArt !== 'undefined' && PetsArt.ok
+      ? PlaneStage.mount('pets', { box, host: box, zone: document.getElementById('zone-pets'), onChange(sc) { scene3 = sc; }, onHide() { ArcadeAudio.quiet(); } })
+      : null;
     showScreen('main');
 
     window.__petsTest = {
+      art: () => scene3,
       save: () => JSON.parse(JSON.stringify(save)),
       wild: () => (wild ? { id: wild.species.id, word: wild.species.word } : null),
       forceWild: (id) => {
@@ -135,6 +141,33 @@ const PetsGame = (() => {
       screen: () => currentScreen,
       gymsCount: () => GYMS.length,
     };
+  }
+
+  // ===== The 3D island =====
+  let stage3 = null, scene3 = null, seen = null, dexPet = null;
+  const face = {};         // which two pets the battle shows: { enemy, player }
+  const snd = (name, o) => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.sfx(name, o); };
+  const show3 = (name, ...a) => { if (scene3) scene3[name](...a); };
+  const petView = (id) => { const s = speciesById(id); return s && { word: s.word, emoji: s.emoji, type: s.type }; };
+  function view3() {
+    if (currentScreen === 'encounter') return { mode: 'wild', pet: seen, type: seen && seen.type };
+    if (currentScreen === 'battle') return { mode: 'battle', gym: face.gym, type: face.enemy && face.type, enemy: face.enemy, player: face.player };
+    return { mode: 'main', team: save.team.map(petView).filter(Boolean), pet: currentScreen === 'dex' ? dexPet : null };
+  }
+  function readScene() {
+    const box = els.screens.main.closest('.pt-container'), b = box.getBoundingClientRect();
+    const g = els.screens[currentScreen].querySelector('.pt-gap, .pt-encounter-card, .pt-battle-stage'), r = (g || box).getBoundingClientRect();
+    return { w: box.clientWidth, h: box.clientHeight, box: { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height }, view: view3() };
+  }
+  function syncScene() {
+    if (!stage3 || !stage3.shown) return;
+    const v = view3();
+    stage3.set(PetsArt.region(v), () => PetsArt.open(readScene));
+    if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.scene(v.mode === 'battle' ? (v.gym ? 'pt_gym' : 'pt_battle') : v.mode === 'wild' ? 'pt_wild' : 'pt_home');
+  }
+  function onShow() {
+    if (stage3) stage3.show();
+    syncScene();
   }
 
   // ===== Persistence =====
@@ -190,6 +223,8 @@ const PetsGame = (() => {
   function buildDom(root) {
     root.innerHTML = `
       <div class="pt-screen" id="pt-screen-main">
+        <div class="pt-gap"></div>
+        <div class="pt-side">
         <div class="pt-banner" id="pt-champion-banner" style="display:none">🏆 你已成為寵物大師！</div>
         <div class="pt-team-bar" id="pt-team-bar"></div>
         <div class="pt-menu">
@@ -198,12 +233,16 @@ const PetsGame = (() => {
           <button type="button" class="pt-menu-btn pt-dex-btn" id="pt-btn-dex">📖 寵物圖鑑</button>
         </div>
         <div class="pt-gym-badges" id="pt-gym-badges"></div>
+        </div>
       </div>
 
       <div class="pt-screen" id="pt-screen-team" style="display:none">
+        <div class="pt-gap"></div>
+        <div class="pt-side">
         <h3>👥 選擇隊伍（最多 3 隻）</h3>
         <div class="pt-team-pick" id="pt-team-pick"></div>
         <button type="button" class="pt-back-btn" id="pt-team-done">✅ 完成</button>
+        </div>
       </div>
 
       <div class="pt-screen" id="pt-screen-encounter" style="display:none">
@@ -212,8 +251,10 @@ const PetsGame = (() => {
           <div class="pt-enc-text" id="pt-enc-text"></div>
           <div class="pt-ball-row" id="pt-ball-row"></div>
         </div>
+        <div class="pt-side">
         <div class="pt-quiz" id="pt-enc-quiz"></div>
         <div class="pt-result" id="pt-enc-result" style="display:none"></div>
+        </div>
       </div>
 
       <div class="pt-screen" id="pt-screen-battle" style="display:none">
@@ -231,21 +272,29 @@ const PetsGame = (() => {
             <div class="pt-hp-text" id="pt-player-hp-text"></div>
           </div>
         </div>
+        <div class="pt-side">
         <div class="pt-battle-msg" id="pt-battle-msg"></div>
         <div class="pt-quiz" id="pt-battle-quiz"></div>
         <div class="pt-result" id="pt-battle-result" style="display:none"></div>
+        </div>
       </div>
 
       <div class="pt-screen" id="pt-screen-gyms" style="display:none">
+        <div class="pt-gap"></div>
+        <div class="pt-side">
         <h3>🏟️ 道館挑戰</h3>
         <div class="pt-gym-list" id="pt-gym-list"></div>
         <button type="button" class="pt-back-btn" id="pt-gym-back">⬅️ 返回</button>
+        </div>
       </div>
 
       <div class="pt-screen" id="pt-screen-dex" style="display:none">
+        <div class="pt-gap"></div>
+        <div class="pt-side">
         <h3>📖 寵物圖鑑 <span id="pt-dex-count"></span></h3>
         <div class="pt-dex-grid" id="pt-dex-grid"></div>
         <button type="button" class="pt-back-btn" id="pt-dex-back">⬅️ 返回</button>
+        </div>
       </div>
     `;
 
@@ -295,7 +344,9 @@ const PetsGame = (() => {
 
   function showScreen(name) {
     currentScreen = name;
-    Object.entries(els.screens).forEach(([k, el]) => { el.style.display = k === name ? 'block' : 'none'; });
+    Object.entries(els.screens).forEach(([k, el]) => { el.style.display = k === name ? '' : 'none'; });
+    if (name !== 'dex') dexPet = null;
+    syncScene();
   }
 
   // ===== Main screen =====
@@ -436,7 +487,8 @@ const PetsGame = (() => {
           : `❌ 答案是「${shortZh(quizWord.zh)}」`;
         feedback.className = 'pt-quiz-feedback ' + (isCorrect ? 'correct' : 'wrong');
         activeQuiz = null;
-        (isCorrect ? SoundManager.playCorrect : SoundManager.playWrong)();
+        snd(isCorrect ? 'pt_right' : 'pt_wrong');
+        if (isCorrect && wild) { show3('throwBall'); snd('pt_throw'); }
         if (isCorrect) GameEngine.recordWord(quizWord.word);
         setTimeout(() => onAnswer(isCorrect, quizWord), 700);
       });
@@ -476,6 +528,7 @@ const PetsGame = (() => {
 
   function startEncounter(species) {
     wild = { species };
+    seen = { word: species.word, emoji: species.emoji, type: species.type };
     catchCorrect = 0;
     els.encResult.style.display = 'none';
     els.encQuiz.style.display = 'block';
@@ -483,6 +536,7 @@ const PetsGame = (() => {
     els.encText.textContent = `野生的 ${species.word}（${species.zh}）出現了！`;
     renderBalls();
     showScreen('encounter');
+    snd('pt_rustle');
     askCatchQuestion();
   }
 
@@ -511,12 +565,14 @@ const PetsGame = (() => {
         caughtPet(wild.species);
       } else {
         els.encText.textContent = `${wild.species.word} 掙脫了球！再試一次！`;
+        show3('free'); snd('pt_free');
         askCatchQuestion();
       }
     } else if (Math.random() < 0.4) {
       fled();
     } else {
       els.encText.textContent = `${wild.species.word} 還在原地，再想想看！`;
+      show3('shy');
       askCatchQuestion();
     }
   }
@@ -524,6 +580,7 @@ const PetsGame = (() => {
   function fled() {
     const word = wild.species.word;
     wild = null; // encounter resolved — clears the test hook's wild() reading
+    show3('flee'); snd('pt_flee');
     els.encQuiz.style.display = 'none';
     els.encQuiz.innerHTML = '';
     els.encResult.style.display = 'block';
@@ -535,7 +592,7 @@ const PetsGame = (() => {
 
   function caughtPet(species) {
     wild = null; // encounter resolved — clears the test hook's wild() reading
-    SoundManager.playAchievement();
+    show3('caught'); snd('pt_caught');
     const isNew = !save.collection[species.id];
     if (isNew) {
       save.collection[species.id] = { lv: 1, exp: 0 };
@@ -599,6 +656,7 @@ const PetsGame = (() => {
       gymIdx: opts.gymIdx || 0,
       gymId: opts.gymId || null,
     };
+    face.gym = battle.gymId; face.type = enemyTeam[0].type;
     setActivePlayerStats();
     GameEngine.setDeferLevelUp(true);
     updateBattleHud();
@@ -644,6 +702,7 @@ const PetsGame = (() => {
     const enemySp = speciesById(enemy.speciesId);
     els.enemyName.textContent = `${enemySp.word} Lv.${enemy.lv}`;
     els.enemySprite.textContent = enemySp.emoji;
+    face.enemy = { id: battle.enemyIdx + enemy.speciesId, word: enemySp.word, emoji: enemySp.emoji };
     els.enemyHpFill.style.width = Math.max(0, enemy.hp / enemy.maxHp * 100) + '%';
     els.enemyHpText.textContent = `${Math.max(0, Math.round(enemy.hp))}/${enemy.maxHp}`;
 
@@ -652,6 +711,7 @@ const PetsGame = (() => {
     const entry = save.collection[playerId];
     els.playerName.textContent = `${playerSp.word} Lv.${entry.lv}`;
     els.playerSprite.textContent = playerSp.emoji;
+    face.player = { id: battle.playerIdx + playerId, word: playerSp.word, emoji: playerSp.emoji };
     els.playerHpFill.style.width = Math.max(0, battle.playerHp / battle.playerMax * 100) + '%';
     els.playerHpText.textContent = `${Math.max(0, Math.round(battle.playerHp))}/${battle.playerMax}`;
   }
@@ -676,6 +736,8 @@ const PetsGame = (() => {
     const variance = 0.85 + Math.random() * 0.3;
     const dmg = Math.max(1, Math.round(battle._activeAtk * mult * variance));
     enemy.hp -= dmg;
+    show3('attack', 'player', battle._activeType, mult > 1); snd('pt_atk_' + battle._activeType);
+    if (enemy.hp <= 0) { show3('faint', 'enemy'); snd('pt_down'); }
     els.enemySprite.classList.add('pt-hit');
     setTimeout(() => els.enemySprite.classList.remove('pt-hit'), 400);
     els.battleMsg.textContent = mult > 1 ? `💥 效果絕佳！造成 ${dmg} 傷害！` : mult < 1 ? `⚔️ 效果不太好，造成 ${dmg} 傷害。` : `⚔️ 造成 ${dmg} 傷害！`;
@@ -703,6 +765,8 @@ const PetsGame = (() => {
     const variance = 0.85 + Math.random() * 0.3;
     const dmg = Math.max(1, Math.round(enemy.atk * mult * variance));
     battle.playerHp -= dmg;
+    show3('attack', 'enemy', enemy.type, mult > 1); snd('pt_atk_' + enemy.type);
+    if (battle.playerHp <= 0) { show3('faint', 'player'); snd('pt_down'); }
     els.playerSprite.classList.add('pt-hit');
     setTimeout(() => els.playerSprite.classList.remove('pt-hit'), 400);
     els.battleMsg.textContent = `😖 對方攻擊！受到 ${dmg} 傷害！`;
@@ -763,7 +827,7 @@ const PetsGame = (() => {
     }
     GameEngine.addXP(xp);
     GameEngine.addGems(gems);
-    SoundManager.playQuestComplete();
+    show3('cheer'); snd('ar_win');
     persist();
 
     els.battleResult.style.display = 'block';
@@ -780,6 +844,7 @@ const PetsGame = (() => {
   }
 
   function defeat() {
+    show3('sad'); snd('ar_over');
     GameEngine.setDeferLevelUp(false);
     GameEngine.flushPendingLevelUps();
     els.battleQuiz.style.display = 'none';
@@ -865,6 +930,7 @@ const PetsGame = (() => {
           <span class="pt-dex-word">${sp.word}</span>
           <span class="pt-dex-zh">${sp.zh}</span>
           <span class="pt-dex-lv">Lv.${entry.lv}</span>`;
+        cell.addEventListener('click', () => { dexPet = petView(sp.id); syncScene(); });
         cell.addEventListener('click', () => TTSManager.speak(sp.word.toLowerCase(), 'en-US', 0.85));
       } else {
         cell.innerHTML = `<span class="pt-dex-emoji">❓</span><span class="pt-dex-word">???</span>`;
@@ -873,5 +939,5 @@ const PetsGame = (() => {
     });
   }
 
-  return { init };
+  return { init, onShow };
 })();

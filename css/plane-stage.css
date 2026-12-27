@@ -4,3 +4,18 @@
 .has-art .ps-art .rl-canvas { opacity: 1; }
 .ps-art ~ canvas { position: relative; z-index: 1; }
 .ps-art ~ div { z-index: 2; }
+
+/* ----- .ps-box: a whole game box with the picture behind everything -----
+   For the games built as plain pages (寵物島, 打字防衛戰, 打字訓練營, 鍊金術, 挖礦, 跑酷學文法, 影片教室). With a
+   picture (.can-art) the box gets a fixed height and its screens lie over the picture; without one it stays a page. */
+.ps-box.can-art { position: relative; box-sizing: border-box; max-width: 1180px; height: clamp(540px, calc(100vh - 230px), 860px); padding: 0; overflow: hidden; border-radius: 16px; background: #1b2236; }
+.ps-box .ps-art { border-radius: inherit; }
+.ps-box.can-art > :not(.ps-art):not(.ps-head) { z-index: 2; }
+.ps-box.can-art > .ps-head { position: absolute; left: 14px; right: 12px; top: 8px; z-index: 6; margin: 0; padding: 0; background: none; border: 0; pointer-events: none; }
+.ps-box.can-art > .ps-head > * { pointer-events: auto; }
+.ps-box.can-art > .ps-head h2 { margin: 0; font-size: 1.05rem; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .75), 0 0 10px rgba(0, 0, 0, .45); }
+@media (max-width: 760px) { .ps-box.can-art { height: clamp(540px, calc(100svh - 130px), 900px); border-radius: 12px; } .ps-box.can-art > .ps-head h2 { font-size: .85rem; } }
+body.game-max .ps-box { position: fixed; inset: 0; z-index: 40; width: auto; height: auto; max-width: none !important; margin: 0; border: 0; border-radius: 0; box-sizing: border-box; }
+body.game-max .ps-box:not(.can-art) { overflow: auto; padding: 14px max(14px, calc((100vw - 1100px) / 2)); }
+body.game-max .ps-box > .ps-head { position: absolute; right: 8px; top: 8px; left: auto; width: auto; margin: 0; padding: 0; background: none; border: 0; z-index: 30; display: flex; flex-direction: row-reverse; }
+body.game-max .ps-box > .ps-head h2 { display: none; }

@@ -68,7 +68,7 @@ const RpgCast = (() => {
 
     // ---- heads: neck at the origin, centre about y .32; return the face plane { y, z, dx, s, mouth }
     const HEAD = {
-      human(A, o) { const s = SKIN[+o.sk || 0]; A(G.sph(.34, 22, 16), [0, .32, 0], { s: [1, .95, .93], c: s }); mirror(q => A(G.sph(.065, 8, 6), [q * .335, .29, 0], { c: s })); A(G.sph(.03, 8, 6), [0, .27, .325], { c: mixHex(s, 0xe07060, .25) }); return { cheek: 1 }; },
+      human(A, o) { const s = (o.sk && o.sk.length > 3 ? parseInt(o.sk, 16) : SKIN[+o.sk || 0]); A(G.sph(.34, 22, 16), [0, .32, 0], { s: [1, .95, .93], c: s }); mirror(q => A(G.sph(.065, 8, 6), [q * .335, .29, 0], { c: s })); A(G.sph(.03, 8, 6), [0, .27, .325], { c: mixHex(s, 0xe07060, .25) }); return { cheek: 1 }; },
       bear(A, o) { A(G.sph(.36, 22, 16), [0, .33, 0], { s: [1.05, .96, .95], c: o.a, k: FUR }); mirror(q => { A(G.sph(.13, 12, 9), [q * .27, .62, 0], { s: [1, 1, .6], c: o.a, k: FUR }); A(G.sph(.075, 10, 8), [q * .27, .62, .06], { s: [1, 1, .5], c: mixHex(o.a, 0xffe0c0, .5) }); }); A(G.sph(.16, 14, 10), [0, .24, .28], { s: [1.1, .8, .8], c: mixHex(o.a, 0xffe8d0, .6) }); A(G.sph(.055, 10, 8), [0, .3, .4], { s: [1.3, .9, .7], c: DARK, k: SM }); return { y: .39, z: .335, mouth: [.2, .405] }; },
       panda(A, o) { HEAD.bear(A, Object.assign({}, o, { a: 0xf8f8f8 })); mirror(q => { A(G.sph(.135, 12, 9), [q * .27, .62, .005], { s: [1, 1, .64], c: 0x22222a }); A(G.sph(.1, 12, 9), [q * .15, .385, .285], { s: [.85, 1.15, .45], r: [0, 0, q * .5], c: 0x22222a }); }); return { y: .39, z: .335, mouth: [.2, .405], white: 1 }; },
       lion(A, o) { for (let i = 0; i < 14; i++) { const a = i * TAU / 14; A(G.sph(.15, 9, 7), [Math.cos(a) * .37, .34 + Math.sin(a) * .36, -.05], { c: i % 2 ? 0xa04a1c : 0xb85c24, k: FUR }); } return HEAD.bear(A, o); },
@@ -147,7 +147,7 @@ const RpgCast = (() => {
       mat.userData.u.uFlashCol.value.set(0x46305e);
       const g = new THREE.Group(), body = new THREE.Group(), P = {}; g.add(body);
       const part = (name, parent, piv, fn) => { const q = P[name] = new THREE.Group(); q.position.set(...piv); (parent ? P[parent] : body).add(q); const b = new Bag(); const add = (geo, p, m) => b.add('m', geo, Object.assign({ p, uv: .8, k: SOFT }, m)); fn(add); if (opt.extra && opt.extra[name]) opt.extra[name](add); if (b.b.m) b.build({ m: mat }, q); return q; };
-      const human = o.kind === 'human', skin = human ? SKIN[+o.sk || 0] : o.a || 0xffffff, top = o.top || 0x8890a0, bot = o.bot === undefined ? mixHex(top, 0x1a1420, .45) : o.bot, hand = human ? skin : o.kind === 'panda' ? 0x2a2a30 : skin, low = o.low && (o.low.t || o.low), lc = o.low && o.low.c;
+      const human = o.kind === 'human', skin = human ? (o.sk && o.sk.length > 3 ? parseInt(o.sk, 16) : SKIN[+o.sk || 0]) : o.a || 0xffffff, top = o.top || 0x8890a0, bot = o.bot === undefined ? mixHex(top, 0x1a1420, .45) : o.bot, hand = human ? skin : o.kind === 'panda' ? 0x2a2a30 : skin, low = o.low && (o.low.t || o.low), lc = o.low && o.low.c;
       const leg = (A, x) => { A(G.cap(.085, .12, 5, 10), [x, .19, 0], { c: human ? bot : hand }); A(G.sph(.1, 12, 8), [x, .06, .04], { s: [1, .62, 1.35], c: human ? (o.trim || 0x4a2f24) : hand }); };
       part('torso', null, [0, 0, 0], A => {
         if (low === 'snow') { A(G.sph(.36, 20, 14), [0, .33, 0], { c: 0xffffff, k: [0, .06, 0, .2] }); for (let i = 0; i < 3; i++) A(G.sph(.035, 8, 6), [0, .24 + i * .13, .35 - Math.abs(i - 1) * .015], { c: 0x22222a }); }

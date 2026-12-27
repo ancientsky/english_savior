@@ -359,3 +359,79 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== With the 3D film set (js/video-art.js): the film left, words and quiz right ===== */
+.yt-gap { display: none; }
+.yt-container.can-art { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 8px 12px; padding: 46px 14px 12px; }
+.yt-container.can-art .yt-video-area { display: contents; }
+.yt-container.can-art .yt-player { grid-column: 1; grid-row: 1 / 5; position: relative; min-height: 0; display: flex; flex-direction: column; background: none; border: 0; border-radius: 0; overflow: visible; }
+.yt-container.can-art .yt-gap { display: block; flex: 1 1 0; min-height: 0; }
+.yt-container.can-art .yt-thumbnail { position: absolute; left: 0; right: 0; top: 0; bottom: 58px; aspect-ratio: auto; background: none; cursor: pointer; }
+.yt-container.can-art.has-art .yt-thumb-emoji { display: none; }
+.yt-container.can-art .yt-play-btn { box-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
+.yt-container.can-art .yt-title-overlay { left: auto; right: auto; bottom: 0; max-width: 94%; box-sizing: border-box; text-align: center; border-radius: 14px; padding: 8px 18px; background: rgba(18, 18, 42, .84); font-size: 17px; color: #fff; }
+.yt-container.can-art .yt-script { flex: none; box-sizing: border-box; aspect-ratio: auto; height: clamp(84px, 24%, 190px); max-height: none; padding: 6px 8px; border-radius: 14px; background: rgba(18, 18, 42, .82); }
+.yt-container.can-art .yt-line { color: #c8cce0; }
+.yt-container.can-art .yt-line.playing { color: #fff; font-size: 1.12em; }
+.yt-container.can-art .yt-controls { flex: none; margin-top: 6px; border: 0; border-radius: 22px; padding: 6px 12px; background: rgba(18, 18, 42, .84); }
+.yt-container.can-art .yt-vocab-sidebar { position: relative; z-index: 2; grid-column: 2; grid-row: 1; max-height: 24vh; padding: 9px 12px; background: rgba(24, 26, 54, .84); }
+.yt-container.can-art .yt-vocab-sidebar h3 { margin: 0 0 6px; }
+.yt-container.can-art #yt-vocab-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 5px; }
+.yt-container.can-art .yt-vocab-item { margin: 0; padding: 4px 8px; }
+.yt-container.can-art .yt-vocab-word { font-size: 14px; color: #8fb8ff; }
+.yt-container.can-art .yt-vocab-def { font-size: 12px; margin: 0; line-height: 1.35; color: #ccd0e4; }
+.yt-container.can-art .yt-quiz-area { grid-column: 2; grid-row: 2; min-height: 0; overflow: auto; margin: 0; padding: 12px 14px; background: rgba(24, 24, 66, .86); }
+.yt-container.can-art .yt-quiz-head { margin-bottom: 8px; }
+.yt-container.can-art .yt-question { margin: 0; padding: 8px; }
+.yt-container.can-art .yt-feedback { grid-column: 2; grid-row: 3; min-height: 0; padding: 5px 12px; border-radius: 12px; background: rgba(18, 18, 42, .88); }
+.yt-container.can-art .yt-feedback:empty { display: none; }
+.yt-container.can-art .yt-next-btn { grid-column: 2; grid-row: 4; }
+.yt-container.can-art > .yt-header { display: flex; gap: 10px; }
+.yt-container.can-art .yt-counter { padding: 4px 11px; border-radius: 14px; background: rgba(18, 18, 42, .78); }
+@media (max-aspect-ratio: 1/1) {
+  .yt-container.can-art { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.25fr) auto minmax(0, 1fr) auto auto; padding: 40px 8px 8px; gap: 6px; }
+  .yt-container.can-art .yt-player { grid-row: 1; }
+  .yt-container.can-art .yt-script { height: 92px; font-size: 14px; line-height: 1.5; }
+  .yt-container.can-art .yt-title-overlay { font-size: 14px; }
+  .yt-container.can-art .yt-vocab-sidebar { grid-column: 1; grid-row: 2; padding: 5px 8px; }
+  .yt-container.can-art .yt-vocab-sidebar h3 { display: none; }
+  .yt-container.can-art #yt-vocab-list { display: flex; overflow-x: auto; }
+  .yt-container.can-art .yt-vocab-item { flex: none; }
+  .yt-container.can-art .yt-quiz-area { grid-column: 1; grid-row: 3; padding: 8px 10px; }
+  .yt-container.can-art .yt-q-option { padding: 7px 10px; font-size: 14px; line-height: 1.35; }
+  .yt-container.can-art .yt-question p { font-size: 15px; margin-bottom: 6px; line-height: 1.4; }
+  .yt-container.can-art .yt-feedback { grid-column: 1; grid-row: 4; font-size: 14px; }
+  .yt-container.can-art .yt-next-btn { grid-column: 1; grid-row: 5; padding: 9px 20px; }
+}
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .yt-container.can-art { padding: 8px 8px 5px; gap: 4px 8px; }
+  .yt-container.can-art .yt-counter { display: none; }
+  .yt-container.can-art .yt-script { height: 62px; font-size: 13px; line-height: 1.45; padding: 3px 6px; }
+  .yt-container.can-art .yt-ctrl-btn { padding: 5px 10px; font-size: 12px; }
+  .yt-container.can-art .yt-controls { margin-top: 3px; padding: 3px 8px; }
+  .yt-container.can-art .yt-thumbnail { bottom: 40px; }
+  .yt-container.can-art .yt-title-overlay { font-size: 13px; padding: 4px 12px; }
+  .yt-container.can-art .yt-vocab-sidebar { padding: 4px 6px; margin-right: 44px; }
+  .yt-container.can-art .yt-vocab-sidebar h3 { display: none; }
+  .yt-container.can-art #yt-vocab-list { display: flex; overflow-x: auto; }
+  .yt-container.can-art .yt-vocab-item { flex: none; padding: 2px 6px; }
+  .yt-container.can-art .yt-quiz-area { padding: 5px 8px; }
+  .yt-container.can-art .yt-quiz-head { margin-bottom: 3px; }
+  .yt-container.can-art .yt-question { padding: 4px; }
+  .yt-container.can-art .yt-question p { font-size: 14px; line-height: 1.35; margin-bottom: 4px; }
+  .yt-container.can-art .yt-q-option { padding: 4px 8px; font-size: 13px; line-height: 1.35; }
+  .yt-container.can-art .yt-question-options { gap: 3px; }
+  .yt-container.can-art .yt-next-btn { padding: 6px 16px; font-size: 10px; }
+}
+@media (min-height: 760px) and (min-aspect-ratio: 1/1) {
+  body.game-max .yt-container.can-art { padding: 56px 20px 20px; gap: 1.4vh 1.4vw; }
+  body.game-max .yt-container.can-art .yt-vocab-sidebar { max-height: 26vh; }
+  body.game-max .yt-container.can-art .yt-script { font-size: clamp(16px, 2.4vh, 26px); height: 23%; }
+  body.game-max .yt-container.can-art .yt-title-overlay { font-size: clamp(17px, 2.6vh, 28px); }
+  body.game-max .yt-container.can-art .yt-vocab-word { font-size: clamp(14px, 2vh, 22px); }
+  body.game-max .yt-container.can-art .yt-vocab-def { font-size: clamp(12px, 1.7vh, 18px); }
+  body.game-max .yt-container.can-art #yt-vocab-list { grid-template-columns: repeat(auto-fill, minmax(17vh, 1fr)); }
+  body.game-max .yt-container.can-art .yt-question p { font-size: clamp(16px, 2.5vh, 27px); }
+  body.game-max .yt-container.can-art .yt-q-option { font-size: clamp(15px, 2.2vh, 24px); padding: 1.3vh 14px; }
+  body.game-max .yt-container.can-art .yt-ctrl-btn { font-size: clamp(13px, 1.8vh, 19px); }
+}

@@ -66,14 +66,19 @@ const TypingGame = (() => {
     document.addEventListener('keydown', onKeyDown);
     if ('ontouchstart' in window) buildMiniKeyboard();
 
-    // No onShow() hook is wired up for this zone (unlike sling/spelling/sky),
-    // so the loop runs continuously from init() onward and simply no-ops
+    // onShow() only brings the 3D picture back; the loop itself runs continuously from init() onward and simply no-ops
     // while the zone is hidden or no round is running — this is what keeps
     // the game correctly paused/resumed across zone switches.
+    const box = root.closest('.tp-container');
+    stage3 = typeof TypingArt !== 'undefined' && TypingArt.ok
+      ? PlaneStage.mount('typing', { box, host: box, zone: document.getElementById('zone-typing'), onChange(sc) { scene3 = sc; monsters.forEach(positionMonster); }, onHide() { ArcadeAudio.quiet(); } })
+      : null;
+
     lastTime = performance.now();
     rafId = requestAnimationFrame(loop);
 
     window.__typingTest = {
+      art: () => scene3,
       monsters: () => monsters.filter(m => !m.dead).map(m => ({ word: m.word, x: m.x, lane: m.lane, done: m.matched })),
       typeWord: (w) => { for (const ch of String(w)) handleChar(ch); },
       hp: () => hearts,
@@ -83,6 +88,27 @@ const TypingGame = (() => {
       spawnNow: (word, xOverride) => spawnMonster(word, xOverride),
       kills: () => kills,
     };
+  }
+
+  // ===== The 3D battlefield (js/typing-art.js); scene3 = null → the flat field, same rules =====
+  let stage3 = null, scene3 = null;
+  const snd = (name, o) => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.sfx(name, o); };
+  const show3 = (name, ...a) => { if (scene3) scene3[name](...a); };
+  function readScene() {
+    const box = fieldEl.closest('.tp-container'), b = box.getBoundingClientRect(), r = (running ? fieldEl : box).getBoundingClientRect();
+    return {
+      w: box.clientWidth, h: box.clientHeight, hearts, running, field: { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height },
+      monsters: monsters.filter(m => !m.dead).map(m => ({ id: m.id, emoji: m.emoji, lane: m.lane, x: m.x, boss: m.boss, target: m.id === targetId })),
+    };
+  }
+  function syncScene() {
+    if (!stage3 || !stage3.shown) return;
+    stage3.set('tp_' + difficulty, () => TypingArt.open(readScene));
+    if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.scene(!running ? 'tp_rest' : monsters.some(m => m.boss && !m.dead) ? 'tp_boss' : 'tp_' + difficulty);
+  }
+  function onShow() {
+    if (stage3) stage3.show();
+    syncScene();
   }
 
   function buildHTML() {
@@ -161,6 +187,7 @@ const TypingGame = (() => {
         document.querySelectorAll('.tp-diff-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         difficulty = btn.dataset.diff;
+        syncScene();
       });
     });
     els.startBtn.addEventListener('click', () => startGame(difficulty));
@@ -206,6 +233,7 @@ const TypingGame = (() => {
     GameEngine.setDeferLevelUp(true);
     running = true;
     startWave();
+    syncScene();
     updateHUD();
   }
 
@@ -215,6 +243,7 @@ const TypingGame = (() => {
     waveSpawned = 0;
     spawnTimer = 0;
     showBanner(`🌊 第 ${wave} 波來襲！`, 1400);
+    show3('wave'); snd('tp_wave');
     updateHUD();
   }
 
@@ -251,6 +280,8 @@ const TypingGame = (() => {
     els.field.style.display = 'none';
     els.hud.style.display = 'none';
     els.keyboard.style.display = 'none';
+    show3('over'); snd('ar_over');
+    syncScene();
   }
 
   // ===== Word pool =====
@@ -345,7 +376,7 @@ const TypingGame = (() => {
     els.monsterLayer.appendChild(el);
 
     const monster = {
-      id, word, matched: 0, lane,
+      id, word, matched: 0, lane, emoji,
       x: xOverride != null ? xOverride : 100,
       speed: (boss ? 0.55 : 1) * currentSpeedPctPerSec(difficulty),
       el,
@@ -356,12 +387,14 @@ const TypingGame = (() => {
     if (!forceWord) waveSpawned++;
     positionMonster(monster);
     renderWord(monster);
+    if (boss) { snd('tp_boss'); syncScene(); }
     return monster;
   }
 
   function positionMonster(m) {
     m.el.style.left = `${m.x}%`;
-    m.el.style.top = `${12 + m.lane * 28}%`;
+    // with the picture the label floats over the monster's head, else it hangs under the emoji
+    m.el.style.top = scene3 ? `${(TypingArt.FOOT[m.lane] - TypingArt.BODY[m.lane] * (m.boss ? 1.6 : 1) - 0.02) * 100}%` : `${12 + m.lane * 28}%`;
   }
 
   function renderWord(m) {
@@ -397,6 +430,7 @@ const TypingGame = (() => {
       charsTyped++;
       target.matched++;
       renderWord(target);
+      show3('key', target.id); snd('tp_key', { pitch: Math.pow(2, Math.min(target.matched, 12) / 12) });
       if (target.matched >= target.word.length) {
         killMonster(target);
       }
@@ -406,7 +440,7 @@ const TypingGame = (() => {
     // Wrong key: buzz + combo reset, but keep the target's progress
     const now = performance.now();
     if (now - lastWrongSound > WRONG_SOUND_THROTTLE) {
-      SoundManager.playWrong();
+      snd('tp_wrong');
       lastWrongSound = now;
     }
     combo = 0;
@@ -426,8 +460,10 @@ const TypingGame = (() => {
     kills++;
     combo++;
 
-    SoundManager.playCorrect();
-    fireLaser(m);
+    snd(m.boss ? 'tp_bosskill' : 'tp_kill');
+    show3('kill', m.id);
+    if (!scene3) fireLaser(m);
+    if (m.boss) syncScene();
     m.el.classList.add('tp-mon-pop');
 
     let xp = DIFF_CONFIG[difficulty].xp;
@@ -461,8 +497,10 @@ const TypingGame = (() => {
     hearts -= m.boss ? 2 : 1;
     hearts = Math.max(hearts, 0);
     m.el.remove();
+    show3('hit', m.id, m.boss); snd('tp_hit');
     monsters = monsters.filter(mm => mm !== m);
     shakeField();
+    if (m.boss) syncScene();
     updateHUD();
     if (hearts <= 0) {
       endGame();
@@ -490,7 +528,7 @@ const TypingGame = (() => {
     f.className = 'tp-floater';
     f.textContent = text;
     f.style.left = `${m.x}%`;
-    f.style.top = `${12 + m.lane * 28}%`;
+    f.style.top = m.el.style.top;
     els.monsterLayer.appendChild(f);
     setTimeout(() => f.remove(), 900);
   }
@@ -510,8 +548,7 @@ const TypingGame = (() => {
 
   // ===== Main loop =====
   // Runs continuously (started once from init()); pause/resume across zone
-  // switches is handled here rather than via onShow() (app.js does not call
-  // one for this module) by simply skipping update() while the zone is
+  // switches is handled here by simply skipping update() while the zone is
   // hidden or no round is active.
   function loop(now) {
     rafId = requestAnimationFrame(loop);
@@ -562,10 +599,10 @@ const TypingGame = (() => {
       }
       GameEngine.addGems(gems);
       GameEngine.showToast(`🌊 第 ${wave} 波清除！+${gems} 💎`, 'gem');
-      SoundManager.playQuestComplete();
+      snd('tp_clear');
       startWave();
     }
   }
 
-  return { init };
+  return { init, onShow };
 })();

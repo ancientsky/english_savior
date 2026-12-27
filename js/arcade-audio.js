@@ -1,5 +1,6 @@
-/* ===== Arcade audio — sound for six games =====
-   單字彈弓 sg_, 拼字跑酷 sp_, 單字魔法師 wz_, 英語節奏星 rh_, 魔法聽力 ls_, 打工大亂鬥 od_: effects and ambiences for
+/* ===== Arcade audio — sound for the smaller games =====
+   單字彈弓 sg_, 拼字跑酷 sp_, 單字魔法師 wz_, 英語節奏星 rh_, 魔法聽力 ls_, 打工大亂鬥 od_, 糖果 cd_, 工地 bd_, 寵物島 pt_, 打字防衛戰 tp_,
+   打字訓練營 tu_, 鍊金術 al_, 合成工坊 mc_, 文法跑酷 rb_, 影片教室 yt_: effects and ambiences for
    RelicAudio's rig (js/relic-audio.js extend()), everything synthesized, and which track plays where (SCENE).
      ArcadeAudio.sfx(name, { vol, pitch, pan }) · scene(key)  music + ambience · ambience(id|null) · quiet()
    Nothing here plays under a spoken English line for longer than a short tail. Falls back to the site-wide
@@ -18,6 +19,12 @@ const ArcadeAudio = (() => {
     bd_desert: ['bd_sand', 'ar_wind'], bd_dusk: ['bd_sand', 'ar_town'], bd_jungle: ['bd_sand', 'ar_meadow'], bd_sakura: ['bd_east', 'ar_meadow'], bd_night: ['bd_east', 'ar_town'],
     ls: ['ls_class', 'ar_magic'], rh: ['rh_lobby', null],
     court: ['od_court', 'ar_shop'], night: ['od_night', 'ar_street'], mall: ['od_mall', 'ar_shop'], world: ['od_world', 'ar_street'], chef: ['od_chef', 'ar_dine'],
+    pt_home: ['pt_island', 'ar_sea'], pt_wild: ['pt_wild', 'ar_meadow'], pt_battle: ['pt_battle', 'ar_wind'], pt_gym: ['pt_gym', 'ar_torch'],
+    tp_rest: ['tp_watch', 'ar_wind'], tp_easy: ['tp_field', 'ar_meadow'], tp_medium: ['tp_field', 'ar_wind'], tp_hard: ['tp_storm', 'ar_torch'], tp_boss: ['tp_boss', 'ar_torch'],
+    tu_camp: ['tu_camp', 'ar_torch'], tu_wood: ['tu_hike', 'ar_meadow'], tu_lake: ['tu_hike', 'ar_sea'], tu_peak: ['tu_peak', 'ar_wind'],
+    al_lab: ['al_lab', 'ar_lab'], al_brew: ['al_brew', 'ar_lab'], mc_easy: ['mc_quarry', 'ar_meadow'], mc_medium: ['mc_mine', 'ar_torch'], mc_hard: ['mc_deep', 'ar_cave'],
+    rb_meadow: ['rb_run', 'ar_meadow'], rb_desert: ['rb_heat', 'ar_wind'], rb_ice: ['rb_run', 'ar_snow'], rb_volcano: ['rb_heat', 'ar_lava'], rb_space: ['rb_space', null],
+    yt_show: ['yt_show', null], yt_calm: ['yt_calm', null],
     errand: ['od_town', 'ar_town'], outing: ['od_lobby', 'ar_hall'], fitting: ['od_town', 'ar_shop'], waiting: ['od_lobby', 'ar_hall'],
   };
 
@@ -113,6 +120,51 @@ const ArcadeAudio = (() => {
       bd_start(g, t) { tone(g, t, { type: 'triangle', f: 587, len: .12, peak: .1, rev: .3 }); tone(g, t + .16, { type: 'triangle', f: 784, len: .22, peak: .1, rev: .3 }); for (let i = 0; i < 4; i++) wood(g, t + .42 + i * .14, 240 + (i % 2) * 60, .13); },
       bd_done(g, t) { fanfare(g, t, 62); },
       bd_pop(g, t) { thump(g, t, 95, .16, .16, .3); crackle(g, t + .06, .4, 9, .05); },
+      // pet island
+      pt_right(g, t) { arp(g, t, [72, 76, 79], .07, .13, .4); sparkle(g, t + .16, 84, 5, .05, .04); },
+      pt_wrong(g, t) { down(g, t); },
+      pt_throw(g, t) { whoosh(g, t, .36, 500, 2600, .22); tone(g, t, { type: 'triangle', f: 380, f2: 820, len: .24, peak: .08 }); },
+      pt_rustle(g, t) { for (let i = 0; i < 5; i++) noise(g, t + i * .07, { filter: 'bandpass', ff: rnd(2200, 4200), q: 1, len: .08, peak: .13, pan: rnd(-.4, .4) }); chirp(g, t + .4, 1100, .06); },
+      pt_free(g, t) { noise(g, t, { filter: 'bandpass', ff: 1800, q: .8, len: .06, peak: .26 }); chirp(g, t + .08, 900, .08); down(g, t + .16); },
+      pt_flee(g, t) { for (let i = 0; i < 6; i++) knock(g, t + i * .07, 340 - i * 26, .12 - i * .014, .05); whoosh(g, t + .1, .4, 1800, 500, .12); },
+      pt_caught(g, t) { [0, .24, .48].forEach(d => { knock(g, t + d, 300, .16, .08); knock(g, t + d + .09, 260, .1, .06); }); bell(g, t + .74, 1568, .09, .5, .3); fanfare(g, t + .85, 60); },
+      pt_atk_grass(g, t) { for (let i = 0; i < 4; i++) noise(g, t + i * .06, { filter: 'bandpass', ff: 1700 + i * 500, q: 1.4, len: .12, peak: .16 }); whoosh(g, t, .3, 700, 3000, .14); thump(g, t + .26, 120, .24, .16); },
+      pt_atk_fire(g, t) { whoosh(g, t, .5, 260, 2200, .26); crackle(g, t + .08, .5, 14, .14); thump(g, t + .28, 80, .18, .22); },
+      pt_atk_water(g, t) { splash(g, t + .06, .9); tone(g, t, { f: 300, f2: 760, len: .2, peak: .1, rev: .3 }); },
+      pt_atk_electric(g, t) { for (let i = 0; i < 6; i++) tone(g, t + i * .045, { type: 'sawtooth', f: rnd(900, 2000), f2: rnd(260, 600), len: .06, peak: .06, filter: 'bandpass', ff: 2400, q: 1 }); noise(g, t, { filter: 'highpass', ff: 3200, len: .3, peak: .1 }); thump(g, t + .24, 100, .24, .14); },
+      pt_atk_normal(g, t) { whoosh(g, t, .18, 700, 2400, .16); thump(g, t + .16, 105, .22, .16); noise(g, t + .16, { filter: 'bandpass', ff: 900, q: .8, len: .08, peak: .18 }); },
+      pt_down(g, t) { tone(g, t, { type: 'triangle', f: 520, f2: 150, len: .5, peak: .15, rev: .3 }); thump(g, t + .46, 90, .24, .2); },
+      // typing defence: a key press is short and dry, the streak climbs a scale
+      tp_key(g, t) { knock(g, t, 520, .13, .05); ding(g, t + .004, 76, .075, .14); },
+      tp_wrong(g, t) { knock(g, t, 170, .2, .08); tone(g, t, { type: 'triangle', f: 190, f2: 140, len: .13, peak: .12 }); },
+      tp_kill(g, t) { tone(g, t, { type: 'sawtooth', f: 1500, f2: 420, len: .14, peak: .06, filter: 'lowpass', ff: 3600 }); boom(g, t + .1, .42); arp(g, t + .12, [79, 84], .06, .1, .3); },
+      tp_bosskill(g, t) { boom(g, t, .5); cymbal(g, t + .05, .07, 1.4); arp(g, t + .2, [67, 72, 76, 79, 84], .08, .13, .6); },
+      tp_hit(g, t) { boom(g, t, .45); wood(g, t + .04, 110, .14); down(g, t + .2); },
+      tp_wave(g, t) { horn(g, t, 55, .3, .05); horn(g, t + .32, 62, .6, .055); taiko(g, t, .13); taiko(g, t + .32, .16); },
+      tp_boss(g, t) { [0, .34, .68].forEach((d, i) => taiko(g, t + d, .15 + i * .02)); horn(g, t, 43, 1.3, .05); choir(g, t + .3, [48, 55, 60], 1.4, .04, .2); },
+      tp_clear(g, t) { arp(g, t, [67, 72, 76, 79], .08, .13, .5); cymbal(g, t + .26, .045, 1); },
+      // typing camp
+      tu_hop(g, t) { tone(g, t, { type: 'triangle', f: 330, f2: 560, len: .08, peak: .09 }); ding(g, t + .02, 72, .1, .2); knock(g, t + .09, 330, .09, .05); },
+      tu_trip(g, t) { knock(g, t, 180, .13, .09); knock(g, t + .08, 140, .1, .09); tone(g, t, { type: 'triangle', f: 230, f2: 150, len: .16, peak: .11 }); },
+      tu_start(g, t) { tone(g, t, { type: 'triangle', f: 1568, vib: .03, vibRate: 26, len: .16, peak: .07, rev: .2 }); tone(g, t + .22, { type: 'triangle', f: 1568, vib: .03, vibRate: 26, len: .32, peak: .075, rev: .3 }); },
+      // alchemy
+      al_open(g, t) { noise(g, t, { filter: 'bandpass', ff: 1900, ff2: 800, q: 1, len: .16, peak: .14 }); sparkle(g, t + .1, 81, 5, .05, .04); },
+      al_drop(g, t) { bell(g, t, 1175, .1, .5, .3); tone(g, t + .06, { f: 420, f2: 900, len: .09, peak: .1, rev: .3 }); },
+      al_brew(g, t) { splash(g, t + .2, .55); riser(g, t, .4, .06); arp(g, t + .4, [69, 73, 76, 81], .07, .13, .5); sparkle(g, t + .6, 85, 6, .05, .045); },
+      al_fail(g, t) { noise(g, t + .18, { filter: 'lowpass', ff: 1500, ff2: 180, len: .5, peak: .24, rev: .3 }); tone(g, t + .2, { type: 'triangle', f: 230, f2: 110, len: .4, peak: .14 }); for (let i = 0; i < 3; i++) tone(g, t + .3 + i * .1, { f: 360 - i * 50, f2: 620, len: .06, peak: .07, rev: .3 }); },
+      // block mine
+      mc_dig(g, t) { knock(g, t, 880, .1, .05); thump(g, t + .02, 120, .22, .1); noise(g, t + .02, { filter: 'bandpass', ff: 1100, ff2: 500, q: .8, len: .13, peak: .24 }); crackle(g, t + .06, .2, 6, .1); ding(g, t + .05, 72, .06, .2); },
+      mc_clang(g, t) { bell(g, t, 740, .13, .35, .2); bell(g, t, 1110, .07, .28, .2); knock(g, t, 190, .16, .1); down(g, t + .1); },
+      mc_craft(g, t) { knock(g, t, 420, .14, .07); knock(g, t + .1, 520, .13, .07); arp(g, t + .2, [67, 74, 79, 83], .07, .13, .5); sparkle(g, t + .45, 86, 6, .05, .045); },
+      mc_vein(g, t) { sparkle(g, t + .1, 84, 8, .05, .05); arp(g, t + .5, [79, 83, 86, 91, 95], .07, .1, .7); coin(g, t + .9, .1); },
+      // parkour
+      rb_leap(g, t) { tone(g, t, { type: 'triangle', f: 280, f2: 700, len: .2, peak: .14 }); whoosh(g, t, .4, 500, 2400, .13); thump(g, t + .6, 115, .2, .1); arp(g, t + .6, [72, 76, 79], .06, .12, .35); },
+      rb_fall(g, t) { tone(g, t, { type: 'triangle', f: 640, f2: 130, len: .62, peak: .14, rev: .2 }); thump(g, t + .66, 85, .2, .2); noise(g, t + .66, { filter: 'lowpass', ff: 900, ff2: 200, len: .3, peak: .15 }); },
+      rb_world(g, t) { whoosh(g, t, .7, 300, 2600, .16); arp(g, t + .3, [67, 71, 74, 79, 83], .08, .11, .6); },
+      // film studio
+      yt_right(g, t) { arp(g, t, [72, 76, 79, 84], .06, .12, .4); },
+      yt_wrong(g, t) { down(g, t); },
+      yt_page(g, t) { knock(g, t + .16, 620, .13, .05); noise(g, t + .16, { filter: 'bandpass', ff: 1800, q: .8, len: .05, peak: .2 }); noise(g, t, { filter: 'bandpass', ff: 2600, ff2: 1000, q: 1, len: .14, peak: .1 }); },
       // shared
       ar_win(g, t) { fanfare(g, t, 60); },
       ar_over(g, t) { womp(g, t, 50); },
@@ -148,7 +200,8 @@ const ArcadeAudio = (() => {
   });
 
   const R = 'playCorrect', W = 'playWrong', Q = 'playQuestComplete';
-  const FALLBACK = { sg_right: R, sg_wrong: W, sp_letter: R, sp_hurt: W, sp_gem: R, wz_clear: R, wz_chain: R, wz_wrong: W, wz_out: W, ls_right: R, bd_right: R, bd_wrong: W, bd_done: Q, sg_pop: R, cd_pop: R, cd_born: 'playAchievement', cd_no: W, cd_stripe: Q, cd_wrap: Q, cd_rainbow: Q, cd_fish: Q, cd_nova: Q, cd_super: Q, od_right: R, od_wrong: W, ar_win: Q, ar_over: W };
+  const FALLBACK = { sg_right: R, sg_wrong: W, sp_letter: R, sp_hurt: W, sp_gem: R, wz_clear: R, wz_chain: R, wz_wrong: W, wz_out: W, ls_right: R, bd_right: R, bd_wrong: W, bd_done: Q, sg_pop: R, cd_pop: R, cd_born: 'playAchievement', cd_no: W, cd_stripe: Q, cd_wrap: Q, cd_rainbow: Q, cd_fish: Q, cd_nova: Q, cd_super: Q, od_right: R, od_wrong: W, ar_win: Q, ar_over: W,
+    pt_right: R, pt_wrong: W, pt_caught: Q, tp_key: 'playClick', tp_wrong: W, tp_kill: R, tp_bosskill: Q, tp_hit: W, tp_clear: Q, tu_hop: R, tu_trip: W, al_brew: R, al_fail: W, mc_clang: W, mc_craft: R, rb_leap: R, rb_fall: W, rb_world: R, yt_right: R, yt_wrong: W };
   const amb = id => { if (ok) RelicAudio.ambience(id); };
   return {
     sfx(name, o) { if (ok) RelicAudio.sfx(name, o); else if (FALLBACK[name] && typeof SoundManager !== 'undefined' && SoundManager[FALLBACK[name]]) SoundManager[FALLBACK[name]](); },

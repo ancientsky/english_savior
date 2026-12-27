@@ -476,7 +476,7 @@
 
 /* ---------- maximized ---------- */
 
-body.game-max #zone-alchemy .al-container { max-width: none; padding: 8px; }
+body.game-max #zone-alchemy .al-container { max-width: none; }
 
 /* ---------- small screens ---------- */
 
@@ -489,4 +489,81 @@ body.game-max #zone-alchemy .al-container { max-width: none; padding: 8px; }
   .al-shelf { max-height: 200px; }
   .al-btn { padding: 7px 11px; font-size: 13px; }
   .al-fusion-tag { margin-left: 0; flex: 0 0 100%; }
+}
+
+/* ---------- with the 3D laboratory (js/alchemy-art.js) ---------- */
+
+.al-container.can-art #al-root { position: absolute; inset: 0; }
+.al-container.can-art .al-topbar { position: absolute; z-index: 3; left: 12px; top: 42px; right: calc(52% + 6px); margin: 0; }
+.al-container.can-art .al-chip { background: rgba(24, 28, 46, .8); }
+.al-container.can-art .al-topbar .al-btn:not(.al-btn-main) { background: rgba(24, 28, 46, .8); }
+.al-container.can-art .al-gap { position: absolute; left: 0; top: 92px; bottom: 10px; width: 48%; pointer-events: none; }
+.al-container.can-art .al-screen { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); width: calc(52% - 28px); box-sizing: border-box; max-height: calc(100% - 24px); overflow: auto; background: rgba(24, 28, 46, .84); }
+.al-container.can-art .al-lab { position: absolute; inset: 0; box-sizing: border-box; background: none; box-shadow: none; padding: 12px; display: grid; gap: 8px 12px; grid-template-columns: minmax(0, .92fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1.25fr); }
+.al-container.can-art .al-work { display: contents; }
+.al-container.can-art .al-cauldron { grid-column: 1; grid-row: 1 / 5; min-width: 0; padding: 78px 0 0; background: none; border: 0; display: flex; flex-direction: column; }
+.al-container.can-art .al-slots { flex: none; flex-wrap: nowrap; gap: 6px; }
+.al-container.can-art .al-slot { width: auto; flex: 0 1 108px; min-width: 0; min-height: 58px; background: rgba(24, 28, 46, .78); }
+.al-container.can-art .al-preview { min-width: 0; padding: 4px 10px; border-radius: 10px; background: rgba(24, 28, 46, .78); }
+.al-container.can-art .al-preview:empty { visibility: hidden; }
+.al-container.can-art .al-plus, .al-container.can-art .al-eq { opacity: 1; font-weight: 800; text-shadow: 0 1px 4px #000; }
+.al-container.can-art .al-pot { flex: 1 1 0; min-height: 0; margin: 0; font-size: 0; }
+.al-container.can-art .al-fusion { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; background: rgba(20, 44, 40, .92); pointer-events: none; }
+.al-container.can-art .al-fusion.bonus { background: rgba(58, 46, 20, .93); }
+.al-container.can-art .al-fusion-e { display: none; }
+.al-container.can-art .al-flash { grid-column: 1; grid-row: 4; align-self: end; justify-self: center; margin: 0; padding: 6px 14px; border-radius: 12px; background: rgba(24, 28, 46, .9); font-size: 14px; pointer-events: none; z-index: 2; }
+.al-container.can-art .al-lab:has(.al-fusion.show) .al-flash { opacity: 0; }
+.al-container.can-art .al-rule { grid-column: 2; grid-row: 1; margin: 0; padding: 8px 12px; background: rgba(24, 40, 46, .86); }
+.al-container.can-art .al-rule p { line-height: 1.5; }
+.al-container.can-art .al-chal-bar { grid-column: 2; grid-row: 2; margin: 0; background: rgba(60, 40, 34, .92); }
+.al-container.can-art .al-targets, .al-container.can-art .al-shelf { grid-column: 2; box-sizing: border-box; margin: 0; max-height: none; padding: 10px; border-radius: 12px; background: rgba(24, 28, 46, .8); align-content: flex-start; }
+.al-container.can-art .al-targets { grid-row: 3; }
+.al-container.can-art .al-shelf { grid-row: 4; }
+@media (max-aspect-ratio: 1/1) {
+  .al-container.can-art .al-topbar { right: 10px; left: 10px; top: 36px; }
+  .al-container.can-art .al-gap { width: 100%; bottom: 48%; }
+  .al-container.can-art .al-screen { left: 8px; right: 8px; width: auto; top: auto; bottom: 8px; transform: none; max-height: 48%; padding: 12px; }
+  .al-container.can-art .al-lab { padding: 78px 8px 8px; gap: 6px; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1.5fr) minmax(0, .5fr) minmax(0, .9fr); }
+  .al-container.can-art .al-rule { grid-column: 1; padding: 5px 10px; }
+  .al-container.can-art .al-rule-e { font-size: 22px; }
+  .al-container.can-art .al-rule p { font-size: 12px; line-height: 1.4; margin: 0; }
+  .al-container.can-art .al-chal-bar { grid-column: 1; }
+  .al-container.can-art .al-lab.challenge .al-rule { display: none; }
+  .al-container.can-art .al-cauldron { grid-row: 3; padding: 0; }
+  .al-container.can-art .al-flash { grid-row: 3; }
+  .al-container.can-art .al-targets { grid-column: 1; grid-row: 4; padding: 6px; }
+  .al-container.can-art .al-shelf { grid-column: 1; grid-row: 5; padding: 6px; }
+}
+/* a phone held sideways */
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .al-container.can-art .al-cauldron { padding-top: 44px; }
+  .al-container.can-art .al-lab { padding: 6px; gap: 5px 8px; grid-template-rows: auto auto minmax(0, .7fr) minmax(0, 1.2fr); }
+  .al-container.can-art .al-rule p { display: none; }
+  .al-container.can-art .al-rule { padding: 3px 10px; align-items: center; margin-right: 40px; }
+  .al-container.can-art .al-rule-e { font-size: 18px; }
+  .al-container.can-art .al-slot { min-height: 40px; padding: 2px; }
+  .al-container.can-art .al-fusion { padding: 4px 10px; }
+  .al-container.can-art .al-fusion-ex, .al-container.can-art .al-fusion-note { display: none; }
+  .al-container.can-art .al-slot .al-part-e, .al-container.can-art .al-shelf-head { display: none; }
+}
+body.game-max .al-container.can-art .al-topbar { top: 12px; }
+body.game-max .al-container.can-art .al-gap { top: 60px; }
+body.game-max .al-container.can-art .al-cauldron { padding-top: 56px; }
+@media (min-height: 700px) and (min-aspect-ratio: 1/1) {
+  body.game-max .al-container.can-art .al-part-t { font-size: clamp(15px, 2.2vh, 24px); }
+  body.game-max .al-container.can-art .al-part-e { font-size: clamp(18px, 2.6vh, 30px); }
+  body.game-max .al-container.can-art .al-part-zh { font-size: clamp(10px, 1.4vh, 15px); }
+  body.game-max .al-container.can-art .al-part { padding: 1vh 1.4vh; }
+  body.game-max .al-container.can-art .al-targets { grid-template-columns: repeat(auto-fill, minmax(13vh, 1fr)); }
+  body.game-max .al-container.can-art .al-target { font-size: clamp(12px, 1.7vh, 17px); }
+  body.game-max .al-container.can-art .al-target-w { font-size: clamp(13px, 2vh, 20px); }
+  body.game-max .al-container.can-art .al-rule { margin-right: 48px; }
+  body.game-max .al-container.can-art .al-rule p { font-size: clamp(13px, 1.7vh, 17px); }
+}
+@media (max-aspect-ratio: 1/1) {
+  body.game-max .al-container.can-art .al-topbar { right: 52px; }
+  body.game-max .al-container.can-art .al-lab { padding-top: 60px; }
+  .al-container.can-art .al-topbar { flex-wrap: nowrap; gap: 6px; }
+  .al-container.can-art .al-topbar .al-chip, .al-container.can-art .al-topbar .al-btn { padding: 6px 10px; font-size: 12px; white-space: nowrap; }
+  body.game-max .al-container.can-art .al-cauldron { padding-top: 0; }
 }

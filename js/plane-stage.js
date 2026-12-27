@@ -21,14 +21,14 @@ const PlaneStage = (() => {
     if (!ok || !o.host || !o.box) return none;
     const lease = RelicArt.lease(key), el = document.createElement('div');
     el.className = 'ps-art'; el.setAttribute('aria-hidden', 'true'); o.host.insertBefore(el, o.host.firstChild);
-    let shown = false, tok = 0, want = null, now = null, job = null;
+    let shown = false, lost = false, tok = 0, want = null, now = null, job = null;
     const S = { scene: null, ok: true, get shown() { return shown; } };
     const tell = () => { o.box.classList.toggle('has-art', !!S.scene); if (o.onChange) o.onChange(S.scene); };
     S.drop = () => { tok++; job = null; now = null; if (S.scene) { const s = S.scene; S.scene = null; s.close(); } o.box.classList.remove('art-loading'); tell(); };
     // the picture for `id`; make() opens the live scene once that region is up
     S.set = (id, make) => {
       want = { id, make };
-      if (!shown) return Promise.resolve(null);
+      if (!shown || lost) return Promise.resolve(null); // a lost picture is asked for again when the browser gives it back
       if (now === id && S.scene) return Promise.resolve(S.scene);
       if (job && job.id === id) return job.p;
       const j = { id }; j.p = build(j, id, make); job = j; return j.p;
@@ -50,8 +50,8 @@ const PlaneStage = (() => {
     S.hide = () => { if (!shown) return; shown = false; S.drop(); lease.show(false); if (o.onHide) o.onHide(); };
     if (o.zone) new MutationObserver(() => { if (!o.zone.classList.contains('active')) S.hide(); }).observe(o.zone, { attributes: true, attributeFilter: ['class'] });
     // the graphics card dropped the picture: back to the flat look at once, and 3D again when the browser restores it
-    document.addEventListener('webglcontextlost', () => { if (!shown || !el.querySelector('canvas')) return; S.drop(); o.box.classList.remove('can-art'); }, true);
-    document.addEventListener('webglcontextrestored', () => { setTimeout(() => { if (shown && want && !S.scene && RelicArt.ok()) S.set(want.id, want.make); }, 600); }, true);
+    document.addEventListener('webglcontextlost', e => { if (e.target.classList && e.target.classList.contains('rl-canvas')) lost = true; if (!shown || !el.querySelector('canvas')) return; S.drop(); o.box.classList.remove('can-art'); }, true);
+    document.addEventListener('webglcontextrestored', () => { setTimeout(() => { lost = false; if (shown && want && !S.scene && RelicArt.ok()) S.set(want.id, want.make); }, 600); }, true);
     RelicArt.onLost(() => { if (shown) { S.drop(); o.box.classList.remove('can-art'); } });
     return S;
   }
@@ -76,7 +76,7 @@ const PlaneStage = (() => {
         K.SHOTS[id] = { battle: { pos: [0, 2.6, 17], look: [0, 2.6, 0], fov: 28, fit: 0, lift: 0 } };
         K.BUILD[id] = (E, M) => {
           const r = rngOf(seed + 5);
-          const cell = (b, L, x, z, s, o) => { const A = (g, p, q) => b.add('plain', g, Object.assign({ p, uv: 1.2, ao: 0 }, q)), W = (g, p, q) => b.add('wall', g, Object.assign({ p, uv: 2, ao: 0 }, q)); return Object.assign({ b, L, r, k: Q.k, A, W, R: A, x, z, h: 1.6, i: 0, at: 'back', glow: (X, Y, Z, c, q, i) => { const v = b.base ? V3(X, Y, Z).applyMatrix4(b.base) : V3(X, Y, Z); L.halos.push({ p: [v.x, v.y, v.z + .06], c, s: q * s, i, f: .2 }); } }, o); };
+          const cell = (b, L, x, z, s, o) => { const A = (g, p, q) => b.add('plain', g, Object.assign({ p, uv: 1.2, ao: 0 }, q)), W = (g, p, q) => b.add('wall', g, Object.assign({ p, uv: 2, ao: 0 }, q)); return Object.assign({ b, L, r, k: Q.k, A, W, R: A, x, z, h: 1.6, i: 0, at: 'back', glow: (X, Y, Z, c, q, i) => { const v = b.base ? V3(X, Y, Z).applyMatrix4(b.base) : V3(X, Y, Z); L.halos.push({ p: [v.x, v.y, v.z + .06], c, s: q * s, i, f: .2 }); }, at2: (X, Z, S) => (g, p, q) => b.at([x + X * s, 0, z + (Z || 0) * s], null, (S || 1) * s, () => A(g, p, q)) }, o); };
           return [
             () => {
               const g = E.vista = new THREE.Group(), b = new Bag(), L = newLists(); E.chamber = new THREE.Group(); E.root.add(E.chamber); E.chamber.visible = false;
