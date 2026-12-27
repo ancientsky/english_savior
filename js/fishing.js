@@ -179,7 +179,7 @@ const FishingGame = (() => {
     RelicArt.resize();
     const w = els.sceneWrap.clientWidth || 1, panel = els.screens[name];
     if (scenic) scene.view(name === 'reel' ? Math.min(0.15, 50 / w) : 0, name === 'cast' && castState ? 0.06 : 0);
-    else scene.view(panel && getComputedStyle(panel).position === 'absolute' ? panel.offsetWidth / w / 2 : 0, 0);
+    else scene.view(panel && panel.offsetWidth < w * 0.8 && getComputedStyle(panel).position === 'absolute' ? panel.offsetWidth / w / 2 : 0, 0);   // a panel beside the picture, not below it
   }
 
   function onShow() {

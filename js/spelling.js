@@ -160,6 +160,16 @@ const SpellingGame = (() => {
   let hpEl, wordEl, zhEl, scoreEl;
   let startScreen, gameoverScreen, completeScreen;
 
+  // as many pixels as the canvas really covers (maximised = the whole width); the drawing stays in 800 × 340
+  function fitCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), k = Math.min(3, Math.max(1, (canvas.clientWidth || CANVAS_W) / CANVAS_W) * dpr);
+    const w = Math.round(CANVAS_W * k), h = Math.round(CANVAS_H * k);
+    if (canvas.width === w && canvas.height === h) return;
+    canvas.width = w; canvas.height = h;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    groundGrad = null;
+  }
+
   // ===== INIT =====
   function init() {
     canvas = document.getElementById('sp-canvas');
@@ -167,10 +177,8 @@ const SpellingGame = (() => {
     ctx = canvas.getContext('2d');
     // Render at device-pixel resolution (capped 2×) so the game is crisp
     // on phones/retina instead of blurry upscaled 1×
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = CANVAS_W * dpr;
-    canvas.height = CANVAS_H * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fitCanvas();
+    window.addEventListener('resize', fitCanvas);
 
     hpEl = document.getElementById('sp-hp');
     wordEl = document.getElementById('sp-word-en');
@@ -376,10 +384,7 @@ const SpellingGame = (() => {
     }
     currentWord = available[Math.floor(Math.random() * available.length)];
     usedWords.push(currentWord.word);
-    // Sanitize the spelling target: drop parenthetical notes like
-    // "PE(PHYSICAL EDUCATION)" → "PE". The original word (with notes) is
-    // still used for GameEngine.recordWord() and TTS speech.
-    spellTarget = sanitizeTarget(currentWord.word);
+    spellTarget = currentWord.word;
     letterIndex = 0;
     distSinceCorrect = 0;
     damageThisWord = false;
@@ -391,11 +396,6 @@ const SpellingGame = (() => {
     if (TTSManager.isSupported()) {
       TTSManager.speak(currentWord.word.toLowerCase(), 'en-US', 0.85);
     }
-  }
-
-  // Strip parenthetical notes, e.g. "PE(PHYSICAL EDUCATION)" → "PE"
-  function sanitizeTarget(word) {
-    return word.replace(/\s*\([^)]*\)\s*/g, '').trim();
   }
 
   // Advance past any non A-Z characters (spaces, periods, hyphens, quotes)
@@ -1627,7 +1627,7 @@ const SpellingGame = (() => {
       }
     }
     wordEl.innerHTML = html;
-    // Concise meaning + emoji hint (raw zh can be a full sentence with ** markers)
+    // Concise meaning + emoji hint
     zhEl.textContent = `${currentWord.hint} ${shortZh(currentWord.zh)}`;
   }
 
@@ -1653,7 +1653,7 @@ const SpellingGame = (() => {
     forceWord: w => {
       currentWord = { word: w, hint: '📝', zh: '測試 test word' };
       usedWords.push(w);
-      spellTarget = sanitizeTarget(w);
+      spellTarget = w;
       letterIndex = 0;
       damageThisWord = false;
       distSinceCorrect = 0;

@@ -4,13 +4,19 @@
      shown as English words (tap a goal chip to hear it via TTS).
    - Matching 4+ candies spawns a ⭐ magic candy; tapping it opens a
      vocabulary question — answer correctly for a 3×3 blast and rewards.
+   - Boards come in 22 shapes (js/data/candy.js); a hole is a null cell that
+     candies pass over when they fall.
+   - The picture is js/candy-art.js; scene3 = null (no WebGL) is the flat
+     emoji board with the same rules.
    - Level progress persists in localStorage; word difficulty scales
      with the level (easy → medium → hard).
 */
 
 const CandyGame = (() => {
   const SAVE_KEY = 'english_savior_candy';
-  const COLS = 8, ROWS = 8;
+  let COLS = 8, ROWS = 8;       // size of the current shape's grid (js/data/candy.js CANDY_SHAPES)
+  let shape = CANDY_SHAPES[0];
+  const isCell = (r, c) => r >= 0 && c >= 0 && r < ROWS && c < COLS && shape.rows[r][c] === 'X';
   const STAR = 'star'; // special candy type
 
   // Themed-foods expansion: 20 daily food themes × 6 foods. Each level picks
@@ -247,6 +253,12 @@ const CandyGame = (() => {
     return FOOD_THEMES[(level - 1) % FOOD_THEMES.length];
   }
 
+  // Levels 1-2 are the plain square, then the other shapes take turns
+  function shapeForLevel(level) {
+    return level < 3 ? CANDY_SHAPES[0] : CANDY_SHAPES[1 + (level - 3) % (CANDY_SHAPES.length - 1)];
+  }
+  function setShape(s) { shape = s; ROWS = s.rows.length; COLS = s.rows[0].length; }
+
   // ===== Persistent progress =====
   let progress = { level: 1, bestLevel: 0, quizCorrect: 0, quizWrong: 0, totalCleared: 0, hintsSeen: {} };
 
@@ -279,8 +291,10 @@ const CandyGame = (() => {
       moves: document.getElementById('cd-moves'),
       goals: document.getElementById('cd-goals'),
       board: document.getElementById('cd-board'),
+      frame: document.getElementById('cd-frame'),
+      container: document.querySelector('#zone-candy .cd-container'),
+      cheer: document.getElementById('cd-cheer'),
       wrap: document.getElementById('cd-board-wrap'),
-      feedback: document.getElementById('cd-feedback'),
       startScreen: document.getElementById('cd-start-screen'),
       startStats: document.getElementById('cd-start-stats'),
       startBtn: document.getElementById('cd-start-btn'),
@@ -304,8 +318,8 @@ const CandyGame = (() => {
     TYPES = currentTheme.foods;
     renderStartStats();
     els.level.textContent = `第 ${progress.level} 關 · ${currentTheme.name}`;
-    // Screens are normal-flow panels; the board grid is hidden while one shows
-    els.board.style.display = 'none';
+    applyShape(shapeForLevel(progress.level));
+    view('start');
 
     buildIntroOverlay();
 
@@ -322,7 +336,14 @@ const CandyGame = (() => {
 
     // Pointer input: tap to select, tap neighbor to swap, or swipe
     els.board.addEventListener('pointerdown', onPointerDown);
+    els.board.addEventListener('pointermove', onPointerMove);
     els.board.addEventListener('pointerup', onPointerUp);
+
+    stage3 = typeof CandyArt !== 'undefined' && CandyArt.ok
+      ? PlaneStage.mount('candy', { box: els.container, host: els.container, zone: document.getElementById('zone-candy'),
+        onChange(sc) { scene3 = sc; if (playing) renderBoard({ instant: true }); }, onHide() { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.quiet(); } })
+      : { set() {}, show() {}, shown: false };
+    setWorld();
 
     // Read/inject hook for automated tests (board state is closure-only)
     window.__candyTest = {
@@ -333,7 +354,17 @@ const CandyGame = (() => {
       theme: () => currentTheme.id,
       themes: () => FOOD_THEMES.map(th => ({ id: th.id, name: th.name, foods: th.foods.map(f => ({ ...f })) })),
       introOpen: () => introOpen,
+      shape: () => shape,
+      scene: () => scene3,
+      setLevel: n => { progress.level = n; startLevel(n); },
+      // for tools/candy_sim.js: a level on a given shape, played without the quiz
+      sim: (level, s) => { progress.level = level; simShape = s; startLevel(level); simShape = null; hideIntro(); },
+      playing: () => playing, won: () => els.clearScreen.style.display === 'flex',
+      moves: () => legalMoves().map(m => ({ ...m, goal: [m.a, m.b].some(p => goals.some(g => g.got < g.need && g.type === board[p.r][p.c].type)) })),
+      swap: (a, b) => attemptSwap(a, b),
+      fire: (r, c) => { busy = true; detonate({ r, c }); },
       startPlay: () => { if (introOpen) hideIntro(); },
+      setMoves: n => { moves = n; },
       quizWord: () => quizWord ? { ...quizWord } : null,
       // Resolves once the board has finished animating/cascading and input
       // is unlocked again — lets tests await a swap/quiz-answer settling
@@ -343,6 +374,97 @@ const CandyGame = (() => {
         check();
       }),
     };
+  }
+
+  // ===== Picture and sound (js/candy-art.js, js/arcade-audio.js) =====
+  let stage3 = null, scene3 = null, icons = null, simShape = null, wave = 0, hintTimer = null, hintPair = null;
+  const snd = (name, o) => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.sfx(name, o); };
+  const show3 = (name, ...a) => { if (scene3) scene3[name](...a); };
+  const ms = (flat, art) => scene3 ? art : flat;
+  const world = () => CANDY_WORLD[currentTheme.id] || 'candyland';
+
+  function setWorld() {
+    if (!stage3) return;
+    stage3.set('cd_' + world(), () => CandyArt.open(readScene, pics => { icons = { theme: currentTheme.id, pics }; renderGoals(); if (introOpen) renderIntro(); }));
+    if (stage3.shown && typeof ArcadeAudio !== 'undefined') ArcadeAudio.scene('cd_' + world());
+  }
+  function onShow() {
+    if (!stage3 || stage3.shown) { return; }
+    stage3.show(); setWorld();
+    if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.scene('cd_' + world());
+    if (playing) armHint();
+  }
+  // where the page has put things, in CSS px inside the game box
+  function readScene() {
+    const b = els.container.getBoundingClientRect(), g = els.board.getBoundingClientRect(), goalAt = {};
+    els.goals.querySelectorAll('.cd-goal').forEach((chip, i) => { if (!goals[i]) return; const q = chip.firstElementChild.getBoundingClientRect(); goalAt[goals[i].type] = [q.left - b.left + q.width / 2, q.top - b.top + q.height / 2]; });
+    return { w: els.container.clientWidth, h: els.container.clientHeight, box: g.width > 20 ? { x: g.left - b.left, y: g.top - b.top, w: g.width, h: g.height } : null, shape, foods: TYPES, world: world(), goals: goalAt };
+  }
+  // which screen is up: start, board, quiz, clear, fail (css/candy.css decides whether the board stays visible behind it)
+  function view(name) {
+    els.container.dataset.view = name;
+    els.startScreen.style.display = name === 'start' ? 'flex' : 'none';
+    els.clearScreen.style.display = name === 'clear' ? 'flex' : 'none';
+    els.failScreen.style.display = name === 'fail' ? 'flex' : 'none';
+    els.quiz.style.display = name === 'quiz' ? 'flex' : 'none';
+  }
+  // grid size, and the flat board's outline
+  function shapePath(s, d, r) {
+    return candyOutline(s.rows).map(l => 'M' + candyRound(l, d, r, 4).map(p => p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join('L') + 'Z').join('');
+  }
+  function applyShape(s) {
+    setShape(s);
+    els.container.style.setProperty('--cols', COLS);
+    els.container.style.setProperty('--rows', ROWS);
+    if (els.frame) {
+      els.frame.setAttribute('viewBox', `0 0 ${COLS} ${ROWS}`);
+      els.frame.innerHTML = `<path d="${shapePath(s, 0.16, 0.36)}"/>`;
+    }
+  }
+  // a candy's picture: what the 3D board shows, or the emoji
+  function foodPic(i) {
+    if (!icons || icons.theme !== currentTheme.id || !icons.pics[i] || !scene3) return null;
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    c.className = 'cd-pic';
+    c.getContext('2d').drawImage(icons.pics[i], 0, 0);
+    return c;
+  }
+  // a chain reaction earns a word of praise
+  const PRAISE = [['Nice!', '不錯！'], ['Sweet!', '好甜！'], ['Tasty!', '好吃！'], ['Delicious!', '太美味了！'], ['Amazing!', '太驚人了！']];
+  function praise(n) {
+    if (n < 2 || !els.cheer) return;
+    const [en, zh] = PRAISE[Math.min(PRAISE.length, n - 1) - 1];
+    els.cheer.innerHTML = `<b>${en}</b><small>${zh}</small>`;
+    els.cheer.classList.remove('show');
+    void els.cheer.offsetWidth;
+    els.cheer.classList.add('show');
+    show3('cheer', n >= 4);
+  }
+  // nobody has moved for a while: two candies wiggle
+  function legalMoves() {
+    const out = [];
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) for (const [dr, dc] of [[0, 1], [1, 0]]) {
+      const a = { r, c }, b = { r: r + dr, c: c + dc };
+      if (!inBounds(a) || !inBounds(b) || board[a.r][a.c].type === STAR || board[b.r][b.c].type === STAR) continue;
+      swapCells(a, b);
+      if (findMatches().cells.size) out.push({ a, b });
+      swapCells(a, b);
+    }
+    return out;
+  }
+  function armHint() {
+    clearTimeout(hintTimer);
+    if (hintPair) { hintPair = null; show3('hint', null, null); els.board.querySelectorAll('.cd-tip').forEach(e => e.classList.remove('cd-tip')); }
+    if (!playing) return;
+    hintTimer = setTimeout(() => {
+      if (!playing || busy || introOpen || selected || !els.container.offsetWidth) return;
+      const m = legalMoves();
+      if (!m.length) return;
+      hintPair = m[Math.floor(Math.random() * m.length)];
+      show3('hint', hintPair.a, hintPair.b);
+      [hintPair.a, hintPair.b].forEach(p => { const e = cellEl(p); if (e) e.classList.add('cd-tip'); });
+    }, 9000);
   }
 
   // ===== Persistence =====
@@ -381,12 +503,8 @@ const CandyGame = (() => {
     currentTheme = themeForLevel(level);
     TYPES = currentTheme.foods;
 
-    els.startScreen.style.display = 'none';
-    els.clearScreen.style.display = 'none';
-    els.failScreen.style.display = 'none';
-    els.quiz.style.display = 'none';
-    els.board.style.display = 'grid';
-    els.feedback.textContent = '';
+    applyShape(simShape || shapeForLevel(level));
+    view('board');
     clearSpawnFx();
 
     // Goals: 2 candy types (3 from level 6), counts grow with level
@@ -394,7 +512,7 @@ const CandyGame = (() => {
     const need = 10 + Math.min(12, Math.floor(level / 2) * 2);
     const typePool = shuffle(TYPES.map((_, i) => i)).slice(0, goalCount);
     goals = typePool.map(t => ({ type: t, need, got: 0 }));
-    moves = 24;
+    moves = 24 + shape.mv;   // odd shapes get a few more, see tools/candy_sim.js
 
     fillBoard();
     playing = true;
@@ -403,7 +521,8 @@ const CandyGame = (() => {
 
     renderHUD();
     renderGoals();
-    renderBoard();
+    renderBoard({ instant: true });
+    setWorld();
     showIntro();
   }
 
@@ -427,15 +546,15 @@ const CandyGame = (() => {
     GameEngine.addXP(xp);
     GameEngine.addGems(gems);
     GameEngine.recordCandy();
-    SoundManager.playQuestComplete();
-
     els.clearInfo.innerHTML = `第 <b>${progress.level}</b> 關通過！<br>獲得 <b>${xp} XP</b> 和 <b>${gems} 💎</b>`;
     progress.level++;
     saveProgress();
     renderStartStats();
     els.nextBtn.textContent = `🍬 挑戰第 ${progress.level} 關`;
-    els.board.style.display = 'none';
-    els.clearScreen.style.display = 'flex';
+    view('clear');
+    armHint();
+    snd('ar_win');
+    show3('cheer', true);
   }
 
   function levelFail() {
@@ -443,8 +562,10 @@ const CandyGame = (() => {
     clearSpawnFx();
     const done = goals.filter(g => g.got >= g.need).length;
     els.failInfo.innerHTML = `步數用完了！完成了 ${done} / ${goals.length} 個目標。<br><small>小提醒：一次消 4 顆會出現 ⭐ 魔法糖果，點它答題可以大爆炸！</small>`;
-    els.board.style.display = 'none';
-    els.failScreen.style.display = 'flex';
+    view('fail');
+    armHint();
+    snd('ar_over');
+    show3('sad');
   }
 
   // ===== Board setup =====
@@ -455,6 +576,7 @@ const CandyGame = (() => {
     for (let r = 0; r < ROWS; r++) {
       const row = [];
       for (let c = 0; c < COLS; c++) {
+        if (!isCell(r, c)) { row.push(null); continue; }
         let t;
         do {
           t = randType();
@@ -507,7 +629,12 @@ const CandyGame = (() => {
     playBtn.textContent = '🎮 開始';
     playBtn.addEventListener('click', () => hideIntro());
 
+    // this level's board shape
+    const shapeEl = document.createElement('div');
+    shapeEl.className = 'cd-intro-shape';
+
     card.appendChild(title);
+    card.appendChild(shapeEl);
     card.appendChild(grid);
     card.appendChild(playBtn);
     el.appendChild(card);
@@ -517,19 +644,23 @@ const CandyGame = (() => {
     els.introIcon = iconEl;
     els.introName = nameEl;
     els.introGrid = grid;
+    els.introShape = shapeEl;
   }
 
   function renderIntro() {
     els.introIcon.textContent = currentTheme.icon;
     els.introName.textContent = currentTheme.name;
+    els.introShape.innerHTML = `<svg viewBox="-0.4 -0.4 ${COLS + 0.8} ${ROWS + 0.8}" aria-hidden="true"><path d="${shapePath(shape, 0.12, 0.3)}"/></svg><span>這一關的盤面<b>${shape.e} ${shape.name}</b></span>`;
     els.introGrid.innerHTML = '';
-    currentTheme.foods.forEach(f => {
+    currentTheme.foods.forEach((f, i) => {
       const tile = document.createElement('button');
       tile.type = 'button';
       tile.className = 'cd-intro-food';
       tile.innerHTML = `<span class="cd-intro-emoji">${f.emoji}</span>
         <span class="cd-intro-word">${f.word}</span>
         <span class="cd-intro-zh">${f.zh}</span>`;
+      const pic = foodPic(i);
+      if (pic) tile.firstElementChild.replaceChildren(pic);
       tile.addEventListener('click', () => {
         tile.classList.add('press');
         setTimeout(() => tile.classList.remove('press'), 220);
@@ -548,6 +679,10 @@ const CandyGame = (() => {
   function hideIntro() {
     introOpen = false;
     els.intro.style.display = 'none';
+    // the candies pour in
+    if (scene3) { scene3.clear(); renderBoard({ deal: true }); }
+    snd('cd_deal');
+    armHint();
   }
 
   function renderGoals() {
@@ -560,6 +695,8 @@ const CandyGame = (() => {
       chip.innerHTML = `<span class="cd-goal-emoji">${t.emoji}</span>
         <span class="cd-goal-word">${t.word}</span>
         <span class="cd-goal-count">${done ? '✓' : `${Math.min(g.got, g.need)}/${g.need}`}</span>`;
+      const pic = foodPic(g.type);
+      if (pic) chip.firstElementChild.replaceChildren(pic);
       chip.title = `${t.zh}（點擊聆聽發音）`;
       chip.addEventListener('click', () => TTSManager.speak(t.word.toLowerCase(), 'en-US', 0.85));
       els.goals.appendChild(chip);
@@ -574,8 +711,7 @@ const CandyGame = (() => {
         const cell = board[r][c];
         const div = document.createElement('div');
         div.className = 'cd-cell';
-        div.dataset.r = r;
-        div.dataset.c = c;
+        if (isCell(r, c)) { div.dataset.r = r; div.dataset.c = c; }
         if (cell) {
           if (cell.type === STAR) {
             const info = SPECIAL_INFO[cell.kind] || SPECIAL_INFO.wrap;
@@ -591,14 +727,16 @@ const CandyGame = (() => {
         if (selected && selected.r === r && selected.c === c) div.classList.add('selected');
         if (effects.pop && effects.pop.has(r + ',' + c)) div.classList.add('pop');
         if (effects.fall && effects.fall.has(r + ',' + c)) div.classList.add('fall');
+        if (!isCell(r, c)) div.classList.add('hole');
         els.board.appendChild(div);
       }
     }
+    if (scene3) { scene3.sync(board, effects); scene3.select(selected); }
   }
 
   // ===== Input =====
   function cellFromEvent(e) {
-    const target = e.target.closest('.cd-cell');
+    const target = e.target.closest('.cd-cell[data-r]');
     if (!target) return null;
     return { r: parseInt(target.dataset.r, 10), c: parseInt(target.dataset.c, 10) };
   }
@@ -608,6 +746,14 @@ const CandyGame = (() => {
     const cell = cellFromEvent(e);
     if (!cell) return;
     pointerStart = { ...cell, x: e.clientX, y: e.clientY };
+    armHint();
+  }
+
+  // the swap happens as soon as the finger has clearly gone one way, not only when it lifts
+  function onPointerMove(e) {
+    if (!pointerStart) return;
+    const far = Math.max(24, els.board.clientWidth / COLS * 0.45);
+    if (Math.abs(e.clientX - pointerStart.x) > far || Math.abs(e.clientY - pointerStart.y) > far) onPointerUp(e);
   }
 
   function onPointerUp(e) {
@@ -642,6 +788,7 @@ const CandyGame = (() => {
       return;
     }
 
+    if (!selected || !isAdjacent(selected, cell)) snd('cd_pick');
     if (!selected) {
       selected = cell;
       renderBoard();
@@ -658,7 +805,7 @@ const CandyGame = (() => {
     }
   }
 
-  function inBounds(p) { return p.r >= 0 && p.r < ROWS && p.c >= 0 && p.c < COLS; }
+  function inBounds(p) { return isCell(p.r, p.c); }
   function isAdjacent(a, b) { return Math.abs(a.r - b.r) + Math.abs(a.c - b.c) === 1; }
 
   // ===== Match-3 core =====
@@ -681,6 +828,8 @@ const CandyGame = (() => {
     }
 
     busy = true;
+    wave = 0;
+    armHint();
     swapCells(a, b);
     const matches = findMatches();
 
@@ -690,6 +839,8 @@ const CandyGame = (() => {
       const cellA = cellEl(a), cellB = cellEl(b);
       if (cellA) cellA.classList.add('shake');
       if (cellB) cellB.classList.add('shake');
+      show3('refuse', a, b);
+      snd('cd_no');
       setTimeout(() => {
         swapCells(a, b);
         renderBoard();
@@ -701,7 +852,8 @@ const CandyGame = (() => {
     moves--;
     renderHUD();
     renderBoard();
-    setTimeout(() => resolveBoard(b, () => afterMove()), 120);
+    snd('cd_swap');
+    setTimeout(() => resolveBoard(b, () => afterMove()), ms(120, 170));
   }
 
   function cellEl(p) {
@@ -970,6 +1122,9 @@ const CandyGame = (() => {
     saveProgress();
 
     // Pop animation, then remove + gravity + refill
+    wave++;
+    praise(wave);
+    snd('cd_pop', { pitch: Math.min(12, (wave - 1) * 2) });
     renderBoard({ pop: cells });
     setTimeout(() => {
       cells.forEach(key => {
@@ -987,9 +1142,10 @@ const CandyGame = (() => {
       const spawned = collectNewSpecials();
       if (spawned.length) registerSpawn(spawned);
       renderBoard({ fall: fell });
+      snd('cd_land');
       // Cascade
-      setTimeout(() => resolveBoard(null, onDone), 220);
-    }, 240);
+      setTimeout(() => resolveBoard(null, onDone), ms(220, 430));
+    }, ms(240, 200));
   }
 
   // Find cells whose _new flag was just set (post-gravity final position),
@@ -1030,7 +1186,7 @@ const CandyGame = (() => {
       unseen.forEach(p => { progress.hintsSeen[p.kind] = true; });
       saveProgress();
     }
-    SoundManager.playAchievement();
+    snd(positions.some(p => p.kind === 'super') ? 'cd_super' : 'cd_born');
   }
 
   // "Tap me!" bubbles floating above each freshly spawned special
@@ -1081,20 +1237,22 @@ const CandyGame = (() => {
   function applyGravity() {
     const fell = new Set();
     for (let c = 0; c < COLS; c++) {
-      let write = ROWS - 1;
-      for (let r = ROWS - 1; r >= 0; r--) {
-        if (board[r][c]) {
-          if (write !== r) {
-            board[write][c] = board[r][c];
-            board[r][c] = null;
-            fell.add(write + ',' + c);
-          }
-          write--;
+      // the column's cells from the bottom up; holes are not among them, so candies pass over them
+      const rows = [];
+      for (let r = ROWS - 1; r >= 0; r--) if (isCell(r, c)) rows.push(r);
+      let write = 0;
+      rows.forEach((r, i) => {
+        if (!board[r][c]) return;
+        if (write !== i) {
+          board[rows[write]][c] = board[r][c];
+          board[r][c] = null;
+          fell.add(rows[write] + ',' + c);
         }
-      }
-      for (let r = write; r >= 0; r--) {
-        board[r][c] = { type: randType() };
-        fell.add(r + ',' + c);
+        write++;
+      });
+      for (let i = write; i < rows.length; i++) {
+        board[rows[i]][c] = { type: randType() };
+        fell.add(rows[i] + ',' + c);
       }
     }
     return fell;
@@ -1103,12 +1261,12 @@ const CandyGame = (() => {
   function afterMove() {
     // Goals complete?
     if (goals.every(g => g.got >= g.need)) {
-      busy = false;
+      playing = busy = false;   // closed at once: a quick swipe here used to end the level twice
       setTimeout(() => levelClear(), 300);
       return;
     }
     if (moves <= 0) {
-      busy = false;
+      playing = busy = false;   // closed at once: a quick swipe here used to end the level twice
       setTimeout(() => levelFail(), 300);
       return;
     }
@@ -1116,9 +1274,11 @@ const CandyGame = (() => {
     if (!hasAnyMove()) {
       GameEngine.showToast('🔀 沒有可消除的組合，重新洗牌！', 'info');
       shuffleBoard();
+      snd('cd_shuffle');
       renderBoard();
     }
     busy = false;
+    armHint();
   }
 
   function hasAnyMove() {
@@ -1133,7 +1293,7 @@ const CandyGame = (() => {
       for (let c = 0; c < COLS; c++) {
         for (const [dr, dc] of [[0, 1], [1, 0]]) {
           const b2 = { r: r + dr, c: c + dc };
-          if (!inBounds(b2)) continue;
+          if (!isCell(r, c) || !inBounds(b2)) continue;
           swapCells({ r, c }, b2);
           const found = findMatches().cells.size > 0;
           swapCells({ r, c }, b2);
@@ -1145,15 +1305,16 @@ const CandyGame = (() => {
   }
 
   function shuffleBoard() {
-    const flat = [];
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) flat.push(board[r][c]);
+    const flat = [], at = [];
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (isCell(r, c)) { flat.push(board[r][c]); at.push([r, c]); }
     let guard = 0;
     do {
       shuffleInPlace(flat);
-      let i = 0;
-      for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) board[r][c] = flat[i++];
+      at.forEach(([r, c], i) => { board[r][c] = flat[i]; });
       guard++;
     } while ((findMatches().cells.size > 0 || !hasAnyMove()) && guard < 50);
+    // these candies cannot make a playable board of this shape: deal new ones (no special is left at this point)
+    if (guard >= 50 && (findMatches().cells.size > 0 || !hasAnyMove())) fillBoard();
   }
 
   // ===== Vocabulary quiz (magic star) =====
@@ -1169,8 +1330,8 @@ const CandyGame = (() => {
     setQuizTitle(`${info.icon} ${info.name}單字題（${info.desc}）`);
     prepareQuizContent();
 
-    els.board.style.display = 'none';
-    els.quiz.style.display = 'flex';
+    armHint();
+    view('quiz');
   }
 
   // Swapping two adjacent specials together opens the same vocabulary quiz,
@@ -1188,8 +1349,8 @@ const CandyGame = (() => {
     setQuizTitle(`💥 ${name}單字題（特殊組合技，答對觸發大爆炸！）`);
     prepareQuizContent();
 
-    els.board.style.display = 'none';
-    els.quiz.style.display = 'flex';
+    armHint();
+    view('quiz');
   }
 
   function setQuizTitle(text) {
@@ -1262,7 +1423,7 @@ const CandyGame = (() => {
   function answerQuiz(opt, btn) {
     if (opt.word === quizWord.word) {
       const firstTry = quizTries === 0;
-      SoundManager.playCorrect();
+      snd('ls_right');
       progress.quizCorrect++;
       saveProgress();
       btn.classList.add('correct');
@@ -1288,8 +1449,7 @@ const CandyGame = (() => {
       }
 
       setTimeout(() => {
-        els.quiz.style.display = 'none';
-        els.board.style.display = 'grid';
+        view('board');
         if (quizCombo) {
           const { a, b } = quizCombo;
           quizCombo = null;
@@ -1299,7 +1459,7 @@ const CandyGame = (() => {
         }
       }, 900);
     } else {
-      SoundManager.playWrong();
+      snd('wz_wrong');
       progress.quizWrong++;
       saveProgress();
       quizTries++;
@@ -1489,7 +1649,7 @@ const CandyGame = (() => {
     sweepTargets(comboTargets(key, a, b), popped, visited);
 
     GameEngine.showToast(`💥 ${name}！`, 'achievement');
-    SoundManager.playQuestComplete();
+    blast3(key, b, popped);
     if (els.wrap) {
       els.wrap.classList.add('cd-combo-flash');
       setTimeout(() => els.wrap.classList.remove('cd-combo-flash'), 400);
@@ -1514,8 +1674,16 @@ const CandyGame = (() => {
       });
       const fell = applyGravity();
       renderBoard({ fall: fell });
-      setTimeout(() => resolveBoard(null, () => afterMove()), 220);
-    }, 260);
+      snd('cd_land');
+      setTimeout(() => resolveBoard(null, () => afterMove()), ms(220, 460));
+    }, ms(260, 560));
+  }
+
+  const BLAST_SND = { stripeRow: 'cd_stripe', stripeCol: 'cd_stripe', wrap: 'cd_wrap', rainbow: 'cd_rainbow', fish: 'cd_fish', super: 'cd_nova' };
+  function blast3(kind, pos, popped) {
+    wave = 1;
+    show3('blast', kind, pos, [...popped].map(k => ({ r: +k.split(',')[0], c: +k.split(',')[1] })).filter(p => p.r !== pos.r || p.c !== pos.c));
+    snd(BLAST_SND[kind] || (/rainbow/.test(kind) ? 'cd_nova' : /wrap/.test(kind) ? 'cd_wrap' : /fish/.test(kind) ? 'cd_fish' : 'cd_stripe'));
   }
 
   // Detonate the special at pos; collected candies count toward goals
@@ -1529,6 +1697,11 @@ const CandyGame = (() => {
     if (visited.size > 1) {
       GameEngine.showToast(`💥 連鎖引爆 ×${visited.size}！`, 'achievement');
     }
+    blast3(kind, pos, popped);
+    visited.forEach(k => {
+      const [r, c] = k.split(',').map(Number);
+      if (r !== pos.r || c !== pos.c) show3('blast', board[r][c].kind || 'wrap', { r, c }, []);
+    });
 
     popped.forEach(key => {
       const [r, c] = key.split(',').map(Number);
@@ -1549,8 +1722,9 @@ const CandyGame = (() => {
       });
       const fell = applyGravity();
       renderBoard({ fall: fell });
-      setTimeout(() => resolveBoard(null, () => afterMove()), 220);
-    }, 260);
+      snd('cd_land');
+      setTimeout(() => resolveBoard(null, () => afterMove()), ms(220, 460));
+    }, ms(260, 560));
   }
 
   // ===== Utilities =====
@@ -1566,5 +1740,5 @@ const CandyGame = (() => {
     }
   }
 
-  return { init };
+  return { init, onShow };
 })();

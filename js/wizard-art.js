@@ -47,6 +47,7 @@ const WizardArt = (() => {
         const gaps = list.filter(o => o.type === 'river' || o.type === 'pit').map(o => [X(o.x0), X(o.x1), o.type === 'pit' ? PIT : RIV]).sort((a, b) => a[0] - b[0]);
         if (ground) Q.kill(ground); const ends = [-12, ...gaps.flatMap(g => [g[0], g[1]]), 12];
         ground = mesh(A => {
+          A(G.box(26, 14, 2.4), [0, -9.9, -.6], { c: mixHex(GC[2], 0x000010, .15) });   // more earth below, for tall screens
           for (let i = 0; i < ends.length; i += 2) { const a = ends[i], z = ends[i + 1], w = z - a, x = (a + z) / 2; A(G.box(w, .1, 2.6), [x, -.05, -.5], { c: GC[0] }); A(G.box(w, 3, 2.56), [x, -1.6, -.52], { c: GC[1], c2: GC[1], cf: (px, py) => { const q = K.lin(mixHex(GC[1], GC[2], clamp(-py / 1.7, 0, 1))); return q; } }); for (let k = 0; k < w * 2.6; k++) { const px = a + .1 + rnd() * (w - .2); A(G.sph(.09 + rnd() * .06, 7, 5), [px, -.06, .78], { s: [1.3, .7 + rnd(), .4], c: GC[0] }); if (rnd() < .5) A(G.ico(.05 + rnd() * .08, 0), [px, -.4 - rnd() * 1.2, .77], { s: [1.3, .9, .4], c: mixHex(GC[1], 0xffffff, .22) }); } }
           for (const [a, z, d] of gaps) { A(G.box(z - a, 2, 2.56), [(a + z) / 2, -d - 1, -.52], { c: GC[2] }); A(G.box(z - a, d, .1), [(a + z) / 2, -d / 2, -1.76], { c: mixHex(GC[2], 0x000010, .4) }); mirror(q => A(G.box(.03, d, 2.5), [(q < 0 ? a : z) - q * .016, -d / 2, -.55], { c: mixHex(GC[1], 0x000010, .35) })); }
         }); root.add(ground);

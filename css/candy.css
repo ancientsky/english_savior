@@ -89,36 +89,59 @@
   50% { opacity: 0.4; }
 }
 
-/* Board */
+/* Board: --cols / --rows come from js/candy.js; --bw × --bh is the room the board may take */
+.cd-container { --cols: 8; --rows: 8; --bw: 100%; --bh: max(340px, calc(100dvh - 270px)); position: relative; }
 .cd-board-wrap {
   position: relative;
   background: linear-gradient(180deg, #3c1428, #2b0e1d);
   border: 2px solid #c44b8c;
   border-top: none;
   border-radius: 0 0 10px 10px;
-  padding: 10px;
+  padding: 16px;
 }
+.cd-boardbox {
+  position: relative;
+  width: min(var(--bw), calc(var(--bh) * var(--cols) / var(--rows)));
+  aspect-ratio: var(--cols) / var(--rows);
+  margin: 0 auto;
+  container-type: inline-size;
+}
+/* the screens replace the flat board; the 3D board stays up behind a question */
+.cd-container:not([data-view="board"]):not([data-view="quiz"]) .cd-boardbox,
+.cd-container:not(.has-art)[data-view="quiz"] .cd-boardbox { display: none; }
+
+.cd-frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.cd-frame path { fill: rgba(255, 255, 255, 0.06); stroke: #ff7eb9; stroke-width: 0.09; }
 
 .cd-board {
+  position: absolute;
+  inset: 0;
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
   touch-action: none;
   user-select: none;
 }
 
 .cd-cell {
   position: relative;
-  aspect-ratio: 1;
+  margin: 3.5%;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  line-height: 1;
   font-size: clamp(18px, 4.5vw, 34px);
+  font-size: calc(62cqw / var(--cols));
   background: rgba(255, 255, 255, 0.07);
-  border-radius: 10px;
+  border-radius: 24%;
   cursor: pointer;
   transition: transform 0.12s, background 0.12s, box-shadow 0.12s;
 }
+.cd-cell.hole { visibility: hidden; pointer-events: none; }
+.cd-cell.cd-tip { animation: cd-tip 0.5s ease-in-out infinite alternate; }
+@keyframes cd-tip { from { transform: rotate(-7deg) scale(1.02); } to { transform: rotate(7deg) scale(1.1); } }
 .cd-cell:hover { background: rgba(255, 255, 255, 0.14); }
 
 .cd-cell.selected {
@@ -253,19 +276,11 @@
   75% { transform: translateX(4px); }
 }
 
-.cd-feedback {
-  min-height: 24px;
-  margin-top: 8px;
-  text-align: center;
-  color: #ffd6e8;
-}
-
 /* Spawn-juice overlay layer: absolutely positioned over the board so it
-   adds ZERO layout height (safe for game-max fullscreen fit). Sits exactly
-   over the grid area (cd-board-wrap has 10px padding around cd-board). */
+   adds ZERO layout height (safe for game-max fullscreen fit). */
 .cd-fx-layer {
   position: absolute;
-  inset: 10px;
+  inset: 0;
   pointer-events: none;
   z-index: 6;
   overflow: visible;
@@ -482,9 +497,6 @@
 /* Hub card accent */
 .candy-card .card-icon { filter: drop-shadow(0 0 6px rgba(255, 126, 185, 0.7)); }
 
-/* Maximized mode: keep the board a comfortable size, centered */
-body.game-max .cd-container { max-width: min(96vw, 84vh); }
-
 @media (max-width: 480px) {
   .cd-quiz-options { grid-template-columns: 1fr; }
   .cd-goal { font-size: 0.78rem; padding: 3px 8px; }
@@ -575,3 +587,108 @@ body.game-max .cd-container { max-width: min(96vw, 84vh); }
   .cd-intro-grid { grid-template-columns: repeat(2, 1fr); }
   .cd-intro-word { font-size: 0.7rem; }
 }
+
+/* this level's board shape, on the intro card */
+.cd-intro-shape { display: flex; align-items: center; gap: 12px; color: #ffd6e8; text-align: left; }
+.cd-intro-shape svg { width: 62px; height: 62px; flex: none; }
+.cd-intro-shape path { fill: #ff7eb9; stroke: #fff; stroke-width: 0.28; }
+.cd-intro-shape span { font-size: 0.78rem; line-height: 1.35; }
+.cd-intro-shape b { display: block; font-size: 1.15rem; color: #ffd166; }
+
+/* a candy as the 3D board shows it (js/candy.js foodPic) */
+.cd-pic { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.cd-goal-emoji .cd-pic { width: 34px; height: 34px; margin: -3px 0 -3px -7px; }
+.cd-intro-emoji .cd-pic { width: 64px; height: 64px; }
+
+/* praise for a chain reaction */
+.cd-cheer { position: absolute; left: 50%; top: 42%; z-index: 7; pointer-events: none; opacity: 0; text-align: center; white-space: nowrap; transform: translate(-50%, -50%); }
+.cd-cheer b { display: block; font-size: clamp(2rem, 13cqw, 4.6rem); line-height: 1; color: #fff; -webkit-text-stroke: 0.14em #e8307c; paint-order: stroke fill; text-shadow: 0 0.08em 0 #8c1048; }
+.cd-cheer small { display: inline-block; margin-top: 8px; padding: 2px 12px; border-radius: 14px; background: rgba(90, 16, 60, 0.85); color: #ffe6f2; font-size: 0.95rem; font-weight: bold; }
+.cd-cheer.show { animation: cd-cheer 1.15s ease-out forwards; }
+@keyframes cd-cheer {
+  0% { opacity: 0; transform: translate(-50%, -30%) scale(0.3) rotate(-8deg); }
+  22% { opacity: 1; transform: translate(-50%, -50%) scale(1.14) rotate(-4deg); }
+  34%, 72% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-4deg); }
+  100% { opacity: 0; transform: translate(-50%, -95%) scale(0.95) rotate(-4deg); }
+}
+
+/* ===== 3D picture behind the whole game box (js/candy-art.js) =====
+   .can-art = the canvas is available, .has-art = the scene is up. The DOM cells stay where they are, transparent. */
+.cd-container.can-art { max-width: 1000px; padding: 12px; border-radius: 14px; overflow: hidden; min-height: min(620px, calc(100dvh - 170px)); background: #3a1a38; display: flex; flex-direction: column; }
+.cd-container.can-art > .cd-header, .cd-container.can-art > .cd-hud, .cd-container.can-art > .cd-board-wrap { z-index: 2; }
+.cd-container.can-art > .cd-header { position: relative; }
+.cd-container.can-art .cd-header h2 { color: #fff; text-shadow: 0 2px 0 #a02860, 0 0 12px rgba(80, 0, 50, 0.7); }
+.cd-container.can-art .cd-level-display { background: rgba(96, 22, 66, 0.82); border-color: #ff9cc8; border-radius: 18px; }
+.cd-container.can-art .cd-hud { position: relative; background: none; border: 0; padding: 0; margin-bottom: 4px; }
+.cd-container.can-art .cd-goal { background: rgba(74, 18, 56, 0.86); border: 2px solid #ff9cc8; color: #fff; padding: 5px 14px; }
+.cd-container.can-art .cd-goal.done { background: rgba(18, 92, 66, 0.9); border-color: #6ff0c0; color: #e0fff2; }
+.cd-container.can-art .cd-moves { background: rgba(74, 18, 56, 0.86); border: 2px solid #ffd166; border-radius: 20px; padding: 3px 14px; color: #fff; }
+.cd-container.can-art .cd-board-wrap { background: none; border: 0; padding: 14px 10px 34px; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.cd-container.can-art .cd-start-screen, .cd-container.can-art .cd-clear-screen, .cd-container.can-art .cd-fail-screen { max-width: 620px; background: rgba(62, 16, 48, 0.86); border: 2px solid rgba(255, 156, 200, 0.75); border-radius: 18px; min-height: 0; }
+.cd-container.can-art .cd-instructions { color: #ffd9ea; }
+.cd-container.has-art .cd-frame { display: none; }
+.cd-container.has-art .cd-cell { background: none !important; box-shadow: none !important; animation: none !important; transform: none !important; font-size: 0; }
+.cd-container.has-art .cd-cell::after { display: none; }
+.cd-container.has-art .cd-quiz { position: absolute; inset: 0; margin: auto; width: min(94%, 500px); height: fit-content; max-height: 100%; min-height: 0; overflow: auto; z-index: 12; background: rgba(62, 16, 48, 0.93); border: 2px solid #ffd166; border-radius: 18px; box-shadow: 0 10px 40px rgba(30, 0, 20, 0.6); padding: 18px 16px; }
+.cd-container.has-art .cd-quiz-options { grid-template-columns: 1fr 1fr; }
+.cd-container.can-art .cd-intro { background: none; border-radius: 0; padding: 4px; }
+.cd-container.can-art .cd-intro-card { margin: auto; padding: 16px; background: rgba(62, 16, 48, 0.93); border: 2px solid rgba(255, 156, 200, 0.8); border-radius: 18px; }
+
+/* ===== Fullscreen: the box is the whole screen and the board as big as it fits =====
+   Upright: goals above the board. Sideways: goals in a column on the left, moves on the right, the board between them. */
+body.game-max #zone-candy .cd-container {
+  position: fixed; inset: 0; z-index: 50; max-width: none; margin: 0; border-radius: 0; min-height: 0; padding: 8px;
+  padding-top: max(8px, env(safe-area-inset-top)); background-color: #3a1a38; display: flex; flex-direction: column;
+  --bh: calc(100dvh - 170px); --bw: calc(100vw - 30px);
+}
+body.game-max #zone-candy .cd-board-wrap { flex: 1; min-height: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+body.game-max #zone-candy .cd-start-screen, body.game-max #zone-candy .cd-clear-screen, body.game-max #zone-candy .cd-fail-screen { max-width: 760px; max-height: 100%; justify-content: safe center; overflow: auto; border-radius: 18px; }
+body.game-max #zone-candy .cd-intro { border-radius: 0; }
+@media (max-aspect-ratio: 11/10) {
+  body.game-max #zone-candy .cd-container { --bh: calc(100dvh - 230px); }
+  body.game-max #zone-candy .cd-hud { justify-content: center; background: none; border: 0; }
+  body.game-max #zone-candy .cd-goals { width: 100%; flex-wrap: nowrap; justify-content: center; }
+  body.game-max #zone-candy .cd-goal { flex: 1 1 0; max-width: 220px; flex-direction: column; gap: 2px; border-radius: 18px; padding: 8px 4px; font-size: clamp(0.72rem, 3vw, 1.2rem); }
+  body.game-max #zone-candy .cd-goal-emoji { font-size: 2.4rem; }
+  body.game-max #zone-candy .cd-goal-emoji .cd-pic { width: clamp(56px, 11vh, 120px); height: clamp(56px, 11vh, 120px); margin: 0; }
+  body.game-max #zone-candy .cd-goal-count { font-size: 1.15em; font-weight: bold; color: #ffe9a8; }
+  body.game-max #zone-candy .cd-moves { font-size: 1.1rem; }
+  body.game-max #zone-candy .cd-moves b { font-size: 1.9rem; }
+}
+@media (min-aspect-ratio: 11/10) {
+  body.game-max #zone-candy .cd-container { --side: clamp(128px, 17vw, 250px); --bh: calc((100dvh - 6px) * var(--rows) / (var(--rows) + 1)); --bw: calc(100vw - 2 * var(--side) - 40px); }
+  body.game-max #zone-candy .cd-header { position: absolute; left: 12px; right: 12px; top: 10px; margin: 0; pointer-events: none; }
+  body.game-max #zone-candy .cd-header > * { pointer-events: auto; }
+  body.game-max #zone-candy .cd-header h2 { display: none; }
+  body.game-max #zone-candy .zone-fs-btn { margin: 0; background: rgba(74, 18, 56, 0.86); }
+  body.game-max #zone-candy .cd-level-display { order: -1; max-width: var(--side); margin: 0 auto 0 0; font-size: clamp(0.78rem, 1.2vw, 1.05rem); }
+  body.game-max #zone-candy .cd-hud { position: absolute; inset: 0; pointer-events: none; background: none; border: 0; }
+  body.game-max #zone-candy .cd-hud > * { pointer-events: auto; }
+  body.game-max #zone-candy .cd-goals { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); flex-direction: column; width: var(--side); gap: clamp(6px, 2vh, 16px); }
+  body.game-max #zone-candy .cd-goal { font-size: clamp(0.72rem, 1.15vw, 1.1rem); flex-wrap: wrap; justify-content: center; border-radius: 16px; padding: clamp(4px, 1.2vh, 12px) 8px; }
+  body.game-max #zone-candy .cd-goal-emoji .cd-pic { width: clamp(38px, 10vh, 92px); height: clamp(38px, 10vh, 92px); margin: 0; }
+  body.game-max #zone-candy .cd-goal-count { width: 100%; text-align: center; font-size: 1.15em; font-weight: bold; color: #ffe9a8; }
+  body.game-max #zone-candy .cd-moves { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: calc(var(--side) - 20px); text-align: center; white-space: normal; border-radius: 18px; padding: 10px; font-size: clamp(0.8rem, 1.2vw, 1.1rem); }
+  body.game-max #zone-candy .cd-moves b { display: block; font-size: clamp(1.8rem, 9vh, 4.4rem); line-height: 1.1; margin: 0; }
+  body.game-max #zone-candy .cd-board-wrap { padding: 0 0 6px; z-index: 3; margin: 0 calc(var(--side) + 12px); }
+  body.game-max #zone-candy .cd-hud { z-index: 2; }
+  body.game-max #zone-candy .cd-header { z-index: 4; }
+}
+@media (max-height: 520px) and (min-aspect-ratio: 11/10) {
+  .cd-container.can-art .cd-intro-card { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 620px; padding: 8px; }
+  .cd-container.can-art .cd-intro-grid { grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  .cd-container.can-art .cd-intro-emoji .cd-pic { width: 44px; height: 44px; }
+  .cd-container.has-art .cd-quiz { gap: 6px; padding: 8px 12px; }
+}
+@media (max-width: 480px) {
+  .cd-container.can-art { padding: 8px; min-height: 0; }
+  .cd-container.can-art .cd-board-wrap { padding: 12px 6px 30px; }
+  .cd-container.can-art .cd-goal { padding: 3px 9px 3px 8px; }
+  .cd-container.can-art .cd-intro-grid { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .cd-container.can-art .cd-intro-emoji .cd-pic { width: 52px; height: 52px; }
+}
+@media (prefers-reduced-motion: reduce) { .cd-cell.cd-tip { animation: none; box-shadow: 0 0 0 2px #ffd166 inset; } }
+
+/* no board on screen: the counters say nothing; the way in is always in reach */
+.cd-container[data-view="start"] .cd-moves { display: none; }
+.cd-container .cd-start-screen #cd-start-btn { position: sticky; bottom: 4px; z-index: 2; }

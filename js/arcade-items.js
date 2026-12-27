@@ -138,7 +138,7 @@ const ArcadeItems = (() => {
     build = (e, word) => {
       const g = new THREE.Group(), out = { g, w: 1, h: 1, update() {}, dispose() {} }; let d = drawing(e, word);
       const FC = typeof FishCatch !== 'undefined' && FishCatch.ok ? FishCatch : null, key = word && word.toUpperCase();
-      if (FC && key && FC.MODEL[key]) d = '@' + FC.MODEL[key];   // the word knows better: 🪢 is a rope for the wizard, a phone strap in the shop
+      if (FC && key && FC.MODEL[key] && !WORDS[key.toLowerCase()]) d = '@' + FC.MODEL[key];   // the word knows better: 🪢 is a rope for the wizard, a phone strap in the shop
       let inner = null, own = null, live = null;
       try {
         if (typeof d === 'string') { if (FC && d.length > 1) { const nm = 'ARCADE ' + e; FC.MODEL[nm] = d.slice(1); live = FC.build({ word: nm, emoji: e }); inner = live.g; if (/^@(quad|bird|serpent|dragon|octo|lobster|ship|fish|whale|shark|mammoth|lizard|dino|turtle|snail)/.test(d)) inner.rotation.y = -.45; } }
@@ -151,9 +151,11 @@ const ArcadeItems = (() => {
       out.dispose = () => { if (live) live.dispose(); else inner.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); if (own) { own.map.dispose(); own.dispose(); } if (g.parent) g.parent.remove(g); };
       return out;
     };
-    build.known = I; build.drawing = drawing;
+    build.known = I; build.drawing = drawing; build.words = WORDS;
   });
   return { ok: !!ok, build: (...a) => build(...a), get known() { return build ? Object.keys(build.known) : []; },
+    // more drawings, by lower-case word: add({ grape: A => … })
+    add(o) { if (build) Object.assign(build.words, o); },
     // is there a real model, or only the emoji on a token?
     has: (e, w) => !!build && (!!build.drawing(e, w) || (typeof FishCatch !== 'undefined' && !!FishCatch.MODEL && !!FishCatch.MODEL[String(w || '').toUpperCase()])) };
 })();

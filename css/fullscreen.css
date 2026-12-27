@@ -1,0 +1,228 @@
+/* ===== Maximised games (body.game-max): the whole screen is the game =====
+   Loaded after every game's own sheet. The 糖果消消樂, 天空之城 and 秘境遠征 rules live in their own files.
+
+   Three patterns:
+   1. canvas games (rhythm, wizard, sling, spelling) — the 3D picture (.ps-art) fills the screen; the 2D canvas keeps
+      its shape (--r) as large as it fits between the top strip (--t) and the bottom strip (--b). PlaneStage reads the
+      canvas's place and opens the lens so that both still line up.
+   2. scene games (listening, order, empire, fishing, rpg) — the scene takes every pixel the panels leave.
+   3. two-column games (tower, detective; order in landscape) — scene on the left, play on the right, full height.
+   The bars float over the picture. Portrait and landscape phones follow the same rules.                            */
+
+body.game-max :is(#zone-rhythm .rh-container, #zone-wizard .wz-container, #zone-sling .sg-container, #zone-spelling .sp-container, #zone-listening .ls-container, #zone-order .od-container,
+  #zone-empire .emp-container, #zone-fishing .fh-container, #zone-rpg .rpg-container, #zone-tower .tw-container, #zone-detective .dt-container) {
+  position: fixed; inset: 0; z-index: 40; width: auto; max-width: none !important; margin: 0; padding: 0; border: 0; border-radius: 0; box-sizing: border-box;
+}
+/* the title goes, the ✕ stays: small, always top right */
+body.game-max :is(.rh-header, .wz-header, .sg-header, .sp-header, .ls-header, .od-header, .emp-header, .fh-header, .rpg-header, .tw-header, .dt-header) {
+  position: absolute; right: 8px; top: 8px; left: auto; margin: 0; padding: 0; width: auto; gap: 8px; z-index: 30; background: none; border: 0; flex-direction: row-reverse; justify-content: flex-start;
+}
+body.game-max :is(.rh-header, .wz-header, .sg-header, .sp-header, .ls-header, .od-header, .emp-header, .fh-header, .rpg-header, .tw-header, .dt-header) h2 { display: none; }
+body.game-max :is(.rh-header, .wz-header, .sg-header, .sp-header, .ls-header, .od-header, .emp-header, .fh-header, .rpg-header, .tw-header, .dt-header) .zone-fs-btn { margin: 0; width: 40px; height: 40px; background: rgba(12, 12, 30, 0.72); }
+
+/* ---------- 1. canvas games ---------- */
+body.game-max :is(#zone-rhythm .rh-stage, #zone-wizard .wz-stage, #zone-sling .sg-canvas-wrap, #zone-spelling .sp-canvas-container) {
+  --cw: min(100vw, calc((100dvh - var(--t) - var(--b)) * var(--r)));
+  position: absolute; inset: 0; width: auto; height: auto; margin: 0; border: 0; border-radius: 0; box-shadow: none;
+}
+body.game-max :is(#rh-canvas, #wz-canvas, #sg-canvas, #sp-canvas) {
+  position: absolute; left: calc(50% - var(--cw) / 2); top: calc(var(--t) + (100dvh - var(--t) - var(--b) - var(--cw) / var(--r)) * var(--at, 0.5)); width: var(--cw); height: calc(var(--cw) / var(--r)); border: 0; border-radius: 0; margin: 0;
+}
+body.game-max #zone-rhythm .rh-stage { --r: 2.8125; --t: 0px; --b: 62px; }
+body.game-max #zone-wizard .wz-stage { --r: 2.5; --t: 44px; --b: 76px; --at: 0.7; }
+body.game-max #zone-sling .sg-canvas-wrap { --r: 2.0952; --t: 0px; --b: 0px; --at: 1; }
+body.game-max #zone-spelling .sp-canvas-container { --r: 2.353; --t: 0px; --b: 0px; --at: 1; }
+
+body.game-max :is(#zone-rhythm #rh-root, #zone-wizard #wz-root, #zone-order #od-root, #zone-spelling .sp-game-wrapper) { position: absolute; inset: 0; border: 0; border-radius: 0; }
+body.game-max :is(.rh-bar, .wz-bar) { position: absolute; left: 10px; right: 10px; bottom: 8px; margin: 0; z-index: 5; }
+body.game-max #zone-rhythm .rh-bar { background: rgba(14, 8, 34, 0.72); }
+body.game-max #zone-rhythm .rh-hud { right: 58px; }
+body.game-max #zone-wizard .wz-hud { right: 56px; }
+body.game-max :is(#zone-rhythm .rh-screen, #zone-wizard .wz-screen, #zone-order .od-screen) { position: absolute; inset: 0; max-width: none; margin: 0; border-radius: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; font-size: clamp(1rem, 2.1vh, 1.5rem); z-index: 6; box-sizing: border-box; }
+body.game-max :is(#zone-rhythm .rh-screen, #zone-wizard .wz-screen, #zone-order .od-screen)[style*="none"] { display: none; }
+body.game-max :is(#zone-rhythm .rh-overlay, #zone-wizard .wz-overlay, #zone-order .od-overlay) { position: fixed; inset: 0; border-radius: 0; z-index: 20; }
+
+body.game-max #zone-sling .sg-prompt { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 5; margin: 0; border-radius: 16px; width: max-content; max-width: calc(100vw - 480px); font-size: clamp(1rem, 2.6vh, 1.7rem); }
+body.game-max #zone-sling .sg-hud { position: absolute; left: 10px; top: 10px; z-index: 5; border-radius: 14px; gap: 14px; width: auto; border: 0; background: rgba(10, 24, 12, 0.72); max-width: 220px; }
+body.game-max #zone-sling .sg-feedback { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 5; margin: 0; padding: 4px 16px; border-radius: 14px; background: rgba(10, 24, 12, 0.66); width: max-content; max-width: 94vw; }
+body.game-max #zone-sling .sg-feedback:empty { display: none; }
+
+body.game-max #zone-spelling .sp-hud { position: absolute; left: 10px; right: 250px; top: 8px; z-index: 5; border: 0; border-radius: 14px; }
+@media (max-width: 760px) {
+  body.game-max #zone-spelling .sp-hud { right: 10px; top: 56px; }
+  body.game-max #zone-sling .sg-prompt { top: 56px; max-width: calc(100vw - 24px); }
+  body.game-max #zone-sling .sg-hud { top: 112px; }
+  body.game-max #zone-rhythm .rh-hud { right: 10px; top: 56px; }
+}
+
+/* ---------- 2. scene games ---------- */
+body.game-max #zone-listening .ls-game-wrapper { position: absolute; inset: 0; border: 0; border-radius: 0; display: flex; flex-direction: column; min-height: 0; }
+body.game-max #zone-listening .ls-hud { padding-right: 250px; min-height: 56px; box-sizing: border-box; font-size: 1.1rem; }
+body.game-max #zone-listening .ls-game-area { flex: 1; min-height: 0; justify-content: space-evenly; padding: 8px 16px 14px; gap: 6px; background: linear-gradient(rgba(16, 8, 44, 0) 45%, rgba(16, 8, 44, 0.55) 62%); }
+body.game-max #zone-listening .ls-game-area[style*="none"] { display: none; }
+body.game-max #zone-listening .has-art .ls-wizard { height: 38vh; height: 38dvh; width: 34vh; }
+body.game-max #zone-listening .has-art .ls-start-wizard { height: 40dvh; width: 36vh; }
+body.game-max #zone-listening .ls-timer-bar-container { width: min(80vw, 900px); max-width: none; height: 10px; border-radius: 5px; }
+body.game-max #zone-listening .ls-cards { gap: clamp(10px, 2vw, 34px); flex-wrap: nowrap; width: 100%; }
+body.game-max #zone-listening .ls-card { width: min(28vw, 34vh); height: min(36vh, 42vw); min-height: 0; justify-content: center; }
+body.game-max #zone-listening .ls-card-icon { font-size: min(9vw, 11vh); line-height: 1.1; }
+body.game-max #zone-listening .ls-card-word { font-size: clamp(13px, min(3.4vw, 3.4vh), 30px); }
+body.game-max #zone-listening .ls-card-zh { font-size: clamp(12px, 2.4vh, 22px); }
+body.game-max #zone-listening .ls-replay-hint { font-size: clamp(12px, 1.9vh, 17px); }
+@media (max-width: 760px) { body.game-max #zone-listening .ls-hud { padding-top: 56px; padding-right: 16px; } }
+
+body.game-max #zone-empire .emp-container { display: flex; flex-direction: column; }
+body.game-max #zone-empire .emp-canvas-wrap { flex: 1; min-height: 0; height: auto; margin: 0; border: 0; border-radius: 0; }
+body.game-max #zone-empire .emp-question { margin: 0; border-radius: 0; border-width: 2px 0 0; padding: clamp(8px, 1.6vh, 18px) clamp(12px, 3vw, 60px); font-size: clamp(1rem, 2.1vh, 1.5rem); }
+body.game-max #zone-empire .emp-q-option { font-size: clamp(1rem, 2.2vh, 1.55rem); }
+body.game-max #zone-empire .emp-cam-controls { top: 60px; }
+
+body.game-max #zone-fishing .fh-container.can-art { --fh-stage-h: 100dvh !important; }
+body.game-max #zone-fishing .fh-container #fh-root { position: absolute; inset: 0; }
+body.game-max #zone-fishing .fh-container.can-art #fh-screen-pond { position: absolute; inset: 0; padding: 0; border: 0; border-radius: 0; }
+body.game-max #zone-fishing .fh-container.can-art .fh-scene { position: absolute; inset: 0; height: auto; border-radius: 0; margin: 0; }
+body.game-max #zone-fishing .fh-container.can-art .fh-topbar { position: absolute; left: 10px; right: 58px; top: 10px; z-index: 6; margin: 0; }
+body.game-max #zone-fishing .fh-container.can-art .fh-actions { position: absolute; left: 0; right: 0; bottom: 14px; z-index: 6; margin: 0; }
+body.game-max #zone-fishing .fh-container.can-art .fh-actions button { font-size: clamp(1rem, 2.2vh, 1.4rem); padding: clamp(12px, 1.8vh, 20px) clamp(20px, 3vw, 44px); }
+
+body.game-max #zone-rpg .rpg-container.can-art { --rpg-stage-h: 100dvh !important; }
+body.game-max #zone-rpg .rpg-container.can-art #rpg-world .rpg-stage { position: absolute; inset: 0; height: auto; border: 0; border-radius: 0; margin: 0; }
+body.game-max #zone-rpg .rpg-container.can-art .rpg-topbar { position: absolute; left: 10px; right: 58px; top: 8px; z-index: 6; margin: 0; }
+body.game-max #zone-rpg .rpg-container.can-art .rpg-controls-hint { display: none; }
+body.game-max #zone-rpg .rpg-container:not(.can-art) { overflow: auto; padding: 10px calc((100vw - (100dvh - 150px) * 13 / 9) / 2); }
+
+/* ---------- 3. two columns ---------- */
+body.game-max #zone-tower .tw-container { overflow: auto; }
+body.game-max #zone-tower .tw-header { z-index: 30; }
+body.game-max #zone-tower .tw-header .tw-floor { background: rgba(10, 8, 24, 0.7); padding: 6px 12px; border-radius: 12px; }
+body.game-max #zone-tower .tw-container.fighting { overflow: hidden; --bw: min(calc(100dvh * 1.12), 56vw); }
+body.game-max #zone-tower .tw-container.fighting #tw-game { display: grid !important; height: 100dvh; grid-template: "stage" minmax(0, 1fr) "quest" auto "trace" auto "board" auto / 1fr; }
+body.game-max #zone-tower .tw-container.fighting .tw-stage { grid-area: stage; height: auto; border: 0; border-radius: 0; }
+body.game-max #zone-tower .tw-container.fighting .tw-quest { grid-area: quest; border: 0; border-radius: 0; font-size: clamp(0.85rem, 2.2vh, 1.3rem); }
+body.game-max #zone-tower .tw-container.fighting .tw-trace { grid-area: trace; border: 0; border-radius: 0; min-height: 34px; height: auto; }
+body.game-max #zone-tower .tw-container.fighting .tw-board { grid-area: board; border: 0; border-radius: 0; align-content: center; justify-content: center; }
+@media (min-aspect-ratio: 11/10) {
+  body.game-max #zone-tower .tw-container.fighting #tw-game { grid-template: "stage quest" auto "stage trace" auto "stage board" minmax(0, 1fr) / minmax(0, 1fr) var(--bw); }
+  body.game-max #zone-tower .tw-container.fighting .tw-quest { padding-right: 58px; min-height: 56px; box-sizing: border-box; }
+  body.game-max #zone-tower .tw-container.fighting .tw-header { right: 8px; }
+  body.game-max #zone-tower .tw-container.fighting .tw-header .tw-floor { position: fixed; left: 10px; top: 10px; }
+  body.game-max #zone-tower .tw-container.fighting .tw-board { --orb: min(calc((var(--bw) - 74px) / 6), calc((100dvh - 158px) / 5)); grid-template-columns: repeat(6, var(--orb)); gap: 8px; }
+}
+
+body.game-max #zone-detective .dt-container { overflow: hidden; }
+body.game-max #zone-detective #dt-root { height: 100dvh; box-sizing: border-box; border: 0; border-radius: 0; margin: 0; }
+@media (min-aspect-ratio: 11/10) {
+  body.game-max #zone-detective #dt-root { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1.25fr) minmax(360px, 1fr); gap: 0 14px; padding: 0 0 0 0; }
+  body.game-max #zone-detective #dt-root .dt-view { --dt-view-h: 100dvh; position: relative; top: 0; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  body.game-max #zone-detective #dt-root .dt-side { height: 100dvh; overflow: auto; padding: 14px 14px 14px 0; box-sizing: border-box; font-size: clamp(1rem, 2vh, 1.35rem); }
+  body.game-max #zone-detective .dt-topbar { padding-right: 50px; }
+}
+@media (max-aspect-ratio: 11/10) { body.game-max #zone-detective #dt-root { overflow: auto; } }
+
+body.game-max #zone-order .od-floor { position: absolute; inset: 0; border-radius: 0; padding: 0; box-shadow: none; overflow: auto; }
+@media (min-aspect-ratio: 11/10) {
+  body.game-max #zone-order .od-floor { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 0.9fr) minmax(0, 1.1fr); overflow: hidden; }
+  body.game-max #zone-order .od-floor[style*="none"] { display: none; }
+  body.game-max #zone-order .od-counter { grid-area: 1 / 1 / 4 / 2; margin: 0; border: 0; border-radius: 0; padding: 14px; box-sizing: border-box; flex-wrap: wrap; align-content: space-between; align-items: flex-end; }
+  body.game-max #zone-order .od-counter .od-bubble { order: -2; flex: 1 1 100%; margin: 0; font-size: clamp(1.05rem, 2.9vh, 1.8rem); }
+  body.game-max #zone-order .od-counter.has-art .od-bubble::before { left: 26%; top: auto; bottom: -13px; border: 8px solid transparent; border-top: 14px solid rgba(255, 253, 246, .95); border-bottom-width: 0; }
+  body.game-max #zone-order .od-counter.has-art .od-customer { height: min(56dvh, 46vw); width: 40%; margin: 0 0 9dvh 4%; }
+  body.game-max #zone-order .od-counter .od-counter-side { position: absolute; left: 12px; bottom: 12px; right: 12px; flex-direction: row-reverse; justify-content: space-between; align-items: center; }
+  body.game-max #zone-order .od-result { grid-area: 1 / 2; margin: 14px 58px 0 14px; }
+  body.game-max #zone-order .od-tray-wrap { grid-area: 2 / 2; margin: 10px 14px 0; }
+  body.game-max #zone-order .od-menu { grid-area: 3 / 2; margin: 10px 14px 14px; overflow: auto; align-content: flex-start; }
+  body.game-max #zone-order .od-menu-item { min-width: clamp(88px, 9.5vw, 170px); min-height: clamp(76px, 13vh, 140px); font-size: clamp(0.85rem, 1.9vh, 1.25rem); }
+}
+
+/* finer points */
+body.game-max #zone-rpg .rpg-container.can-art #rpg-title,
+body.game-max #zone-rpg .rpg-container.can-art .rpg-objective { background: rgba(12, 14, 34, 0.7); padding: 5px 12px; border-radius: 12px; flex: 0 1 auto; margin-right: auto; }
+body.game-max #zone-rpg .rpg-container.can-art #rpg-title { margin-right: 0; }
+@media (min-aspect-ratio: 11/10) {
+  body.game-max #zone-order .od-tray-wrap, body.game-max #zone-order .od-result { font-size: clamp(0.95rem, 2vh, 1.3rem); }
+  body.game-max #zone-order .od-menu-item { flex: 1 0 clamp(96px, 11vw, 190px); max-width: 240px; }
+  body.game-max #zone-detective .dt-scene-overlay { font-size: clamp(1.05rem, 2.4vh, 1.6rem); }
+}
+body.game-max :is(.sg-diff-btn, .sp-diff-btn, .ls-diff-btn):not(.active) { background: rgba(12, 12, 30, 0.72); color: #e8ecf8; border-color: rgba(255, 255, 255, 0.35); }
+body.game-max #zone-spelling :is(.sp-start-screen, .sp-gameover-screen, .sp-complete-screen) { gap: clamp(6px, 1.4vh, 16px); padding: 56px 16px 16px; box-sizing: border-box; }
+body.game-max #zone-spelling .sp-start-screen .sp-instructions { font-size: clamp(13px, 2.3vh, 21px); }
+body.game-max #zone-spelling .sp-start-screen h3 { font-size: clamp(18px, 4vh, 36px); }
+body.game-max #zone-spelling .sp-start-screen .sp-start-hint { font-size: clamp(12px, 2.2vh, 18px); }
+
+@media (max-aspect-ratio: 11/10) {
+  body.game-max #zone-order .od-floor { padding: 0 8px 10px; }
+  body.game-max #zone-order .od-counter { margin: 0 -8px; border-radius: 0; border-width: 0 0 2px; padding-right: 58px; }
+  body.game-max #zone-order .od-counter.has-art .od-customer { height: 30dvh; width: 36vw; }
+  body.game-max #zone-sling .sg-canvas-wrap { --b: 56px; }
+  body.game-max #zone-wizard .wz-stage { --t: 80px; --b: 130px; --at: 1; }
+  body.game-max #zone-rhythm .rh-stage { --b: 96px; --t: 80px; }
+  /* these four are wide pictures: upright they stay small, so say it once, in the empty sky */
+  body.game-max :is(.rh-stage, .wz-stage, .sg-canvas-wrap, .sp-canvas-container)::before {
+    content: '📱 手機轉橫，畫面會大很多！'; position: absolute; left: 50%; top: 22%; transform: translateX(-50%); z-index: 3; padding: 7px 16px; border-radius: 16px; white-space: nowrap; line-height: 1.4;
+    background: rgba(12, 12, 30, 0.62); color: #fff; font-size: 0.95rem; pointer-events: none;
+  }
+}
+
+/* title pages and dialogue read well from a sofa */
+body.game-max :is(.rh-screen, .od-screen, .wz-screen) :is(p, li) { font-size: 1em; max-width: 46em; }
+body.game-max :is(.rh-screen, .od-screen, .wz-screen) h3 { font-size: 1.8em; }
+body.game-max :is(.rh-diff-btn, .od-diff-btn, .wz-diff-btn) { font-size: 0.85em; }
+body.game-max :is(.rh-diff-btn, .od-diff-btn, .wz-diff-btn) strong { font-size: 1.15em; }
+body.game-max #zone-tower .tw-container:not(.fighting) { background: linear-gradient(#0d2a24, #0a1420); }
+body.game-max #zone-tower .tw-container.has-art:not(.fighting) .tw-hero { height: 56dvh; border-width: 0 0 2px; border-radius: 0; }
+body.game-max #zone-tower .tw-container.has-art .tw-screen { min-height: 44dvh; box-sizing: border-box; border: 0; border-radius: 0; justify-content: center; font-size: clamp(0.95rem, 2vh, 1.4rem); }
+body.game-max #zone-tower .tw-container.has-art .tw-screen p { font-size: 1em; }
+body.game-max #zone-rpg .can-art .rpg-dlg-text { font-size: clamp(0.72rem, 2.1vh, 1.2rem); }
+body.game-max #zone-rpg .can-art .rpg-dlg-zh { font-size: clamp(0.8rem, 2vh, 1.15rem); }
+body.game-max #zone-rpg .can-art .rpg-opt { font-size: clamp(0.85rem, 2.1vh, 1.25rem); }
+body.game-max #zone-sling :is(.sg-start-screen, .sg-over-screen) { font-size: clamp(1rem, 2.2vh, 1.5rem); }
+body.game-max #zone-sling :is(.sg-start-screen, .sg-over-screen) p { font-size: 1em; }
+body.game-max #zone-sling :is(.sg-start-screen, .sg-over-screen) h3 { font-size: 1.7em; }
+body.game-max #zone-listening .ls-start-screen .ls-instructions { font-size: clamp(13px, 2.1vh, 19px); }
+body.game-max #zone-fishing .has-art .fh-quiz-option { font-size: clamp(1rem, 2.6vh, 1.6rem); }
+body.game-max #zone-fishing .has-art .fh-quiz-prompt { font-size: clamp(1.1rem, 2.8vh, 1.8rem); }
+
+/* order, landscape: the scene stands still, the right side scrolls when the tray and menu need more than one screen */
+@media (min-aspect-ratio: 11/10) {
+  body.game-max #zone-order .od-floor { overflow: auto; grid-template-rows: auto auto minmax(max-content, 1fr); }
+  body.game-max #zone-order .od-counter { position: sticky; top: 0; height: 100dvh; }
+  body.game-max #zone-order .od-menu { overflow: visible; }
+  body.game-max #zone-order .od-tray { max-height: 36dvh; overflow: auto; }
+  body.game-max #zone-order .od-flash:empty, body.game-max #zone-order .od-result:empty { display: none; }
+}
+/* a phone on its side */
+@media (min-aspect-ratio: 11/10) and (max-height: 560px) {
+  body.game-max #zone-empire .emp-container { flex-direction: row; }
+  body.game-max #zone-empire .emp-canvas-wrap { flex: 1 1 52%; }
+  body.game-max #zone-empire .emp-question { flex: 1 1 48%; min-width: 0; border-width: 0 0 0 2px; overflow: auto; padding: 56px 12px 8px; font-size: 0.92rem; }
+  body.game-max #zone-empire .emp-question:empty, body.game-max #zone-empire .emp-question[style*="none"] { display: none; }
+  body.game-max #zone-empire .emp-q-option { font-size: 0.95rem; padding: 7px 10px; min-height: 40px; }
+  body.game-max #zone-empire .emp-age-display { font-size: 0.8rem; }
+  body.game-max #zone-listening .ls-game-area { padding: 0 12px 8px; gap: 2px; }
+  body.game-max #zone-listening .has-art .ls-wizard { height: 36dvh; }
+  body.game-max #zone-listening .ls-card { height: 33dvh; padding: 6px; gap: 2px; }
+  body.game-max #zone-order .od-menu-item { min-height: 0; }
+}
+@media (min-aspect-ratio: 11/10) and (max-height: 560px) { body.game-max #zone-empire .emp-question { height: 100dvh; box-sizing: border-box; } }
+
+/* fishing, upright: the catch above, its question below */
+@media (max-width: 699px) {
+  body.game-max #zone-fishing .fh-container.has-art.fh-show { --fh-stage-h: 42dvh !important; }
+  body.game-max #zone-fishing .fh-container.has-art.fh-show #fh-screen-pond { bottom: auto; height: 42dvh; }
+  body.game-max #zone-fishing .fh-container.has-art :is(#fh-screen-quiz, #fh-screen-result) { position: absolute; left: 0; right: 0; top: 42dvh; bottom: 0; margin: 0; border: 0; border-top: 2px solid #c8a860; border-radius: 0; overflow: auto; box-sizing: border-box; }
+}
+body.game-max #zone-tower .tw-container.has-art:not(.fighting) .tw-hero { height: 48dvh; }
+body.game-max #zone-tower .tw-container.has-art .tw-screen { min-height: 52dvh; }
+body.game-max #zone-tower .tw-screen .tw-btn { position: sticky; bottom: 10px; z-index: 3; }
+
+/* 天空之城: its title page too */
+body.game-max #zone-sky #sky-start:not([style*="none"]) { position: fixed; inset: 0; z-index: 40; max-width: none; margin: 0; border: 0; border-radius: 0; overflow: auto; box-sizing: border-box; padding: clamp(14px, 4vh, 60px) clamp(14px, 6vw, 130px); display: block; font-size: clamp(1rem, 1.9vh, 1.35rem); }
+body.game-max #zone-sky .aw-start-art svg { max-height: 52vh; width: 100%; height: auto; }
+body.game-max #zone-sky .aw-header { position: fixed; right: 8px; top: 8px; margin: 0; z-index: 41; }
+body.game-max #zone-sky .aw-header h2 { display: none; }
+body.game-max #zone-sky .aw-header .zone-fs-btn { margin: 0; width: 40px; height: 40px; background: rgba(12, 12, 30, 0.72); }
+@media (min-aspect-ratio: 11/10) { body.game-max #zone-order .od-counter:not(.has-art) .od-customer { font-size: 20vh; margin: 0 auto 22vh; } }
+/* a big screen: the panels grow with it, or the words stay phone-sized */
+@media (min-width: 1500px) and (min-height: 800px) {
+  body.game-max :is(#zone-detective .dt-side > *, #zone-order .od-tray-wrap, #zone-order .od-menu, #zone-order .od-result, #zone-empire .emp-question > *) { zoom: 1.35; }
+}
