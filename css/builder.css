@@ -761,3 +761,43 @@
   .bd-postcard { padding: 18px 16px 14px; max-width: 100%; }
   .bd-stamp { width: 38px; height: 38px; font-size: 1.2rem; }
 }
+
+/* ===== 3D building site (js/builder-art.js) =====
+   .can-art = the picture may come up, .has-art = it is up. The picture fills the box; the landmark stands in the gap
+   (.bd-house-panel while building, .bd-gap on the title and finish cards). Without WebGL none of this applies. */
+.bd-gap { display: none; }
+.bd-card { display: contents; }
+.bd-container.can-art { position: relative; overflow: hidden; border: 3px solid #b8802f; border-radius: 16px; padding: 12px; box-sizing: border-box; background: linear-gradient(#8ec9ef, #cfe6f2 60%, #a8c890); }
+.can-art > :is(.bd-header, .bd-screen, #bd-game) { position: relative; z-index: 2; }
+.can-art .bd-header { background: rgba(46, 30, 10, 0.72); border-radius: 12px; padding: 6px 12px; }
+.can-art .bd-header h2 { font-size: 1.15rem; margin: 0; }
+.can-art .bd-diff-btn { padding: 5px 13px; }
+.can-art :is(.bd-site, .bd-screen) { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 14px; align-items: center; min-height: 560px; }
+.can-art .bd-screen { background: none; border: 0; padding: 0; overflow: visible; }
+.can-art .bd-screen[style*="none"] { display: none !important; }
+.can-art .bd-screen:not([style*="none"]) { display: grid !important; }   /* js/builder.js sets display: flex */
+.can-art .bd-gap { display: block; align-self: stretch; min-width: 0; }
+.can-art .bd-card { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 20px 18px; border: 3px solid #b8802f; border-radius: 14px; background: rgba(46, 32, 13, 0.9); min-width: 0; }
+.can-art .bd-house-panel { order: -1; align-self: stretch; min-height: 0; }
+.has-art .bd-house-panel { background: none; border: 0; padding: 0; overflow: visible; animation: none; }
+.has-art .bd-house-panel::before, .has-art .bd-house-panel > :not(.bd-mascot) { display: none; }
+.has-art .bd-mascot { font-size: 0; left: 4%; right: auto; bottom: 25%; animation: none !important; }
+.has-art .bd-mascot .bd-bubble { left: 0; right: auto; bottom: 0; font-size: 1rem; padding: 6px 12px; }
+.has-art .bd-panel:not(.bd-screen) { background: rgba(46, 32, 13, 0.88); min-height: 0; }
+.has-art .bd-done-house { display: none; }
+.bd-postcard .bd-done-name { padding: 0 48px; }
+.can-art .bd-postcard { max-width: 100%; box-sizing: border-box; }
+.art-loading .bd-house { opacity: 0.6; }
+
+.bd-gallery-photo { display: block; width: calc(100% - 8px); margin: 2px auto 0; border-radius: 8px; aspect-ratio: 1; }
+.bd-detail-photo { width: min(320px, 70vw, 36vh); border-radius: 12px; border: 4px solid #f4e6c4; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+
+@media (max-width: 700px) {
+  .bd-container.can-art { padding: 8px; border-width: 2px; }
+  .can-art :is(.bd-site, .bd-screen) { grid-template-columns: minmax(0, 1fr); min-height: 0; gap: 8px; }
+  .can-art .bd-house-panel { height: 40vh; min-height: 230px; max-height: 360px; }
+  .can-art .bd-gap { height: 36vh; min-height: 220px; }
+  .can-art .bd-header h2 { font-size: 1rem; }
+  .can-art .bd-card { padding: 14px 12px; gap: 8px; }
+  .can-art .bd-panel:not(.bd-screen) { padding: 12px; }
+}

@@ -5,6 +5,7 @@
    (33 landmarks, each with a cultural fun fact). Completed landmarks
    are collected across sessions (localStorage). Reuses GRAMMAR_DATA
    and VOCAB_DATA sentences (no new sentence data needed).
+   The 3D site is js/builder-art.js; without WebGL the emoji site below is the whole game, same rules.
 */
 
 const BuilderGame = (() => {
@@ -144,6 +145,12 @@ const BuilderGame = (() => {
   let perfectSet = collLoaded.perfect;
 
   let els = {};
+  let stage3 = null, scene3 = null;   // 3D building site (PlaneStage mount, live scene)
+  let round = 0;                      // timers of an abandoned landmark must not touch the next one
+  let demo = null;                    // the landmark behind the title
+  const photos = {};                  // album pictures by landmark id
+  const later = (fn, ms) => { const r = round; setTimeout(() => { if (r === round) fn(); }, ms); };
+  const sfx = (name, o) => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.sfx(name, o); };
 
   function init() {
     els = {
@@ -170,13 +177,23 @@ const BuilderGame = (() => {
       });
     });
 
-    els.startBtn.addEventListener('click', startHouse);
-    els.doneBtn.addEventListener('click', startHouse);
+    els.startBtn.addEventListener('click', () => startHouse());
+    els.doneBtn.addEventListener('click', () => startHouse());
     updateCollectionHUD();
     buildScene();
     buildGallery();
     els.houses.classList.add('bd-houses-btn');
     els.houses.addEventListener('click', openGallery);
+    demo = LANDMARKS.find(l => l.id === [...collected].pop()) || LANDMARKS[0];
+    const zone = document.getElementById('zone-builder');
+    els.container = zone.querySelector('.bd-container');
+    if (typeof BuilderArt !== 'undefined' && BuilderArt.ok) {
+      stage3 = PlaneStage.mount('builder', {
+        box: els.container, host: els.container, zone,
+        onChange: s => { scene3 = s; if (s) { s.onLand = g => sfx(g ? 'bd_gold' : 'bd_land'); s.onPop = () => sfx('bd_pop', { vol: .6 }); if (els.gallery.style.display !== 'none') developPhotos(); } },
+        onHide: () => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.quiet(); },
+      });
+    }
 
     // Read-only hook for automated tests (token order is closure state)
     window.__builderTest = {
@@ -196,7 +213,38 @@ const BuilderGame = (() => {
       galleryOpen: () => !!(els.gallery && els.gallery.style.display !== 'none'),
       openGallery: () => openGallery(),
       closeGallery: () => closeGallery(),
+      scene: () => scene3,
+      ids: () => LANDMARKS.map(l => l.id),
+      check: () => (typeof BuilderArt !== 'undefined' ? BuilderArt.check(LANDMARKS) : ['no art']),
+      start: id => { startHouse(LANDMARKS.find(l => l.id === id)); },
+      state: () => ({ sentenceNum, gold: [...goldLayers], checking, placed: placed.length, round }),
+      jump: n => { sentenceNum = n; renderHouse(); nextSentence(); },
     };
+  }
+
+  // ===== 3D site =====
+  const FULL = new Set();
+  // where the picture may put the building: the gap of whichever screen is up, in px inside the game box
+  function readScene() {
+    const c = els.container, playing = els.gameArea.style.display !== 'none', done = els.doneScreen.style.display !== 'none';
+    const gap = playing ? els.house.parentElement : (done ? els.doneScreen : els.startScreen).querySelector('.bd-gap');
+    const a = c.getBoundingClientRect(), b = gap.getBoundingClientRect(), k = c.offsetWidth ? a.width / c.offsetWidth : 1;
+    const lm = playing || done ? landmark : demo;
+    return {
+      w: c.clientWidth, h: c.clientHeight, box: { x: (b.left - a.left) / k - c.clientLeft, y: (b.top - a.top) / k - c.clientTop, w: b.width / k, h: b.height / k },
+      id: lm.id, built: playing ? sentenceNum : lm.layers.length, gold: playing || done ? goldLayers : FULL, placed: playing ? Math.min(12, placed.length) : 0,
+    };
+  }
+
+  function syncScene() {
+    const lm = els.startScreen.style.display !== 'none' ? demo : landmark, land = stage3 && lm ? BuilderArt.land(lm.id) : 'bd_park';
+    if (typeof ArcadeAudio !== 'undefined' && document.getElementById('zone-builder').classList.contains('active')) ArcadeAudio.scene(land);
+    if (stage3 && lm) stage3.set(land, () => BuilderArt.open(readScene));
+  }
+
+  function onShow() {
+    if (stage3) stage3.show();
+    syncScene();
   }
 
   // ===== Landmark collection =====
@@ -295,7 +343,7 @@ const BuilderGame = (() => {
         const topLayer = lm.layers[lm.layers.length - 1];
         card.innerHTML =
           `<div class="bd-gallery-flag">${lm.flag}</div>` +
-          `<div class="bd-gallery-icon">${topLayer}</div>` +
+          (photos[lm.id] ? `<img class="bd-gallery-photo" src="${photos[lm.id]}" alt="">` : `<div class="bd-gallery-icon" data-photo="${lm.id}">${topLayer}</div>`) +
           `<div class="bd-gallery-name">${lm.zh}</div>` +
           (perfectSet.has(lm.id) ? '<div class="bd-gallery-trophy">🏆</div>' : '');
         card.addEventListener('click', () => showGalleryDetail(lm));
@@ -311,9 +359,20 @@ const BuilderGame = (() => {
     });
   }
 
+  // the album takes its pictures from the 3D models, one per frame, and keeps them
+  function developPhotos() {
+    const next = els.gallery.style.display !== 'none' && scene3 && els.galleryGrid.querySelector('[data-photo]');
+    if (!next) return;
+    const id = next.dataset.photo;
+    try { const c = scene3.snap(id); if (c) photos[id] = c.toDataURL('image/jpeg', 0.86); } catch (e) { console.warn('[builder album]', e); }
+    if (photos[id]) { const img = document.createElement('img'); img.className = 'bd-gallery-photo'; img.alt = ''; img.src = photos[id]; next.replaceWith(img); } else next.removeAttribute('data-photo');
+    requestAnimationFrame(developPhotos);
+  }
+
   function showGalleryDetail(lm) {
     els.galleryDetail.innerHTML =
-      `<div class="bd-done-house">${lm.layers.map(l => `<div class="bd-layer">${l}</div>`).join('')}</div>` +
+      (photos[lm.id] ? `<img class="bd-detail-photo" src="${photos[lm.id]}" alt="">` : '') +
+      `<div class="bd-done-house"${photos[lm.id] ? ' style="display:none"' : ''}>${lm.layers.map(l => `<div class="bd-layer">${l}</div>`).join('')}</div>` +
       `<div class="bd-done-name">${lm.flag} ${lm.name}<br>${lm.zh}（${lm.country}）</div>` +
       (perfectSet.has(lm.id) ? '<div class="bd-perfect-badge">🏆 完美建造！</div>' : '') +
       `<div class="bd-fact">💡 ${lm.fact}</div>` +
@@ -334,6 +393,7 @@ const BuilderGame = (() => {
     els.galleryDetail.style.display = 'none';
     els.galleryGrid.style.display = 'grid';
     els.gallery.style.display = 'flex';
+    developPhotos();
   }
 
   function closeGallery() {
@@ -398,12 +458,13 @@ const BuilderGame = (() => {
   }
 
   // ===== Round lifecycle =====
-  function startHouse() {
+  function startHouse(pick) {
+    round++;
     els.startScreen.style.display = 'none';
     els.doneScreen.style.display = 'none';
     els.gameArea.style.display = 'block';
     buildPool();
-    landmark = nextLandmark();
+    landmark = pick || nextLandmark();
     sentenceNum = 0;
     wrongTotal = 0;
     goldLayers = new Set();
@@ -411,6 +472,8 @@ const BuilderGame = (() => {
     GameEngine.setDeferLevelUp(true);
     renderHouse();
     nextSentence();
+    syncScene();
+    sfx('bd_start');
   }
 
   function houseComplete() {
@@ -435,7 +498,9 @@ const BuilderGame = (() => {
     }
     if (isPerfect) bonus += 10;
     GameEngine.addGems(bonus);
-    SoundManager.playQuestComplete();
+    demo = landmark;
+    if (typeof ArcadeAudio !== 'undefined') sfx('bd_done'); else SoundManager.playQuestComplete();
+    if (scene3) scene3.win();
     if (els.mascot) {
       els.mascot.classList.remove('cheer', 'dizzy');
       els.mascot.classList.add('party');
@@ -453,7 +518,7 @@ const BuilderGame = (() => {
       `<div>完工獎勵 <b>+${bonus} 💎</b> ・ 已收藏 <b>${collected.size} / ${LANDMARKS.length}</b> 座世界地標</div>`;
     els.doneScreen.style.display = 'flex';
     bdConfetti(els.doneScreen, 28);
-    bdFireworks(els.doneScreen, 3);
+    if (!scene3) bdFireworks(els.doneScreen, 3);
     GameEngine.setDeferLevelUp(false);
     GameEngine.flushPendingLevelUps();
   }
@@ -510,6 +575,7 @@ const BuilderGame = (() => {
   function placeTile(tileIdx) {
     if (checking || placed.includes(tileIdx)) return;
     placed.push(tileIdx);
+    sfx('bd_place', { pitch: 1 + placed.length * 0.04 });
     render();
     if (placed.length === current.tokens.length) checkAnswer();
   }
@@ -517,6 +583,7 @@ const BuilderGame = (() => {
   function removePlaced(pos) {
     if (checking) return;
     placed.splice(pos, 1);
+    sfx('bd_back');
     render();
   }
 
@@ -538,7 +605,8 @@ const BuilderGame = (() => {
     const correct = built.every((w, i) => w === current.tokens[i]);
 
     if (correct) {
-      SoundManager.playCorrect();
+      sfx('bd_right');
+      if (scene3) { scene3.right(); sfx('bd_crane'); }
 
       // Combo streak: this sentence reached correct with zero mistakes
       if (wrongTries === 0) streak++; else streak = 0;
@@ -586,9 +654,10 @@ const BuilderGame = (() => {
 
       sentenceNum++;
       renderHouse(true);
-      setTimeout(() => nextSentence(), 1600);
+      later(() => nextSentence(), 1600);
     } else {
-      SoundManager.playWrong();
+      sfx('bd_wrong');
+      if (scene3) scene3.wrong();
       wrongTries++;
       wrongTotal++;
       streak = 0;
@@ -614,12 +683,12 @@ const BuilderGame = (() => {
         if (TTSManager.isSupported()) TTSManager.speak(current.display, 'en-US', 0.9);
         sentenceNum++; // layer still builds so the landmark always finishes
         renderHouse(true);
-        setTimeout(() => nextSentence(), 2600);
+        later(() => nextSentence(), 2600);
       } else {
         els.feedback.textContent = `❌ 第 ${firstWrong + 1} 塊放錯了，退回重排！（第 ${wrongTries} / 2 次）`;
         els.feedback.className = 'bd-feedback wrong';
         // Return tiles from the first wrong position onward
-        setTimeout(() => {
+        later(() => {
           placed = placed.slice(0, firstWrong);
           checking = false;
           render();
@@ -839,5 +908,5 @@ const BuilderGame = (() => {
     }
   }
 
-  return { init };
+  return { init, onShow };
 })();

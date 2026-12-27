@@ -14,6 +14,8 @@ const ArcadeAudio = (() => {
     sp0: ['sp_run', 'ar_meadow'], sp1: ['sp_run2', 'ar_wind'], sp2: ['sp_run', 'ar_snow'], sp3: ['sp_run2', 'ar_lava'],
     wz1: ['wz_forest', 'ar_meadow'], wz2: ['wz_cave', 'ar_cave'], wz3: ['wz_castle', 'ar_torch'], wz4: ['wz_sky', 'ar_wind'], wz5: ['wz_lab', 'ar_lab'],
     cd_orchard: ['cd_orchard', 'ar_meadow'], cd_bakery: ['cd_bakery', 'ar_town'], cd_candyland: ['cd_candyland', 'ar_magic'], cd_seaside: ['cd_seaside', 'ar_sea'], cd_market: ['cd_market', 'ar_street'],
+    bd_park: ['bd_site', 'ar_meadow'], bd_city: ['bd_site', 'ar_town'], bd_peak: ['bd_site', 'ar_wind'], bd_grove: ['bd_sand', 'ar_meadow'], bd_snow: ['bd_site', 'ar_snow'], bd_sea: ['bd_sea', 'ar_sea'],
+    bd_desert: ['bd_sand', 'ar_wind'], bd_dusk: ['bd_sand', 'ar_town'], bd_jungle: ['bd_sand', 'ar_meadow'], bd_sakura: ['bd_east', 'ar_meadow'], bd_night: ['bd_east', 'ar_town'],
     ls: ['ls_class', 'ar_magic'], rh: ['rh_lobby', null],
     court: ['od_court', 'ar_shop'], night: ['od_night', 'ar_street'], mall: ['od_mall', 'ar_shop'], world: ['od_world', 'ar_street'], chef: ['od_chef', 'ar_dine'],
     errand: ['od_town', 'ar_town'], outing: ['od_lobby', 'ar_hall'], fitting: ['od_town', 'ar_shop'], waiting: ['od_lobby', 'ar_hall'],
@@ -100,6 +102,17 @@ const ArcadeAudio = (() => {
       cd_fish(g, t) { splash(g, t, .7); for (let i = 0; i < 3; i++) tone(g, t + .1 + i * .11, { f: 420 + i * 90, f2: 860 + i * 130, len: .1, peak: .1, rev: .3 }); },
       cd_nova(g, t) { boom(g, t + .08, 1.15); cymbal(g, t + .08, .09, 1.6); choir(g, t, [60, 67, 72, 76], 1.5, .045, .1); sparkle(g, t + .3, 84, 12, .05, .06); },
       cd_shuffle(g, t) { for (let i = 0; i < 10; i++) knock(g, t + i * .04, rnd(420, 800), .07, .06, rnd(-.6, .6)); whoosh(g, t, .45, 600, 2600, .14); },
+      // building site: short and low under the English line that follows a right answer
+      bd_place(g, t) { knock(g, t, 330, .2, .1); noise(g, t, { filter: 'bandpass', ff: 1500, q: 1.2, len: .05, peak: .12 }); ding(g, t + .02, 76, .05, .14); },
+      bd_back(g, t) { knock(g, t, 230, .13, .1); whoosh(g, t, .1, 1600, 700, .06); },
+      bd_right(g, t) { arp(g, t, [67, 71, 74, 79], .07, .13, .45); },
+      bd_wrong(g, t) { wood(g, t, 150, .2); wood(g, t + .11, 118, .16); down(g, t + .1); },
+      bd_crane(g, t) { tone(g, t + .3, { type: 'sawtooth', f: 74, f2: 110, len: .8, a: .15, peak: .05, filter: 'lowpass', ff: 520 }); for (let i = 0; i < 7; i++) knock(g, t + .35 + i * .11, 900, .02, .03, -.3); },
+      bd_land(g, t) { thump(g, t, 74, .3, .17, .15); knock(g, t, 190, .13, .1); noise(g, t, { filter: 'lowpass', ff: 900, ff2: 200, len: .28, peak: .1 }); },
+      bd_gold(g, t) { thump(g, t, 80, .26, .2, .15); bell(g, t + .03, 1568, .07, .9, .4); sparkle(g, t + .1, 86, 7, .05, .04); },
+      bd_start(g, t) { tone(g, t, { type: 'triangle', f: 587, len: .12, peak: .1, rev: .3 }); tone(g, t + .16, { type: 'triangle', f: 784, len: .22, peak: .1, rev: .3 }); for (let i = 0; i < 4; i++) wood(g, t + .42 + i * .14, 240 + (i % 2) * 60, .13); },
+      bd_done(g, t) { fanfare(g, t, 62); },
+      bd_pop(g, t) { thump(g, t, 95, .16, .16, .3); crackle(g, t + .06, .4, 9, .05); },
       // shared
       ar_win(g, t) { fanfare(g, t, 60); },
       ar_over(g, t) { womp(g, t, 50); },
@@ -135,7 +148,7 @@ const ArcadeAudio = (() => {
   });
 
   const R = 'playCorrect', W = 'playWrong', Q = 'playQuestComplete';
-  const FALLBACK = { sg_right: R, sg_wrong: W, sp_letter: R, sp_hurt: W, sp_gem: R, wz_clear: R, wz_chain: R, wz_wrong: W, wz_out: W, ls_right: R, sg_pop: R, cd_pop: R, cd_born: 'playAchievement', cd_no: W, cd_stripe: Q, cd_wrap: Q, cd_rainbow: Q, cd_fish: Q, cd_nova: Q, cd_super: Q, od_right: R, od_wrong: W, ar_win: Q, ar_over: W };
+  const FALLBACK = { sg_right: R, sg_wrong: W, sp_letter: R, sp_hurt: W, sp_gem: R, wz_clear: R, wz_chain: R, wz_wrong: W, wz_out: W, ls_right: R, bd_right: R, bd_wrong: W, bd_done: Q, sg_pop: R, cd_pop: R, cd_born: 'playAchievement', cd_no: W, cd_stripe: Q, cd_wrap: Q, cd_rainbow: Q, cd_fish: Q, cd_nova: Q, cd_super: Q, od_right: R, od_wrong: W, ar_win: Q, ar_over: W };
   const amb = id => { if (ok) RelicAudio.ambience(id); };
   return {
     sfx(name, o) { if (ok) RelicAudio.sfx(name, o); else if (FALLBACK[name] && typeof SoundManager !== 'undefined' && SoundManager[FALLBACK[name]]) SoundManager[FALLBACK[name]](); },
