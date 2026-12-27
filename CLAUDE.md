@@ -122,7 +122,7 @@ No build step. Run locally with any static server (`python3 -m http.server 8000`
 
 ### Cache busting
 
-All CSS/JS/image references in index.html carry a `?v=N` query string, and js/loader.js puts its own `?v=N` on everything it loads. GitHub Pages caches assets for 10 minutes, so a freshly deployed index.html can otherwise pair with stale cached JS/CSS. **Bump the version on every release that changes JS or CSS** (single `sed -i 's/?v=83/?v=84/g' index.html`-style edit).
+All CSS/JS/image references in index.html carry a `?v=N` query string, and js/loader.js puts its own `?v=N` on everything it loads. GitHub Pages caches assets for 10 minutes, so a freshly deployed index.html can otherwise pair with stale cached JS/CSS. **Bump the version on every release that changes JS or CSS** (single `sed -i 's/?v=84/?v=85/g' index.html`-style edit).
 
 ### Testing
 
