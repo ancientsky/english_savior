@@ -33,6 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // Resume paused game loops when their zone becomes visible again
       if (zone === 'empire') EmpireGame.onShow();
       if (zone === 'sling') SlingGame.onShow();
+      if (zone === 'candy') CandyGame.onShow();
       if (zone === 'spelling') SpellingGame.onShow();
       if (zone === 'sky') SkyGame.onShow();
       if (zone === 'wizard') WizardGame.onShow();
