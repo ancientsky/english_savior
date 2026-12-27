@@ -58,6 +58,13 @@ const SoundManager = (() => {
     });
   }
 
+  // A soap bubble bursting: one short upward chirp
+  function playPop() {
+    if (!enabled) return;
+    playTone(520, 0.05, 'sine', 0.16);
+    setTimeout(() => playTone(980, 0.07, 'sine', 0.12), 35);
+  }
+
   // Wrong answer - descending buzz
   function playWrong() {
     if (!enabled) return;
@@ -134,6 +141,7 @@ const SoundManager = (() => {
   return {
     init,
     playCorrect,
+    playPop,
     playWrong,
     playLevelUp,
     playAchievement,

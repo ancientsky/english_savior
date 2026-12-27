@@ -4,7 +4,6 @@
    window: phone portrait, desktop and body.game-max are the same rules.
    Motion is transform/opacity only.
 */
-@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700;900&display=swap');
 
 #zone-relic { max-width: 1220px; padding: 10px 14px 14px; scroll-margin-top: var(--rl-hud, 56px); }
 .rl-container { position: relative; margin: 0 auto; }

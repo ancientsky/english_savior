@@ -1,5 +1,6 @@
 /* ===== Global Reset & Theme ===== */
-@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Noto+Sans+TC:wght@400;700&display=swap');
+/* The pixel font is served from here; Chinese uses the device's own font, because a web font for it is over 1 MB. */
+@font-face { font-family: 'Press Start 2P'; font-style: normal; font-weight: 400; font-display: swap; src: url('../fonts/press-start-2p.woff2') format('woff2'); }
 
 :root {
   --bg-dark: #1a1a2e;
@@ -13,7 +14,7 @@
   --text: #eee;
   --text-dim: #aaa;
   --pixel-font: 'Press Start 2P', monospace;
-  --ui-font: 'Noto Sans TC', sans-serif;
+  --ui-font: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', sans-serif;
   --radius: 8px;
   --line: #333;
   --line2: #444;
@@ -192,60 +193,6 @@ body.game-max #item-bar {
 .zone.active { display: block; }
 
 /* ===== Hub ===== */
-.hub-welcome { text-align: center; padding: 30px 0; }
-.hub-welcome h1 {
-  font-family: var(--pixel-font);
-  font-size: 20px;
-  color: var(--gold);
-  margin-bottom: 8px;
-  line-height: 1.6;
-}
-.hub-subtitle { color: var(--text-dim); font-size: 16px; margin-bottom: 30px; }
-
-.hub-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 16px;
-  margin-bottom: 40px;
-}
-
-.hub-card {
-  padding: 24px;
-  border-radius: 12px;
-  cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
-  text-align: center;
-}
-.hub-card:hover { transform: translateY(-4px); box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
-
-.minecraft-card { background: linear-gradient(135deg, #2d5016, #4a7c23); border: 2px solid #6abf40; }
-.roblox-card { background: linear-gradient(135deg, #8b1a1a, #c0392b); border: 2px solid #e74c3c; }
-.youtube-card { background: linear-gradient(135deg, #1a1a4e, #2d2d8e); border: 2px solid #5555ee; }
-.spelling-card { background: linear-gradient(135deg, #1a3a2e, #2d6b4e); border: 2px solid #4ecca3; }
-.listening-card { background: linear-gradient(135deg, #2a1050, #4a1d8e); border: 2px solid #7b2ff7; }
-.empire-card { background: linear-gradient(135deg, #4a3510, #8a6237); border: 2px solid #d4af37; }
-.candy-card { background: linear-gradient(135deg, #7a2048, #c44b8c); border: 2px solid #ff7eb9; }
-.sling-card { background: linear-gradient(135deg, #2e5e1e, #5a9c3a); border: 2px solid #a4de7c; }
-.builder-card { background: linear-gradient(135deg, #6b4413, #b8802f); border: 2px solid #ffce54; }
-.speak-card { background: linear-gradient(135deg, #2b1a52, #6a48b0); border: 2px solid #c9a7ff; }
-.tower-card { background: linear-gradient(135deg, #4a1616, #a04828); border: 2px solid #ff9d5c; }
-.rpg-card { background: linear-gradient(135deg, #23355e, #4a63a8); border: 2px solid #8fb0ff; }
-.sky-card { background: linear-gradient(135deg, #103a5e, #2e7bc4); border: 2px solid #7fd4ff; }
-
-.card-icon { font-size: 48px; margin-bottom: 12px; }
-.hub-card h3 { font-size: 20px; margin-bottom: 8px; }
-.hub-card p { font-size: 15px; color: rgba(255,255,255,0.8); margin-bottom: 12px; line-height: 1.5; }
-
-.card-tag {
-  display: inline-block;
-  font-family: var(--pixel-font);
-  font-size: 9px;
-  padding: 4px 10px;
-  border-radius: 4px;
-  background: rgba(0,0,0,0.3);
-  color: var(--gold);
-}
-
 .hub-stats { margin-top: 20px; }
 .hub-stats h2 { font-size: 18px; margin-bottom: 16px; text-align: center; }
 
@@ -910,7 +857,6 @@ body.game-max #item-bar {
 /* ===== Responsive ===== */
 @media (max-width: 600px) {
   .stats-grid { grid-template-columns: repeat(2, 1fr); }
-  .hub-welcome h1 { font-size: 14px; }
   .inventory-grid { grid-template-columns: repeat(4, 1fr); }
   #hud { flex-wrap: wrap; justify-content: center; }
   /* Wrapping #hud only lets the three groups take their own line — .hud-right
