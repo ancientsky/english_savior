@@ -8,53 +8,14 @@ document.addEventListener('DOMContentLoaded', () => {
   MusicManager.init();
   MusicManager.playForZone('hub');   // starts sounding after the first user gesture
 
-  // Init modules — isolated so one game failing can't break the rest
-  [
-    MinecraftGame, RobloxGame, YoutubeGame, SpellingGame, ListeningGame,
-    EmpireGame, CandyGame, SlingGame, BuilderGame, SpeakGame, TowerGame,
-    RpgGame, SkyGame, PetsGame, TypingGame, TutorGame, DetectiveGame, FishingGame,
-    WizardGame, RhythmGame, AlchemyGame, OrderGame, RelicGame,
-    DailyQuests, CloudSave, HubView,
-  ].forEach(mod => {
-    try {
-      mod.init();
-    } catch (err) {
-      console.error('Module init failed:', err);
-    }
-  });
+  // The parts every page needs; a game's own module starts when it is first opened (openZone below).
+  // Isolated so one failing can't break the rest.
+  [DailyQuests, CloudSave, HubView].forEach(startModule);
 
-  // Navigation
-  document.querySelectorAll('[data-zone]').forEach(el => {
-    el.addEventListener('click', () => {
-      const zone = el.dataset.zone;
-      switchZone(zone);
-      // Update daily quests when visiting
-      if (zone === 'daily') DailyQuests.render();
-      // Resume paused game loops when their zone becomes visible again
-      if (zone === 'empire') EmpireGame.onShow();
-      if (zone === 'sling') SlingGame.onShow();
-      if (zone === 'candy') CandyGame.onShow();
-      if (zone === 'builder') BuilderGame.onShow();
-      if (zone === 'spelling') SpellingGame.onShow();
-      if (zone === 'sky') SkyGame.onShow();
-      if (zone === 'wizard') WizardGame.onShow();
-      if (zone === 'rhythm') RhythmGame.onShow();
-      if (zone === 'order') OrderGame.onShow();
-      if (zone === 'listening') ListeningGame.onShow();
-      if (zone === 'relic') RelicGame.onShow();
-      if (zone === 'tower') TowerGame.onShow();
-      if (zone === 'rpg') RpgGame.onShow();
-      if (zone === 'fishing') FishingGame.onShow();
-      if (zone === 'detective') DetectiveGame.onShow();
-      if (zone === 'pets') PetsGame.onShow();
-      if (zone === 'typing') TypingGame.onShow();
-      if (zone === 'tutor') TutorGame.onShow();
-      if (zone === 'alchemy') AlchemyGame.onShow();
-      if (zone === 'minecraft') MinecraftGame.onShow();
-      if (zone === 'roblox') RobloxGame.onShow();
-      if (zone === 'youtube') YoutubeGame.onShow();
-      if (zone === 'speak') SpeakGame.onShow();
-    });
+  // Navigation: anything that names a zone opens it
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-zone]');
+    if (el) openZone(el.dataset.zone);
   });
 
   // Deep links: index.html#relic (or ?zone=relic) opens a zone directly, by
@@ -185,7 +146,83 @@ function toggleGameFullscreen() {
   setGameMax(on);
 }
 
+/* ===== Opening a zone =====
+   A game is downloaded the first time it is opened (js/loader.js), then its init() runs once, then it is shown.
+   With everything already here the whole thing happens inside the click, so sound and fullscreen keep their gesture. */
+const GAMES = {
+  minecraft: () => MinecraftGame, roblox: () => RobloxGame, youtube: () => YoutubeGame, spelling: () => SpellingGame,
+  listening: () => ListeningGame, empire: () => EmpireGame, candy: () => CandyGame, sling: () => SlingGame,
+  builder: () => BuilderGame, speak: () => SpeakGame, tower: () => TowerGame, rpg: () => RpgGame, sky: () => SkyGame,
+  pets: () => PetsGame, typing: () => TypingGame, tutor: () => TutorGame, detective: () => DetectiveGame,
+  fishing: () => FishingGame, wizard: () => WizardGame, rhythm: () => RhythmGame, alchemy: () => AlchemyGame,
+  order: () => OrderGame, relic: () => RelicGame,
+};
+const startedGames = new Set();
+let openTicket = 0;   // a newer choice makes an older download irrelevant
+
+function startModule(mod) {
+  try { mod.init(); } catch (err) { console.error('Module init failed:', err); }
+}
+
+function openZone(zone) {
+  const mine = ++openTicket;
+  if (ZoneLoader.ready(zone)) { showZone(zone); return; }
+  ZoneCurtain.open(zone);
+  ZoneLoader.load(zone, f => { if (mine === openTicket) ZoneCurtain.progress(f); }).then(
+    () => { if (mine === openTicket) showZone(zone); },
+    err => { console.error(err); if (mine === openTicket) ZoneCurtain.fail(zone); });
+}
+
+function showZone(zone) {
+  const game = GAMES[zone];
+  if (game && !startedGames.has(zone)) {
+    startedGames.add(zone);
+    try { game().init(); } catch (err) { console.error('Module init failed:', err); }
+  }
+  switchZone(zone);
+  ZoneCurtain.close();
+  if (zone === 'daily') DailyQuests.render();
+  if (game) HubView.visited(zone);
+  // One microtask later: the zone we left hears about it through a MutationObserver and silences its ambience,
+  // and that has to happen before the new one starts its own.
+  queueMicrotask(() => {
+    if (!document.getElementById('zone-' + zone).classList.contains('active')) return;
+    if (zone === 'hub') HubView.onShow();
+    // Resume paused game loops when their zone becomes visible again
+    if (game) try { game().onShow(); } catch (err) { console.error('Zone failed to open:', err); }
+  });
+}
+
+/* The loading screen: the game's own picture, its name and how far the download is. */
+const ZoneCurtain = (() => {
+  const $ = id => document.getElementById(id);
+  let timer = 0;
+  function open(zone) {
+    const box = $('zone-curtain'), card = document.querySelector(`.hb-card[data-zone="${zone}"]`), pic = card && card.querySelector('img');
+    clearTimeout(timer); box.classList.remove('gone'); box.hidden = false;
+    $('zc-pic').style.backgroundImage = pic ? `url("${pic.src}")` : '';
+    $('zc-name').textContent = card ? card.querySelector('.hb-name').textContent : '';
+    $('zc-text').textContent = '準備場景中…'; $('zc-btns').hidden = true;
+    $('zc-bar').style.transform = 'scaleX(.04)';
+  }
+  const progress = f => { $('zc-bar').style.transform = `scaleX(${Math.max(.04, f)})`; };
+  function close() {
+    const box = $('zone-curtain'); if (box.hidden) return;
+    box.classList.add('gone'); clearTimeout(timer); timer = setTimeout(() => { box.hidden = true; }, 320);
+  }
+  // Scripts that ran without their missing neighbour can't be repaired in place, so trying again means a fresh page.
+  function fail(zone) {
+    $('zc-text').textContent = '網路好像斷了，這個遊戲沒有載入完成。'; $('zc-btns').hidden = false;
+    $('zc-retry').onclick = () => { location.hash = zone; location.reload(); };
+    $('zc-home').onclick = () => { history.replaceState(null, '', location.pathname); location.reload(); };
+  }
+  return { open, progress, close, fail };
+})();
+
+let hubScroll = 0;
 function switchZone(zoneId) {
+  const wasHub = document.body.classList.contains('at-hub');
+  if (wasHub && zoneId !== 'hub') hubScroll = window.scrollY;
   document.querySelectorAll('.zone').forEach(z => z.classList.remove('active'));
   document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
 
@@ -194,6 +231,9 @@ function switchZone(zoneId) {
 
   const tab = document.querySelector(`.nav-tab[data-zone="${zoneId}"]`);
   if (tab) tab.classList.add('active');
+
+  document.body.classList.toggle('at-hub', zoneId === 'hub');
+  if (wasHub !== (zoneId === 'hub')) window.scrollTo(0, zoneId === 'hub' ? hubScroll : 0);
 
   // Background music follows the zone's mood — except 英語節奏星, which plays
   // its own in-time backing track and must not have a second tempo underneath.

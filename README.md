@@ -89,8 +89,10 @@ english_savior/
 │   ├── music.js            # 背景音樂（24 首合成曲）
 │   ├── <遊戲>.js           # 各遊戲模組（IIFE，單一全域物件）
 │   ├── cloud.js            # 存檔備份與 Google Drive 同步
-│   ├── tts.js / daily.js / app.js
+│   ├── loader.js           # 每款遊戲需要的檔案，第一次打開時才下載
+│   ├── tts.js / daily.js / app.js / hub.js（首頁）
 │   └── vendor/three.min.js # Three.js r149（帝國/天空之城 3D）
+├── art/ fonts/             # 首頁圖片與像素字型
 ├── CLAUDE.md               # 開發指南（架構與慣例）
 ├── CHANGELOG.md            # 更新日誌
 └── DEPLOYMENT.md           # 部署說明（GitHub Pages）
