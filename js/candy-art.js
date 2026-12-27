@@ -12,6 +12,9 @@
 */
 const CandyArt = (() => {
   let openScene = null;
+  // sixty candies side by side: matt, and no white brighter than a sheet of paper in the shade
+  const LOOK = { rough: .72, rim: .06 }, CAP_W = .42;
+  const calm = g => g.traverse(o => { const c = o.isMesh && o.geometry.attributes.color; if (!c || o.geometry.userData.calm) return; o.geometry.userData.calm = true; for (let i = 0; i < c.count; i++) { const m = Math.max(c.getX(i), c.getY(i), c.getZ(i)); if (m > CAP_W) { const k = (CAP_W + (m - CAP_W) * .38) / m; c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k); } } c.needsUpdate = true; });
   const ok = typeof PlaneStage !== 'undefined' && PlaneStage.ok && typeof ArcadeItems !== 'undefined' && ArcadeItems.ok && PlaneStage.kit((K, T) => {
     const { THREE, TAU, isTouch, G, lathe, extrude, tube, taper, mirror, mixHex, lin, clamp, lerp, TX, GOLD, SM, ME, renderer } = K, { sin, cos, PI, abs, max, min, floor, round } = Math, { land, plane, mesh, live, V3 } = T, HF = PI / 2, O = [0, 0, 0], W = 0xffffff;
     const rr = i => abs(sin(i * 12.9898) * 43758.5453) % 1;
@@ -53,7 +56,7 @@ const CandyArt = (() => {
     // ------------------------------------------------------------------------------------------------ candies
     const HUES = [0xff4f8b, 0xffc428, 0x4cc85c, 0x38a4f4, 0x9a5cf0, 0xff8a2c], poly = (n, r, a0, f) => { const P = []; for (let i = 0; i < n; i++) { const a = a0 + i / n * TAU, q = f ? f(a) : r; P.push([cos(a) * q, sin(a) * q]); } return P; };
     const DISH = [poly(40, .43, 0), (() => { const P = []; for (let k = 0; k < 4; k++) for (let i = 0; i <= 6; i++) { const a = (k + i / 6) * HF; P.push([(k === 0 || k === 3 ? 1 : -1) * .25 + cos(a) * .165, (k < 2 ? 1 : -1) * .25 + sin(a) * .165]); } return P; })(), poly(6, .46, HF), poly(56, 0, 0, a => .405 + .038 * cos(a * 8)), poly(5, .47, HF), poly(60, 0, HF, a => .4 + .055 * cos((a - HF) * 4))];
-    const dish = i => mesh(A => { const c = HUES[i]; A(extrude(DISH[i], .1, .035), [0, 0, 0], { c: mixHex(c, 0x200818, .12), c2: mixHex(c, W, .12), k: SM }); A(extrude(DISH[i].map(p => [p[0] * .84, p[1] * .84]), .02, .015), [0, 0, .085], { c: mixHex(c, W, .5), c2: mixHex(c, W, .72), k: SM }); });
+    const dish = i => mesh(A => { const c = HUES[i]; A(extrude(DISH[i], .1, .035), [0, 0, 0], { c: mixHex(c, 0x200818, .12), c2: mixHex(c, W, .12), k: SM }); A(extrude(DISH[i].map(p => [p[0] * .84, p[1] * .84]), .02, .015), [0, 0, .085], { c: mixHex(c, W, .42), c2: mixHex(c, W, .56), k: SM }); });
     const SPECIAL = {
       stripeCol: A => { A(G.sph(.4, 28, 20), O, { s: [1, 1, .6], cf: x => lin(sin(x * 27) > 0 ? W : 0xff3878), k: SM }); mirror(q => A(G.cone(.09, .13, 4), [0, q * .47, .06], { r: [q > 0 ? 0 : PI, 0, 0], c: 0xffe060, k: [0, .4, 0, 0] })); },
       stripeRow: A => { A(G.sph(.4, 28, 20), O, { s: [1, 1, .6], cf: (x, y) => lin(sin(y * 27) > 0 ? W : 0x2898f8), k: SM }); mirror(q => A(G.cone(.09, .13, 4), [q * .47, 0, .06], { r: [0, 0, -q * HF], c: 0xffe060, k: [0, .4, 0, 0] })); },
@@ -86,20 +89,20 @@ const CandyArt = (() => {
       const ringM = Q.own(new THREE.MeshBasicMaterial({ color: 0xffe070, fog: false })), ring = new THREE.Mesh(new THREE.TorusGeometry(.5, .035, 8, 40), ringM); ring.visible = false; board.add(ring);
       const waves = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(.82, 1, 48), Q.own(new THREE.MeshBasicMaterial({ color: W, transparent: true, depthWrite: false, fog: false, opacity: 0, blending: THREE.AdditiveBlending }))); m.visible = false; m.renderOrder = 7; board.add(m); return m; }); let wi = 0;
       const beams = [...Array(14)].map(() => { const s = Q.sprite(TX.soft, W, 1); s.renderOrder = 8; board.add(s); return s; }); let bi = 0;
-      const wave = (x, y, c, s, ms) => { const m = waves[wi = (wi + 1) % 3]; m.material.color.set(c); m.position.set(x, y, .8); m.visible = true; Q.tween(ms || 420, u => { m.scale.setScalar(.3 + s * (1 - (1 - u) * (1 - u))); m.material.opacity = (1 - u) * .9; }, () => { m.visible = false; }); };
+      const wave = (x, y, c, s, ms) => { const m = waves[wi = (wi + 1) % 3]; m.material.color.set(c); m.position.set(x, y, .8); m.visible = true; Q.tween(ms || 420, u => { m.scale.setScalar(.3 + s * (1 - (1 - u) * (1 - u))); m.material.opacity = (1 - u) * .55; }, () => { m.visible = false; }); };
       const beam = (x0, y0, x1, y1, c, w, ms) => { const s = beams[bi = (bi + 1) % 14], l = Math.hypot(x1 - x0, y1 - y0); s.material.color.set(c); s.material.rotation = Math.atan2(y1 - y0, x1 - x0); s.position.set((x0 + x1) / 2, (y0 + y1) / 2, .9); s.visible = true; Q.tween(ms || 380, u => { s.scale.set(l * (.25 + .95 * min(1, u * 2.6)), w * (1 - u * .7), 1); s.material.opacity = 1 - u * u; }, () => { s.visible = false; }); };
 
       function clearSets() { for (const s of sets) if (s) s.forEach(m => { board.remove(m.i); m.i.dispose(); }); sets = []; items.forEach(q => q.dispose()); items = []; }
       // one instanced copy per mesh of a model, with the model's own offset
       // (without the grain the big scenes need: up close, sweets are smooth)
-      const smooth = Q.own(K.uber({ vc: true, rough: .4, rim: .25, side: THREE.DoubleSide })), skin = o => o.geometry.attributes.aK && o.geometry.attributes.color && !o.material.transparent && !o.material.alphaTest && o.material.userData.u ? smooth : o.material;
+      const smooth = Q.own(K.uber(Object.assign({ vc: true, side: THREE.DoubleSide }, LOOK))), skin = o => o.geometry.attributes.aK && o.geometry.attributes.color && !o.material.transparent && !o.material.alphaTest && o.material.userData.u ? smooth : o.material;
       const inst = g => { g.updateMatrixWorld(true); const out = []; g.traverse(o => { if (!o.isMesh) return; const i = new THREE.InstancedMesh(o.geometry, skin(o), CAP); i.frustumCulled = false; i.count = 0; i.userData.keep = true; board.add(i); out.push({ i, m: o.matrixWorld.clone(), n: 0 }); }); return out; };
-      const specials = KINDS.map(k => mesh(SPECIAL[k])); let spSets = specials.map(inst);
+      const specials = KINDS.map(k => mesh(SPECIAL[k])); specials.forEach(calm); const spSets = specials.map(inst);
 
       function loadFoods(foods) {
         clearSets(); items = foods.map(f => ArcadeItems.build(f.emoji, f.word.toLowerCase())); const D = mix(items.map(q => tint(q.g)));
         foods.forEach((f, i) => {
-          const g = new THREE.Group(), d = dish(D[i]), q = items[i], tilt = new THREE.Group();
+          const g = new THREE.Group(), d = dish(D[i]), q = items[i], tilt = new THREE.Group(); calm(q.g); calm(d);
           // flat dishes are shown from above; then centred on the dish by what is really seen
           tilt.rotation.x = q.h < .5 ? .95 : q.h < .72 ? .55 : .28; tilt.add(q.g); tilt.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(tilt, true), m = b.getCenter(V3()), z = b.getSize(V3()), k = .74 / max(z.x, z.y); tilt.scale.setScalar(k); tilt.position.set(-m.x * k, -m.y * k, .13 - max(b.min.z * k, -.3)); g.add(d, tilt);
           const st = inst(g); st.hue = HUES[D[i]]; st.dish = d; sets.push(st);
@@ -211,7 +214,7 @@ const CandyArt = (() => {
         if (p.sq > 0) { const q = p.sq * sin(p.sq * 9) * .5 + p.sq * .5; sy = 1 - q * .2; sx = 1 + q * .14; p.sq = max(0, p.sq - dt * 4.2); y -= q * .07; }
         if (p.no > 0) { p.no -= dt; x += sin(p.no * 50) * .07; }
         const on = sel && sel.r === p.r && sel.c === p.c, tip = !on && ((tipA && tipA.r === p.r && tipA.c === p.c) || (tipB && tipB.r === p.r && tipB.c === p.c));
-        if (on) { s *= 1.1 + sin(t * 7) * .03; z += .25; ry = sin(t * 5) * .22; } else if (tip) { rz = sin(t * 9) * .16; s *= 1.06 + sin(t * 9) * .05; } else if (p.k >= 6) { ry = sin(t * 2.2 + p.ph) * .35; s *= 1.02 + sin(t * 4 + p.ph) * .035; } else ry = sin(t * .9 + p.ph) * .09;
+        if (on) { s *= 1.1 + sin(t * 7) * .03; z += .25; ry = sin(t * 5) * .22; } else if (tip) { rz = sin(t * 5) * .13; s *= 1.05 + sin(t * 5) * .03; } else if (p.k >= 6 && !rm) ry = sin(t * 1.1 + p.ph) * .2;   // ordinary candies stand still: a whole board that sways glitters
         EU.set(0, ry, rz); QT.setFromEuler(EU); PS.set(x, y, z); SC.set(s * sx, s * sy, s); M4.compose(PS, QT, SC); const st = setOf(p.k); if (!st) return true;
         for (const m of st) { if (m.n >= CAP) continue; m.i.setMatrixAt(m.n++, S.tmp.multiplyMatrices(M4, m.m)); }
         if (p.st !== 'fly' && shN < CAP) { M4.makeScale(s, s, 1).setPosition(x + .03, y - .07, -.16); sh.setMatrixAt(shN++, M4); } return true;
@@ -230,5 +233,5 @@ const CandyArt = (() => {
       look(); return S;
     });
   });
-  return { ok: !!ok, open: (...a) => openScene(...a) };
+  return { ok: !!ok, open: (...a) => openScene(...a), look: LOOK, calm };
 })();

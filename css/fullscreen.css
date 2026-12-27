@@ -226,3 +226,38 @@ body.game-max #zone-sky .aw-header .zone-fs-btn { margin: 0; width: 40px; height
 @media (min-width: 1500px) and (min-height: 800px) {
   body.game-max :is(#zone-detective .dt-side > *, #zone-order .od-tray-wrap, #zone-order .od-menu, #zone-order .od-result, #zone-empire .emp-question > *) { zoom: 1.35; }
 }
+
+/* ---------- 句子建築工地: the site is the screen, the word panel floats beside it (below it in portrait) ---------- */
+body.game-max #zone-builder .bd-container { position: fixed; inset: 0; z-index: 40; width: auto; max-width: none !important; margin: 0; padding: 0; border: 0; border-radius: 0; box-sizing: border-box; }
+body.game-max #zone-builder .bd-container:not(.can-art) { background: linear-gradient(180deg, #8ec9ef 0%, #bfe3f7 60%, #7cb85a 60.5%, #5f9c3f 100%); }
+body.game-max #zone-builder .bd-header { position: absolute; right: 8px; top: 8px; left: auto; margin: 0; padding: 0; width: auto; gap: 8px; z-index: 30; background: none; border: 0; flex-direction: row-reverse; flex-wrap: nowrap; justify-content: flex-start; }
+body.game-max #zone-builder .bd-header h2 { display: none; }
+body.game-max #zone-builder .bd-header .zone-fs-btn { margin: 0; width: 40px; height: 40px; background: rgba(46, 30, 10, 0.8); }
+body.game-max #zone-builder :is(.bd-stats, .bd-difficulty) { margin: 0; background: rgba(46, 30, 10, 0.8); border-radius: 12px; padding: 5px 8px; }
+body.game-max #zone-builder #bd-game { position: absolute; inset: 0; }
+body.game-max #zone-builder :is(.bd-site, .bd-screen) { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 2vw; align-items: center; min-height: 0; box-sizing: border-box; padding: 58px 2vw 14px; }
+body.game-max #zone-builder .bd-screen { background: none; border: 0; border-radius: 0; overflow: visible; }
+body.game-max #zone-builder .bd-screen[style*="none"] { display: none !important; }
+body.game-max #zone-builder .bd-screen:not([style*="none"]) { display: grid !important; }
+body.game-max #zone-builder .bd-gap { display: block; align-self: stretch; }
+body.game-max #zone-builder .bd-card { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 20px 18px; border: 3px solid #b8802f; border-radius: 14px; background: rgba(46, 32, 13, 0.92); max-height: 100%; overflow: auto; box-sizing: border-box; }
+body.game-max #zone-builder .bd-house-panel { order: -1; align-self: stretch; height: auto; max-height: none; min-height: 0; }
+body.game-max #zone-builder .bd-container:not(.can-art) .bd-house-panel { background: none; border: 0; }
+body.game-max #zone-builder .bd-container:not(.can-art) .bd-layer { font-size: min(3.2rem, 7vh); }
+body.game-max #zone-builder .bd-panel:not(.bd-screen) { max-height: 100%; overflow: auto; box-sizing: border-box; }
+@media (min-width: 1500px) and (min-height: 800px) { body.game-max #zone-builder :is(.bd-panel:not(.bd-screen), .bd-card) { zoom: 1.35; max-height: 74%; } }
+@media (max-height: 500px) and (min-width: 701px) {
+  body.game-max #zone-builder :is(.bd-site, .bd-screen) { padding: 52px 8px 8px; gap: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+  body.game-max #zone-builder .bd-panel:not(.bd-screen) { padding: 8px 10px; }
+  body.game-max #zone-builder .bd-zh { padding: 6px 8px; margin-bottom: 5px; font-size: 1rem; }
+  body.game-max #zone-builder .bd-progress { margin-bottom: 4px; }
+  body.game-max #zone-builder .bd-slots { padding: 6px; margin-bottom: 7px; min-height: 48px; }
+  body.game-max #zone-builder .bd-feedback { margin-top: 5px; min-height: 22px; font-size: 0.9rem; }
+  body.game-max #zone-builder .bd-card { padding: 10px; gap: 6px; }
+}
+@media (max-width: 700px) {
+  body.game-max #zone-builder :is(.bd-site, .bd-screen) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(180px, 1fr) auto; gap: 8px; padding: 56px 8px 8px; }
+  body.game-max #zone-builder :is(.bd-house-panel, .bd-gap) { height: auto; min-height: 0; }
+  body.game-max #zone-builder .bd-card { max-height: 60vh; }
+  body.game-max #zone-builder .bd-diff-btn { padding: 5px 9px; }
+}

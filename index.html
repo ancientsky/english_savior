@@ -95,34 +95,34 @@
   </script>
 
   <title>English Savior — 英語救星</title>
-  <link rel="stylesheet" href="css/style.css?v=79">
-  <link rel="stylesheet" href="css/hub.css?v=79">
-  <link rel="stylesheet" href="css/minecraft.css?v=79">
-  <link rel="stylesheet" href="css/roblox.css?v=79">
-  <link rel="stylesheet" href="css/youtube.css?v=79">
-  <link rel="stylesheet" href="css/spelling.css?v=79">
-  <link rel="stylesheet" href="css/listening.css?v=79">
-  <link rel="stylesheet" href="css/pets.css?v=79">
-  <link rel="stylesheet" href="css/typing.css?v=79">
-  <link rel="stylesheet" href="css/tutor.css?v=79">
-  <link rel="stylesheet" href="css/detective.css?v=79">
-  <link rel="stylesheet" href="css/fishing.css?v=79">
-  <link rel="stylesheet" href="css/empire.css?v=79">
-  <link rel="stylesheet" href="css/candy.css?v=79">
-  <link rel="stylesheet" href="css/sling.css?v=79">
-  <link rel="stylesheet" href="css/plane-stage.css?v=79">
-  <link rel="stylesheet" href="css/builder.css?v=79">
-  <link rel="stylesheet" href="css/speak.css?v=79">
-  <link rel="stylesheet" href="css/tower.css?v=79">
-  <link rel="stylesheet" href="css/rpg.css?v=79">
-  <link rel="stylesheet" href="css/sky.css?v=79">
-  <link rel="stylesheet" href="css/sky-play.css?v=79">
-  <link rel="stylesheet" href="css/wizard.css?v=79">
-  <link rel="stylesheet" href="css/rhythm.css?v=79">
-  <link rel="stylesheet" href="css/alchemy.css?v=79">
-  <link rel="stylesheet" href="css/order.css?v=79">
-  <link rel="stylesheet" href="css/relic.css?v=79">
-  <link rel="stylesheet" href="css/fullscreen.css?v=79">
+  <link rel="stylesheet" href="css/style.css?v=80">
+  <link rel="stylesheet" href="css/hub.css?v=80">
+  <link rel="stylesheet" href="css/minecraft.css?v=80">
+  <link rel="stylesheet" href="css/roblox.css?v=80">
+  <link rel="stylesheet" href="css/youtube.css?v=80">
+  <link rel="stylesheet" href="css/spelling.css?v=80">
+  <link rel="stylesheet" href="css/listening.css?v=80">
+  <link rel="stylesheet" href="css/pets.css?v=80">
+  <link rel="stylesheet" href="css/typing.css?v=80">
+  <link rel="stylesheet" href="css/tutor.css?v=80">
+  <link rel="stylesheet" href="css/detective.css?v=80">
+  <link rel="stylesheet" href="css/fishing.css?v=80">
+  <link rel="stylesheet" href="css/empire.css?v=80">
+  <link rel="stylesheet" href="css/candy.css?v=80">
+  <link rel="stylesheet" href="css/sling.css?v=80">
+  <link rel="stylesheet" href="css/plane-stage.css?v=80">
+  <link rel="stylesheet" href="css/builder.css?v=80">
+  <link rel="stylesheet" href="css/speak.css?v=80">
+  <link rel="stylesheet" href="css/tower.css?v=80">
+  <link rel="stylesheet" href="css/rpg.css?v=80">
+  <link rel="stylesheet" href="css/sky.css?v=80">
+  <link rel="stylesheet" href="css/sky-play.css?v=80">
+  <link rel="stylesheet" href="css/wizard.css?v=80">
+  <link rel="stylesheet" href="css/rhythm.css?v=80">
+  <link rel="stylesheet" href="css/alchemy.css?v=80">
+  <link rel="stylesheet" href="css/order.css?v=80">
+  <link rel="stylesheet" href="css/relic.css?v=80">
+  <link rel="stylesheet" href="css/fullscreen.css?v=80">
 </head>
 <body>
   <!-- Top HUD Bar -->
@@ -898,6 +898,8 @@
 
       <!-- Start Screen (normal flow — mobile safe) -->
       <div class="bd-panel bd-screen" id="bd-start-screen">
+        <div class="bd-gap"></div>
+        <div class="bd-card">
         <h3>🧱 句子建築工地</h3>
         <p class="bd-instructions">🌍 每一輪蓋一座「世界知名建築」：艾菲爾鐵塔、金字塔、台北 101……共 33 座等你收藏！</p>
         <p class="bd-instructions">📐 看中文藍圖，把打亂的單字方塊照正確順序排好</p>
@@ -905,13 +907,17 @@
         <p class="bd-instructions">🏗️ 每組對一句建築就長高一層，完工還會告訴你這座建築的祕密！</p>
         <p class="bd-instructions">💡 放錯有 2 次機會，第 3 次會示範正確順序（建築照蓋）</p>
         <button class="bd-btn" id="bd-start-btn">🚧 開工蓋地標</button>
+        </div>
       </div>
 
       <!-- House Complete Screen -->
       <div class="bd-panel bd-screen" id="bd-done-screen" style="display:none">
+        <div class="bd-gap"></div>
+        <div class="bd-card">
         <h3>🎉 地標完工！</h3>
         <div id="bd-done-info"></div>
         <button class="bd-btn" id="bd-done-btn">🚧 蓋下一座</button>
+        </div>
       </div>
 
       <!-- Game Area -->
@@ -1769,112 +1775,114 @@
   <!-- Toast notifications -->
   <div id="toast-container"></div>
 
-  <script src="js/vendor/three.min.js?v=79"></script>
-  <script src="js/tts.js?v=79"></script>
-  <script src="js/data/vocab.js?v=79"></script>
-  <script src="js/data/vocab2.js?v=79"></script>
-  <script src="js/data/grammar.js?v=79"></script>
-  <script src="js/data/grammar2.js?v=79"></script>
-  <script src="js/data/video.js?v=79"></script>
-  <script src="js/data/game.js?v=79"></script>
-  <script src="js/data/empire.js?v=79"></script>
-  <script src="js/data/empire2.js?v=79"></script>
-  <script src="js/data/rpg.js?v=79"></script>
-  <script src="js/data/rpg2.js?v=79"></script>
-  <script src="js/data/rpg3.js?v=79"></script>
-  <script src="js/data/rpg4.js?v=79"></script>
-  <script src="js/data/sky.js?v=79"></script>
-  <script src="js/data/sky-play.js?v=79"></script>
-  <script src="js/data/pets.js?v=79"></script>
-  <script src="js/data/detective.js?v=79"></script>
-  <script src="js/data/detective2.js?v=79"></script>
-  <script src="js/data/detective3.js?v=79"></script>
-  <script src="js/data/detective4.js?v=79"></script>
-  <script src="js/data/fishing.js?v=79"></script>
-  <script src="js/data/wizard.js?v=79"></script>
-  <script src="js/data/rhythm.js?v=79"></script>
-  <script src="js/data/alchemy.js?v=79"></script>
-  <script src="js/data/order.js?v=79"></script>
-  <script src="js/data/order2.js?v=79"></script>
-  <script src="js/data/order3.js?v=79"></script>
-  <script src="js/data/relic.js?v=79"></script>
-  <script src="js/data/relic-cards.js?v=79"></script>
-  <script src="js/data/relic-puz.js?v=79"></script>
-  <script src="js/data/relic2.js?v=79"></script>
-  <script src="js/data/relic-cards2.js?v=79"></script>
-  <script src="js/data/relic-puz2.js?v=79"></script>
-  <script src="js/data/relic3.js?v=79"></script>
-  <script src="js/data/relic-cards3.js?v=79"></script>
-  <script src="js/data/relic-puz3.js?v=79"></script>
-  <script src="js/data/relic4.js?v=79"></script>
-  <script src="js/data/relic-cards4.js?v=79"></script>
-  <script src="js/data/relic-puz4.js?v=79"></script>
-  <script src="js/data/relic-voice.js?v=79"></script>
-  <script src="js/engine.js?v=79"></script>
-  <script src="js/music.js?v=79"></script>
-  <script src="js/minecraft.js?v=79"></script>
-  <script src="js/roblox.js?v=79"></script>
-  <script src="js/youtube.js?v=79"></script>
-  <script src="js/builder.js?v=79"></script>
-  <script src="js/speak.js?v=79"></script>
-  <script src="js/sky-loader.js?v=79"></script>
-  <script src="js/relic-audio.js?v=79"></script>
-  <script src="js/sky-audio.js?v=79"></script>
-  <script src="js/sky-mood.js?v=79"></script>
-  <script src="js/sky-mark.js?v=79"></script>
-  <script src="js/sky-art.js?v=79"></script>
-  <script src="js/sky-probe.js?v=79"></script>
-  <script src="js/sky-avatar.js?v=79"></script>
-  <script src="js/sky-play.js?v=79"></script>
-  <script src="js/sky.js?v=79"></script>
-  <script src="js/pets.js?v=79"></script>
-  <script src="js/typing.js?v=79"></script>
-  <script src="js/tutor.js?v=79"></script>
-  <script src="js/alchemy.js?v=79"></script>
-  <script src="js/relic-art.js?v=79"></script>
-  <script src="js/tower-art.js?v=79"></script>
-  <script src="js/tower-audio.js?v=79"></script>
-  <script src="js/tower.js?v=79"></script>
-  <script src="js/rpg-cast.js?v=79"></script>
-  <script src="js/rpg-art.js?v=79"></script>
-  <script src="js/rpg-audio.js?v=79"></script>
-  <script src="js/rpg.js?v=79"></script>
-  <script src="js/fish-items.js?v=79"></script>
-  <script src="js/fish-catch.js?v=79"></script>
-  <script src="js/fish-art.js?v=79"></script>
-  <script src="js/plane-stage.js?v=79"></script>
-  <script src="js/arcade-items.js?v=79"></script>
-  <script src="js/candy-items.js?v=79"></script>
-  <script src="js/sling-art.js?v=79"></script>
-  <script src="js/spelling-art.js?v=79"></script>
-  <script src="js/wizard-art.js?v=79"></script>
-  <script src="js/rhythm-art.js?v=79"></script>
-  <script src="js/listening-art.js?v=79"></script>
-  <script src="js/data/candy.js?v=79"></script>
-  <script src="js/candy-art.js?v=79"></script>
-  <script src="js/arcade-audio.js?v=79"></script>
-  <script src="js/candy.js?v=79"></script>
-  <script src="js/spelling.js?v=79"></script>
-  <script src="js/listening.js?v=79"></script>
-  <script src="js/sling.js?v=79"></script>
-  <script src="js/wizard.js?v=79"></script>
-  <script src="js/rhythm.js?v=79"></script>
-  <script src="js/empire-art.js?v=79"></script>
-  <script src="js/empire-audio.js?v=79"></script>
-  <script src="js/empire.js?v=79"></script>
-  <script src="js/detective-set.js?v=79"></script>
-  <script src="js/detective-art.js?v=79"></script>
-  <script src="js/detective-audio.js?v=79"></script>
-  <script src="js/detective.js?v=79"></script>
-  <script src="js/order-art.js?v=79"></script>
-  <script src="js/order.js?v=79"></script>
-  <script src="js/fish-audio.js?v=79"></script>
-  <script src="js/fishing.js?v=79"></script>
-  <script src="js/relic-puzzles.js?v=79"></script>
-  <script src="js/relic.js?v=79"></script>
-  <script src="js/cloud.js?v=79"></script>
-  <script src="js/daily.js?v=79"></script>
-  <script src="js/hub.js?v=79"></script>
-  <script src="js/app.js?v=79"></script>
+  <script src="js/vendor/three.min.js?v=80"></script>
+  <script src="js/tts.js?v=80"></script>
+  <script src="js/data/vocab.js?v=80"></script>
+  <script src="js/data/vocab2.js?v=80"></script>
+  <script src="js/data/grammar.js?v=80"></script>
+  <script src="js/data/grammar2.js?v=80"></script>
+  <script src="js/data/video.js?v=80"></script>
+  <script src="js/data/game.js?v=80"></script>
+  <script src="js/data/empire.js?v=80"></script>
+  <script src="js/data/empire2.js?v=80"></script>
+  <script src="js/data/rpg.js?v=80"></script>
+  <script src="js/data/rpg2.js?v=80"></script>
+  <script src="js/data/rpg3.js?v=80"></script>
+  <script src="js/data/rpg4.js?v=80"></script>
+  <script src="js/data/sky.js?v=80"></script>
+  <script src="js/data/sky-play.js?v=80"></script>
+  <script src="js/data/pets.js?v=80"></script>
+  <script src="js/data/detective.js?v=80"></script>
+  <script src="js/data/detective2.js?v=80"></script>
+  <script src="js/data/detective3.js?v=80"></script>
+  <script src="js/data/detective4.js?v=80"></script>
+  <script src="js/data/fishing.js?v=80"></script>
+  <script src="js/data/wizard.js?v=80"></script>
+  <script src="js/data/rhythm.js?v=80"></script>
+  <script src="js/data/alchemy.js?v=80"></script>
+  <script src="js/data/order.js?v=80"></script>
+  <script src="js/data/order2.js?v=80"></script>
+  <script src="js/data/order3.js?v=80"></script>
+  <script src="js/data/relic.js?v=80"></script>
+  <script src="js/data/relic-cards.js?v=80"></script>
+  <script src="js/data/relic-puz.js?v=80"></script>
+  <script src="js/data/relic2.js?v=80"></script>
+  <script src="js/data/relic-cards2.js?v=80"></script>
+  <script src="js/data/relic-puz2.js?v=80"></script>
+  <script src="js/data/relic3.js?v=80"></script>
+  <script src="js/data/relic-cards3.js?v=80"></script>
+  <script src="js/data/relic-puz3.js?v=80"></script>
+  <script src="js/data/relic4.js?v=80"></script>
+  <script src="js/data/relic-cards4.js?v=80"></script>
+  <script src="js/data/relic-puz4.js?v=80"></script>
+  <script src="js/data/relic-voice.js?v=80"></script>
+  <script src="js/engine.js?v=80"></script>
+  <script src="js/music.js?v=80"></script>
+  <script src="js/minecraft.js?v=80"></script>
+  <script src="js/roblox.js?v=80"></script>
+  <script src="js/youtube.js?v=80"></script>
+  <script src="js/builder.js?v=80"></script>
+  <script src="js/speak.js?v=80"></script>
+  <script src="js/sky-loader.js?v=80"></script>
+  <script src="js/relic-audio.js?v=80"></script>
+  <script src="js/sky-audio.js?v=80"></script>
+  <script src="js/sky-mood.js?v=80"></script>
+  <script src="js/sky-mark.js?v=80"></script>
+  <script src="js/sky-art.js?v=80"></script>
+  <script src="js/sky-probe.js?v=80"></script>
+  <script src="js/sky-avatar.js?v=80"></script>
+  <script src="js/sky-play.js?v=80"></script>
+  <script src="js/sky.js?v=80"></script>
+  <script src="js/pets.js?v=80"></script>
+  <script src="js/typing.js?v=80"></script>
+  <script src="js/tutor.js?v=80"></script>
+  <script src="js/alchemy.js?v=80"></script>
+  <script src="js/relic-art.js?v=80"></script>
+  <script src="js/tower-art.js?v=80"></script>
+  <script src="js/tower-audio.js?v=80"></script>
+  <script src="js/tower.js?v=80"></script>
+  <script src="js/rpg-cast.js?v=80"></script>
+  <script src="js/rpg-art.js?v=80"></script>
+  <script src="js/rpg-audio.js?v=80"></script>
+  <script src="js/rpg.js?v=80"></script>
+  <script src="js/fish-items.js?v=80"></script>
+  <script src="js/fish-catch.js?v=80"></script>
+  <script src="js/fish-art.js?v=80"></script>
+  <script src="js/plane-stage.js?v=80"></script>
+  <script src="js/arcade-items.js?v=80"></script>
+  <script src="js/candy-items.js?v=80"></script>
+  <script src="js/sling-art.js?v=80"></script>
+  <script src="js/spelling-art.js?v=80"></script>
+  <script src="js/wizard-art.js?v=80"></script>
+  <script src="js/rhythm-art.js?v=80"></script>
+  <script src="js/listening-art.js?v=80"></script>
+  <script src="js/data/candy.js?v=80"></script>
+  <script src="js/candy-art.js?v=80"></script>
+  <script src="js/builder-models.js?v=80"></script>
+  <script src="js/builder-art.js?v=80"></script>
+  <script src="js/arcade-audio.js?v=80"></script>
+  <script src="js/candy.js?v=80"></script>
+  <script src="js/spelling.js?v=80"></script>
+  <script src="js/listening.js?v=80"></script>
+  <script src="js/sling.js?v=80"></script>
+  <script src="js/wizard.js?v=80"></script>
+  <script src="js/rhythm.js?v=80"></script>
+  <script src="js/empire-art.js?v=80"></script>
+  <script src="js/empire-audio.js?v=80"></script>
+  <script src="js/empire.js?v=80"></script>
+  <script src="js/detective-set.js?v=80"></script>
+  <script src="js/detective-art.js?v=80"></script>
+  <script src="js/detective-audio.js?v=80"></script>
+  <script src="js/detective.js?v=80"></script>
+  <script src="js/order-art.js?v=80"></script>
+  <script src="js/order.js?v=80"></script>
+  <script src="js/fish-audio.js?v=80"></script>
+  <script src="js/fishing.js?v=80"></script>
+  <script src="js/relic-puzzles.js?v=80"></script>
+  <script src="js/relic.js?v=80"></script>
+  <script src="js/cloud.js?v=80"></script>
+  <script src="js/daily.js?v=80"></script>
+  <script src="js/hub.js?v=80"></script>
+  <script src="js/app.js?v=80"></script>
 </body>
 </html>
