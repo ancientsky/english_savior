@@ -167,10 +167,17 @@ function startModule(mod) {
 function openZone(zone) {
   const mine = ++openTicket;
   if (ZoneLoader.ready(zone)) { showZone(zone); return; }
-  ZoneCurtain.open(zone);
-  ZoneLoader.load(zone, f => { if (mine === openTicket) ZoneCurtain.progress(f); }).then(
+  const card = document.querySelector(`.hb-card[data-zone="${zone}"]`);
+  Waiting.open({ pic: card.querySelector('img').src, name: card.querySelector('.hb-name').textContent });
+  ZoneLoader.load(zone, f => { if (mine === openTicket) Waiting.progress(f); }).then(
     () => { if (mine === openTicket) showZone(zone); },
-    err => { console.error(err); if (mine === openTicket) ZoneCurtain.fail(zone); });
+    err => {
+      console.error(err);
+      if (mine !== openTicket) return;
+      // Scripts that ran without their missing neighbour can't be repaired in place, so trying again means a fresh page.
+      Waiting.fail('網路好像斷了，這個遊戲沒有載入完成。',
+        () => { location.hash = zone; location.reload(); }, () => { history.replaceState(null, '', location.pathname); location.reload(); });
+    });
 }
 
 function showZone(zone) {
@@ -180,7 +187,6 @@ function showZone(zone) {
     try { game().init(); } catch (err) { console.error('Module init failed:', err); }
   }
   switchZone(zone);
-  ZoneCurtain.close();
   if (zone === 'daily') DailyQuests.render();
   if (game) HubView.visited(zone);
   // One microtask later: the zone we left hears about it through a MutationObserver and silences its ambience,
@@ -190,34 +196,26 @@ function showZone(zone) {
     if (zone === 'hub') HubView.onShow();
     // Resume paused game loops when their zone becomes visible again
     if (game) try { game().onShow(); } catch (err) { console.error('Zone failed to open:', err); }
+    if (Waiting.shown) { if (game) closeCurtainWhenBuilt(zone, openTicket); else Waiting.close(); }
   });
 }
 
-/* The loading screen: the game's own picture, its name and how far the download is. */
-const ZoneCurtain = (() => {
-  const $ = id => document.getElementById(id);
-  let timer = 0;
-  function open(zone) {
-    const box = $('zone-curtain'), card = document.querySelector(`.hb-card[data-zone="${zone}"]`), pic = card && card.querySelector('img');
-    clearTimeout(timer); box.classList.remove('gone'); box.hidden = false;
-    $('zc-pic').style.backgroundImage = pic ? `url("${pic.src}")` : '';
-    $('zc-name').textContent = card ? card.querySelector('.hb-name').textContent : '';
-    $('zc-text').textContent = '準備場景中…'; $('zc-btns').hidden = true;
-    $('zc-bar').style.transform = 'scaleX(.04)';
-  }
-  const progress = f => { $('zc-bar').style.transform = `scaleX(${Math.max(.04, f)})`; };
-  function close() {
-    const box = $('zone-curtain'); if (box.hidden) return;
-    box.classList.add('gone'); clearTimeout(timer); timer = setTimeout(() => { box.hidden = true; }, 320);
-  }
-  // Scripts that ran without their missing neighbour can't be repaired in place, so trying again means a fresh page.
-  function fail(zone) {
-    $('zc-text').textContent = '網路好像斷了，這個遊戲沒有載入完成。'; $('zc-btns').hidden = false;
-    $('zc-retry').onclick = () => { location.hash = zone; location.reload(); };
-    $('zc-home').onclick = () => { history.replaceState(null, '', location.pathname); location.reload(); };
-  }
-  return { open, progress, close, fail };
-})();
+/* The loading screen (js/waiting.js) stays until the game's 3D picture stands, so a child never looks at a half-built page.
+   Nothing to wait for (a list page, no WebGL) closes it at once; nine seconds is the most it may hold a game back. */
+function sceneBuilding(zone) {
+  const root = document.getElementById('zone-' + zone);
+  if (root.querySelector('.art-loading, .rl-veil:not(.is-out)') || (root.querySelector('.rl-cine.is-prep') && !root.querySelector('.rl-prep-tap'))) return true;   // (秘境遠征 may be asking for a tap)
+  return zone === 'tower' && RelicArt.ok() && !root.querySelector('.has-art');   // the tower has no mark of its own while it builds
+}
+function closeCurtainWhenBuilt(zone, mine) {
+  const until = performance.now() + 9000; let calm = 0;
+  Waiting.creep(4200);
+  (function look() {
+    if (mine !== openTicket) return;   // the next zone looks after the curtain now
+    calm = sceneBuilding(zone) ? 0 : calm + 1;
+    if (calm > 1 || performance.now() > until) Waiting.close(); else setTimeout(look, 60);
+  })();
+}
 
 let hubScroll = 0;
 function switchZone(zoneId) {

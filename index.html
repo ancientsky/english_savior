@@ -393,13 +393,16 @@
     </div>
   </main>
 
-  <!-- Shown while a game is being downloaded (js/app.js openZone) -->
+  <!-- Shown while a game is being downloaded and built: word bubbles to pop, a hero running along the bar (js/waiting.js) -->
   <div id="zone-curtain" hidden>
     <div class="zc-pic" id="zc-pic"></div>
-    <div class="zc-box" role="status">
+    <div class="wt-sky" id="wt-sky"></div>
+    <div class="wt-card" id="wt-card" aria-live="polite"></div>
+    <div class="zc-box">
       <b id="zc-name"></b>
+      <div class="wt-lane"><div class="wt-run" id="wt-run"><span class="wt-pet"><i id="wt-pet"></i></span><span class="wt-hero"><i></i></span></div><span class="wt-goal"></span></div>
       <div class="zc-bar"><i id="zc-bar"></i></div>
-      <p id="zc-text">準備場景中…</p>
+      <p><span id="zc-text" role="status"></span> <span id="wt-count"></span></p>
       <div class="zc-btns" id="zc-btns" hidden><button id="zc-retry">🔄 再試一次</button><button id="zc-home">🏠 回基地</button></div>
     </div>
   </div>
@@ -1708,6 +1711,7 @@
   <script defer src="js/engine.js?v=83"></script>
   <script defer src="js/music.js?v=83"></script>
   <script defer src="js/loader.js?v=83"></script>
+  <script defer src="js/waiting.js?v=83"></script>
   <script defer src="js/cloud.js?v=83"></script>
   <script defer src="js/daily.js?v=83"></script>
   <script defer src="js/hub.js?v=83"></script>
