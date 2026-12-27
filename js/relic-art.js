@@ -3801,7 +3801,7 @@ const RelicArt = (() => {
       _q1.setFromUnitVectors(a, b); _q2.identity().slerp(_q1, u); cam.p.copy(a.applyQuaternion(_q2)).multiplyScalar(lerp(ra, rb, u)).add(cam.l); if (cam.p.y < .3) cam.p.y = .3;
       cam.f = lerp(w.f0, w.f1, u); cam.fit = lerp(w.fit0, w.fit1, u); cam.lift = lerp(w.lift0, w.lift1, u); if (w.t >= w.ms) { cam.tw = null; w.done(); }
     }
-    const asp = W / H, port = cam.exact ? 0 : clamp((1.15 - asp) / .65, 0, 1), f = Math.min(cam.f + port * 14, 66), P = camOut.p.copy(cam.p), L = camOut.l.copy(cam.l);
+    const asp = W / H, port = cam.exact ? 0 : clamp((1.15 - asp) / .65, 0, 1), f = Math.min(cam.f + port * 14, cam.exact ? 100 : 66), P = camOut.p.copy(cam.p), L = camOut.l.copy(cam.l);
     const d0 = _v1.copy(P).sub(L).length();
     if (cam.fit > .01) { const k = cam.fit / (Math.tan(f * Math.PI / 360) * asp * d0); if (k > 1) { P.sub(L).multiplyScalar(Math.min(k, 2.1)).add(L); if (INSIDE[mode] && P.y > 7) P.y = 7; } }
     const k = reducedM ? 0 : 1 - cam.still, br = .5 * k; cam.px += (cam.tx - cam.px) * Math.min(1, dt * 3); cam.py += (cam.ty - cam.py) * Math.min(1, dt * 3);

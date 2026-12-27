@@ -160,6 +160,16 @@ const SpellingGame = (() => {
   let hpEl, wordEl, zhEl, scoreEl;
   let startScreen, gameoverScreen, completeScreen;
 
+  // as many pixels as the canvas really covers (maximised = the whole width); the drawing stays in 800 × 340
+  function fitCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), k = Math.min(3, Math.max(1, (canvas.clientWidth || CANVAS_W) / CANVAS_W) * dpr);
+    const w = Math.round(CANVAS_W * k), h = Math.round(CANVAS_H * k);
+    if (canvas.width === w && canvas.height === h) return;
+    canvas.width = w; canvas.height = h;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    groundGrad = null;
+  }
+
   // ===== INIT =====
   function init() {
     canvas = document.getElementById('sp-canvas');
@@ -167,10 +177,8 @@ const SpellingGame = (() => {
     ctx = canvas.getContext('2d');
     // Render at device-pixel resolution (capped 2×) so the game is crisp
     // on phones/retina instead of blurry upscaled 1×
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = CANVAS_W * dpr;
-    canvas.height = CANVAS_H * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fitCanvas();
+    window.addEventListener('resize', fitCanvas);
 
     hpEl = document.getElementById('sp-hp');
     wordEl = document.getElementById('sp-word-en');

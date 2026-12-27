@@ -218,7 +218,7 @@ const CandyArt = (() => {
       };
       let shN = 0; S.tmp = new THREE.Matrix4();
       S.frame = (dt, t) => {
-        look(); P.apply(); K.cam.exact = true;   // the DOM cells are the grid: no extra field of view on an upright phone
+        look(); P.apply();
          board.visible = vis; shN = 0; const all = [...sets, ...spSets]; for (const st of all) for (const m of st) m.n = 0;
         if (!shot && sets.length && RelicArt.ok()) icons();
         for (const p of map.values()) put(p, dt, t); dying = dying.filter(p => put(p, dt, t));
@@ -226,7 +226,7 @@ const CandyArt = (() => {
         ring.visible = !!sel; if (sel) { ring.position.set(cx(sel.c), cy(sel.r), .1); ring.scale.setScalar(1 + sin(t * 6) * .04); }
         for (const b of bears) { b.t += dt; b.low = max(0, b.low - dt); let y = 0; if (b.n > 0) { const u = b.t / .42; if (u >= 1) { b.n--; b.t = 0; } else y = sin(u * PI) * b.j; } b.m.position.y = y; const q = b.low > 0 ? .85 : 1 + sin(t * 2.4 + b.g.position.x) * .025 + y * .05; b.m.scale.set(1 / Math.sqrt(q), q, 1 / Math.sqrt(q)); b.m.rotation.x = b.low > 0 ? .35 : 0; }
       };
-      S.end = () => { K.cam.exact = false; clearSets(); spSets.forEach(s => s.forEach(m => m.i.dispose())); specials.forEach(m => m.traverse(o => { if (o.isMesh) o.geometry.dispose(); })); };
+      S.end = () => { clearSets(); spSets.forEach(s => s.forEach(m => m.i.dispose())); specials.forEach(m => m.traverse(o => { if (o.isMesh) o.geometry.dispose(); })); };
       look(); return S;
     });
   });

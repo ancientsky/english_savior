@@ -108,7 +108,13 @@ const PlaneStage = (() => {
       function plane(o) {
         const hh = o.H / o.S, d = hh / 2 / Math.tan(o.fov * PI / 360), cy = (o.gy - o.H / 2) / o.S;
         const P = { d, S: o.S, X: x => (x - o.W / 2) / o.S, Y: y => (o.gy - y) / o.S, w: o.W / o.S, h: hh, dx: 0, dy: 0 };
-        P.apply = () => { cam.tw = null; cam.fit = 0; cam.still = 1; cam.f = o.fov; cam.p.set(P.dx, o.eye + P.dy, d); cam.l.set(P.dx, o.eye + P.dy, 0); cam.lift = (o.eye - cy) / hh; };
+        // when the picture is larger than the game's canvas (maximised), show more world around it: same eye, wider lens
+        const F = { hh, cy, f: o.fov, k: '' }, fill = () => {
+          const rd = K.renderer(), el = rd && rd.domElement, host = el && el.closest('.ps-art'), cv = host && host.parentElement.querySelector(':scope > canvas'); if (!cv || !cv.clientWidth || !host.clientHeight) return;
+          const k = [host.clientWidth, host.clientHeight, cv.offsetLeft, cv.offsetTop, cv.clientWidth].join(); if (k === F.k) return; F.k = k;
+          const s = cv.clientWidth / o.W; F.hh = host.clientHeight / s / o.S; F.cy = (o.gy - (host.clientHeight / 2 - (cv.offsetTop + cv.clientTop - host.offsetTop)) / s) / o.S; F.f = Math.atan(F.hh / 2 / d) * 360 / PI;
+        };
+        P.apply = () => { fill(); cam.tw = null; cam.fit = 0; cam.still = 1; cam.exact = true; cam.f = F.f; cam.p.set(P.dx, o.eye + P.dy, d); cam.l.set(P.dx, o.eye + P.dy, 0); cam.lift = (o.eye - F.cy) / F.hh; };
         return P;
       }
 
@@ -140,10 +146,10 @@ const PlaneStage = (() => {
         const tick = dt => {
           if (dead) return; t += dt; dt = Math.min(dt, .1);
           for (let i = tw.length - 1; i >= 0; i--) { const w = tw[i]; if (!w) continue; w.a += dt * 1000; const u = clamp(w.a / w.ms, 0, 1); w.f(u); if (u >= 1) { const j = tw.indexOf(w); if (j >= 0) tw.splice(j, 1); if (w.done) w.done(); } }
-          for (const k of cl) { if (k.a >= 1) { k.s.visible = false; continue; } k.a += dt / k.life; k.v.multiplyScalar(1 - dt * .9); k.s.position.addScaledVector(k.v, dt); k.s.scale.setScalar(k.size * (.6 + k.a * 1.5)); k.s.material.opacity = Math.min(1, k.a * 7) * (1 - k.a * k.a) * k.op; }
+          for (const k of cl) { if (k.a >= 1) { k.s.visible = false; continue; } k.a += dt / k.life; k.v.multiplyScalar(1 - dt * .9); k.s.position.addScaledVector(k.v, dt); k.s.scale.setScalar(k.size * (.6 + k.a * 1.5)); k.s.material.opacity = Math.min(1, k.a * 7) * Math.max(0, 1 - k.a * k.a) * k.op; }
           if (f) f(dt, t);
         };
-        S.close = () => { if (dead) return; dead = true; tw.length = 0; RelicArt.offFrame(tick); if (S.end) S.end(); RelicArt.kit.scene.remove(root); root.traverse(o => { if (o.isMesh && o.geometry && o.geometry !== blobG && !o.userData.keep) o.geometry.dispose(); }); mats.forEach(m => m.dispose()); cam.lift = 0; cam.still = 0; };
+        S.close = () => { if (dead) return; dead = true; cam.exact = false; tw.length = 0; RelicArt.offFrame(tick); if (S.end) S.end(); RelicArt.kit.scene.remove(root); root.traverse(o => { if (o.isMesh && o.geometry && o.geometry !== blobG && !o.userData.keep) o.geometry.dispose(); }); mats.forEach(m => m.dispose()); cam.lift = 0; cam.still = 0; };
         RelicArt.onFrame(tick); return S;
       }
       const blobG = new THREE.PlaneGeometry(1, 1); blobG.rotateX(-PI / 2);

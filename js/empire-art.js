@@ -302,7 +302,7 @@ const EmpireArt = (() => {
         // castle
         if (castleG) { shakeC = Math.max(0, shakeC - dt * 2.2); const dx = sin(t * 47) * shakeC * .07; if (!rise) castleG.position.set(C.x + dx, C.y, C.z + dx * .6); }
         smokeT -= dt; if (hp < .65 && smokeT <= 0) { smokeT = (isTouch ? 1.6 : 1) * (hp < .35 ? .16 : .3); puffUp(SM_AT[Math.random() * (hp < .35 ? 3 : hp < .5 ? 2 : 1) | 0]); }
-        for (const k of clouds) { if (k.a >= 1) { k.q.visible = false; continue; } k.a += dt / k.life; k.v.multiplyScalar(1 - dt * .9); k.q.position.addScaledVector(k.v, dt); k.q.scale.setScalar(k.size * (.6 + k.a * 1.5)); k.q.material.opacity = Math.min(1, k.a * 7) * (1 - k.a * k.a) * k.op; }
+        for (const k of clouds) { if (k.a >= 1) { k.q.visible = false; continue; } k.a += dt / k.life; k.v.multiplyScalar(1 - dt * .9); k.q.position.addScaledVector(k.v, dt); k.q.scale.setScalar(k.size * (.6 + k.a * 1.5)); k.q.material.opacity = Math.min(1, k.a * 7) * Math.max(0, 1 - k.a * k.a) * k.op; }
         fireS.forEach((s, i) => { s.visible = hp < .5 && i < (hp < .35 ? 3 : 1); });
         if (rays.visible) rays.material.rotation = t * .1; stepCam(dt);
       }
