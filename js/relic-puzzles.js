@@ -1,4 +1,4 @@
-/* ===== RelicPuzzles — the twenty-four puzzle chambers of 秘境遠征 =====
+/* ===== RelicPuzzles — the thirty puzzle chambers of 秘境遠征 =====
 
    Three layers, top to bottom:
      1. content   sentence templates, generators, solvers. Pure functions of (tier, rng); no DOM
@@ -12,7 +12,7 @@
    resumes once the session is over, so stop() is safe at any moment. */
 
 const RelicPuzzles = (() => {
-  const TYPES = ['lanterns', 'statues', 'riddle', 'plates', 'beam', 'cipher', 'scales', 'route', 'sundial', 'bridge', 'masks', 'bells', 'wheels', 'abacus', 'urns', 'knots', 'oracle', 'tablet', 'scrolls', 'glyphs', 'gates', 'forge', 'chronicle', 'signs'];
+  const TYPES = ['lanterns', 'statues', 'riddle', 'plates', 'beam', 'cipher', 'scales', 'route', 'sundial', 'bridge', 'masks', 'bells', 'wheels', 'abacus', 'urns', 'knots', 'oracle', 'tablet', 'scrolls', 'glyphs', 'gates', 'forge', 'chronicle', 'signs', 'heralds', 'looms', 'seals', 'misfit', 'rhymes', 'ledger'];
 
   // ================================================================ 1. content
   const KEEPER = {
@@ -41,6 +41,12 @@ const RelicPuzzles = (() => {
       forge: 'Pour the metal into the word that fits.',
       chronicle: 'These slabs tell a story. Put them back in order.',
       signs: 'Read the sign, and choose what it means.',
+      heralds: 'Listen to the herald, and answer the question.',
+      looms: 'Tie each beginning to the right ending.',
+      seals: 'Press the right seal into the gap.',
+      misfit: 'Three of these belong together. Send the other one away.',
+      rhymes: 'Listen to the word, and find the shell that rhymes with it.',
+      ledger: 'Read the board, and answer its question.',
     },
     win: ['Well done. The way is open.', 'Yes. You have understood my words.', 'You have a sharp mind, explorer. Go on.'],
     wrong: ['That is not right. Try again.', 'No. Think about my words once more.'],
@@ -430,7 +436,7 @@ const RelicPuzzles = (() => {
   const MASK_ASK = { truth: { en: 'Only one of these masks tells the truth. Find it.', zh: '只有一張面具說真話，把它找出來。' }, lie: { en: 'One of these masks is lying. Find it.', zh: '有一張面具在說謊，把它找出來。' } };
   // Things a region already has standing or hanging about. Never count them: a wall full of shields
   // would make "more jars than shields" a matter of opinion.
-  const DECOR = { dunes: 'jar', bazaar: 'jar', peaks: 'jar', aegean: 'jar', fjord: 'shield', kyoto: 'miniLantern', andes: 'jar', raj: 'miniLantern', venice: 'miniLantern', rapa: 'jar', savanna: 'jar' };
+  const DECOR = { dunes: 'jar', bazaar: 'jar', peaks: 'jar', aegean: 'jar', fjord: 'shield', kyoto: 'miniLantern', andes: 'jar', raj: 'miniLantern', venice: 'miniLantern', rapa: 'jar', savanna: 'jar', steppe: 'shield', celtic: 'miniLantern', abyss: 'jar' };
   function genRoom(tier, rng, region) {
     for (;;) {
       const colors = shuffle(COLORS, rng).filter((c, i, a) => !a.slice(0, i).some(x => clash(x, c))).slice(0, 3), kinds = shuffle(Object.keys(THING).filter(k => k !== DECOR[region]), rng).slice(0, tier === 1 ? 3 : 4);
@@ -575,10 +581,50 @@ const RelicPuzzles = (() => {
     return { rounds, lines: rounds.map(r => ({ en: r.sign, zh: r.zh })), guide: rounds.map(r => r.a) };
   }
 
+  // ---------------------------------------------------------------- heralds, looms, seals, misfit, rhymes, ledger
+  const sealText = x => x.s.replace('___', x.a), pairText = x => `${x.w}, ${x.a}.`, loomText = q => q.join(' ');
+  function genHeralds(tier, rng) {
+    const rounds = take('heralds', tier, 2, rng).map(x => ({ say: x.say, q: x.q, a: x.a, says: shuffle([x.a, ...x.wrong], rng), zh: x.zh, qzh: x.qzh }));
+    return { rounds, lines: rounds.map(r => ({ en: r.say, zh: r.zh })) };
+  }
+  // both sides are shuffled; at most one end hangs straight across from its beginning
+  function genLooms(tier, rng) {
+    const rounds = take('looms', tier, tier === 1 ? 2 : 1, rng).map(x => {
+      const id = x.pairs.map((_, i) => i), L = shuffle(id, rng); let R; do R = shuffle(id, rng); while (R.filter((v, i) => v === L[i]).length > 1);
+      return { heads: L.map(i => x.pairs[i][0]), tails: R.map(i => x.pairs[i][1]), of: L.map(i => R.indexOf(i)), full: L.map(i => loomText(x.pairs[i])), zh: L.map(i => x.zh[i]) };
+    });
+    return { rounds, lines: rounds.flatMap(r => r.full.map((en, i) => ({ en, zh: r.zh[i] }))), guide: rounds.flatMap(r => r.full) };
+  }
+  function genSeals(tier, rng) {
+    const rounds = take('seals', tier, 3, rng).map(x => ({ s: x.s, a: x.a, says: shuffle([x.a, ...x.wrong], rng), full: sealText(x), zh: x.zh, why: x.why }));
+    return { rounds, lines: rounds.map(r => ({ en: r.full, zh: r.zh })), guide: rounds.map(r => r.full) };
+  }
+  function genMisfit(tier, rng) {
+    const rounds = take('misfit', tier, 3, rng).map(x => { const o = shuffle([0, 1, 2, 3], rng); return { words: o.map(i => x.words[i]), zh: o.map(i => x.zh[i]), a: o.indexOf(x.a), why: x.why }; });
+    return { rounds, lines: rounds.map(r => ({ en: r.words.join(', '), zh: r.why })) };
+  }
+  function genRhymes(tier, rng) {
+    const rounds = take('rhymes', tier, 3, rng).map(x => ({ w: x.w, a: x.a, says: shuffle([x.a, ...x.wrong], rng), pair: pairText(x), zh: x.zh, azh: x.azh }));
+    return { rounds, lines: rounds.map(r => ({ en: r.pair, zh: `${r.zh}、${r.azh}` })), guide: rounds.flatMap(r => [r.w, ...r.says, r.pair]) };
+  }
+  /* The rows that settle a question, to be marked once it is answered: for a sum or a difference the ones the question
+     names, otherwise the one that holds the answer. */
+  const LEDGER_ROWS = { 'Town Buses': [1] };
+  function ledgerRows(x) {
+    if (LEDGER_ROWS[x.title]) return LEDGER_ROWS[x.title];
+    const all = x.rows.map((_, i) => i), q = x.q.toLowerCase(), named = all.filter(i => q.includes(x.rows[i][0].toLowerCase())), holds = all.filter(i => x.rows[i].includes(x.a));
+    return x.tier > 2 && named.length ? named : holds.length ? holds : named;
+  }
+  function genLedger(tier, rng) {
+    const rounds = take('ledger', tier, 2, rng).map(x => ({ title: x.title, cols: x.cols, rows: x.rows, q: x.q, a: x.a, says: shuffle([x.a, ...x.wrong], rng), zh: x.zh, qzh: x.qzh, mark: ledgerRows(x) }));
+    return { rounds, lines: rounds.map(r => ({ en: r.q, zh: r.qzh })) };
+  }
+
   // ---------------------------------------------------------------- one session's content
   /* plan = { type, tier, lines:[{en, zh}] the inscription, speech:[…] everything this session can
      say aloud, …type-specific }. The runtime speaks nothing that is not in plan.speech. */
-  const READ_ONLY = { scales: 1, masks: 1, bells: 1, wheels: 1, urns: 1, knots: 1, tablet: 1, scrolls: 1, glyphs: 1, gates: 1, forge: 1, chronicle: 1, signs: 1 };
+  const READ_ONLY = { scales: 1, masks: 1, bells: 1, wheels: 1, urns: 1, knots: 1, tablet: 1, scrolls: 1, glyphs: 1, gates: 1, forge: 1, chronicle: 1, signs: 1, looms: 1, seals: 1, misfit: 1, rhymes: 1, ledger: 1 };
+  const V5 = { heralds: genHeralds, looms: genLooms, seals: genSeals, misfit: genMisfit, rhymes: genRhymes, ledger: genLedger };
   const V4 = { scrolls: genScrolls, glyphs: genGlyphs, gates: genGates, forge: genForge, chronicle: genChronicle, signs: genSigns };
   const V3 = { wheels: genWheels, abacus: genAbacus, urns: genUrns, knots: genKnots, oracle: genOracle, tablet: genTablet };
   function makePlan(type, tier, rng, region) {
@@ -609,7 +655,7 @@ const RelicPuzzles = (() => {
       p = { chunks: b.chunks, pool, lines: [{ en: bridgeText(b), zh: b.zh }] };
     } else if (type === 'masks') p = genMasks(tier, rng, region);
     else if (type === 'bells') p = genBells(tier, rng);
-    else if (V3[type] || V4[type]) p = (V3[type] || V4[type])(tier, rng);
+    else if (V3[type] || V4[type] || V5[type]) p = (V3[type] || V4[type] || V5[type])(tier, rng);
     else {
       const c = pick(ofTier('cipher', tier), rng), z = ZH_CIPHER[c.tier + ':' + c.code] || [];
       p = { code: c.code, lines: [{ en: c.text, zh: z[0] }, { en: c.ask, zh: z[1] }], note: c.zh };
@@ -625,7 +671,8 @@ const RelicPuzzles = (() => {
   function linesByType() {
     const out = { fixed: FIXED.slice(), lanterns: [], statues: [], riddle: [], plates: [], beam: [], cipher: [], scales: [], route: routeLines(), sundial: data('sundial').map(dialLine), bridge: data('bridge').map(bridgeText), masks: [], bells: data('bells').flatMap(b => b.words),
       wheels: data('wheels').map(wheelText), abacus: data('abacus').map(x => x.say), urns: [], knots: data('knots').map(knotText), oracle: data('oracle').map(x => x.q), oracleReply: data('oracle').map(x => x.a), tablet: data('tablet').map(tabletText),
-      scrolls: [], glyphs: data('glyphs').map(x => x.w), gates: data('gates').map(gateText), forge: data('forge').map(forgeText), chronicle: [], signs: data('signs').map(x => x.a) };
+      scrolls: [], glyphs: data('glyphs').map(x => x.w), gates: data('gates').map(gateText), forge: data('forge').map(forgeText), chronicle: [], signs: data('signs').map(x => x.a),
+      heralds: data('heralds').map(x => x.say), looms: data('looms').flatMap(x => x.pairs.map(loomText)), seals: data('seals').map(sealText), misfit: [], rhymes: data('rhymes').flatMap(x => [x.w, x.a, ...x.wrong]), rhymePair: data('rhymes').map(pairText), ledger: [] };
     for (const k in LANTERN) for (const a of COLORS) {
       if (!LANTERN[k].two) out.lanterns.push(LANTERN[k].en(a));
       else for (const b of COLORS) if (b !== a && !clash(a, b)) out.lanterns.push(LANTERN[k].en(a, b));
@@ -638,7 +685,7 @@ const RelicPuzzles = (() => {
     return out;
   }
   // who says it: the keeper asks, the guide says single words and finished sentences
-  const GUIDE = { bells: 1, wheels: 1, knots: 1, oracleReply: 1, tablet: 1, glyphs: 1, gates: 1, forge: 1, signs: 1 };
+  const GUIDE = { bells: 1, wheels: 1, knots: 1, oracleReply: 1, tablet: 1, glyphs: 1, gates: 1, forge: 1, signs: 1, looms: 1, seals: 1, rhymes: 1, rhymePair: 1 };
   function voiceLines() {
     const seen = new Set(), out = [];
     const by = linesByType();
@@ -680,17 +727,32 @@ const RelicPuzzles = (() => {
       else { one3(r, 3, r.sign); if (r.sign !== r.sign.toUpperCase()) bad('sign is not in capitals: ' + r.sign); }
     });
   }
+  function testV5(p, bad) {
+    const n = l => new Set(l).size, R = p.rounds, pickOne = (r, k, what) => { if (r.says.length !== k || n(r.says) !== k || r.says.filter(x => x === r.a).length !== 1) bad('bad choices: ' + what); };
+    if (R.length !== ({ heralds: 2, ledger: 2, looms: p.tier === 1 ? 2 : 1 }[p.type] || 3) || n(p.lines.map(l => l.en)) !== p.lines.length) bad('bad rounds');
+    R.forEach(r => {
+      if (p.type !== 'misfit' && (!r.zh || !r.zh.length)) bad('no zh');
+      if (p.type === 'heralds') { pickOne(r, 3, r.q); if (!r.qzh || !/\?$/.test(r.q) || r.say.split(/\s+/).length > 35) bad('bad message: ' + r.q); }
+      else if (p.type === 'looms') {
+        const k = p.tier > 2 ? 4 : 3; if ([r.heads, r.tails, r.of, r.full, r.zh].some(l => l.length !== k || n(l) !== k) || r.zh.some(z => !z)) bad('bad set: ' + r.heads[0]);
+        if (r.heads.some((h, i) => `${h} ${r.tails[r.of[i]]}` !== r.full[i])) bad('wrong ends: ' + r.heads[0]); if (r.of.filter((v, i) => v === i).length > 1) bad('already in order: ' + r.heads[0]);
+      } else if (p.type === 'seals') { pickOne(r, 4, r.s); if (r.s.split('___').length !== 2 || r.says.filter(x => r.s.replace('___', x) === r.full).length !== 1 || !r.why) bad('bad seal: ' + r.s); if (/^___|[.?!] ___/.test(r.s) && r.says.some(x => !/^[A-Z]/.test(x))) bad('no capital: ' + r.s); }
+      else if (p.type === 'misfit') { if (r.words.length !== 4 || n(r.words) !== 4 || r.zh.length !== 4 || r.zh.some(z => !z) || !r.words[r.a] || !r.why) bad('bad busts: ' + r.words); }
+      else if (p.type === 'rhymes') { pickOne(r, 3, r.w); if (!r.azh || r.says.includes(r.w) || [r.w, ...r.says].some(w => !/^[a-z]+$/.test(w))) bad('bad shells: ' + r.w); }
+      else { pickOne(r, 3, r.q); if (!r.qzh || r.cols.length < 2 || r.cols.length > 3 || r.rows.length < 3 || r.rows.length > 4 || r.rows.some(c => c.length !== r.cols.length || c.some(v => !v || v.length > 14)) || !r.mark.length || r.mark.some(i => !r.rows[i])) bad('bad board: ' + r.q); }
+    });
+  }
   function selfTest() {
     const problems = [], bad = (w, m) => { if (problems.length < 40) problems.push(w + ': ' + m); };
     const all = voiceLines(), voiced = new Set(all.filter(l => l.voice === 'keeper').map(l => l.text)), words = new Set(all.filter(l => l.voice === 'guide').map(l => l.text)), counts = {}, by = linesByType();
     for (const k in by) counts[k] = new Set(by[k]).size;
-    const bare = new Set([...by.bells, ...by.glyphs]), counted = new Set(by.abacus);
+    const bare = new Set([...by.bells, ...by.glyphs, ...by.rhymes]), pairs = new Set(by.rhymePair), counted = new Set(by.abacus);
     voiced.forEach(t => { if (counted.has(t) ? !/^[a-z][a-z -]+$/.test(t) : !/^[A-Z][^<>]*[.?!]$/.test(t)) bad('line', 'not a clean sentence: ' + t); });
-    words.forEach(t => { if (bare.has(t) ? !/^[a-z']+$/.test(t) : !/^[A-Z][^<>_]*[.?!]$/.test(t)) bad('line', 'not a clean line: ' + t); });
+    words.forEach(t => { if (pairs.has(t) ? !/^[a-z]+, [a-z]+\.$/.test(t) : bare.has(t) ? !/^[a-z']+$/.test(t) : !/^[A-Z][^<>_]*[.?!]$/.test(t)) bad('line', 'not a clean line: ' + t); });
     const used = new Set(), noZh = new Set(); let sessions = 0;
     for (const type of TYPES) for (const tier of [1, 2, 3]) for (let seed = 1; seed <= 500; seed++) {
       const w = `${type} t${tier} #${seed}`; let p;
-      try { p = makePlan(type, tier, mulberry(seed * 7919 + tier), ["", "dunes", "jungle", "bazaar", "peaks", "aegean", "fjord", "kyoto", "andes", "raj", "venice", "rapa", "savanna"][seed % 13]); } catch (e) { bad(w, 'threw ' + e.message); continue; }
+      try { p = makePlan(type, tier, mulberry(seed * 7919 + tier), ["", "dunes", "jungle", "bazaar", "peaks", "aegean", "fjord", "kyoto", "andes", "raj", "venice", "rapa", "savanna", "steppe", "celtic", "abyss"][seed % 16]); } catch (e) { bad(w, 'threw ' + e.message); continue; }
       sessions++;
       p.speech.forEach(t => { used.add(t); if (!voiced.has(t)) bad(w, 'not in voiceLines(): ' + t); });
       p.guide.forEach(t => { used.add('guide ' + t); if (!words.has(t)) bad(w, 'not in voiceLines(): ' + t); });
@@ -742,6 +804,7 @@ const RelicPuzzles = (() => {
         if (p.words.length !== (tier === 1 ? 3 : 4) || new Set(p.words).size !== p.words.length || p.calls.length !== 5 || !p.calls.every((c, i) => p.words.includes(c) && c !== p.calls[i - 1])) bad(w, 'bad bells');
       } else if (V3[type]) testV3(p, m => bad(w, m));
       else if (V4[type]) testV4(p, m => bad(w, m));
+      else if (V5[type]) testV5(p, m => bad(w, m));
       else if (!/^\d{2,3}$/.test(p.code)) bad(w, 'code ' + p.code);
     }
     BEAM_LAYOUTS.forEach((l, i) => {
@@ -764,6 +827,8 @@ const RelicPuzzles = (() => {
     knots: ['結繩記事', 'The Knotted Cords'], oracle: ['神諭問答', 'The Oracle\'s Question'], tablet: ['裂紋石碑', 'The Flawed Tablet'],
     scrolls: ['讀卷密室', 'The Reading Room'], glyphs: ['聽音拼字', 'The Spelling Stones'], gates: ['提問之門', 'The Gates of Asking'],
     forge: ['詞性熔爐', 'The Word Forge'], chronicle: ['紀事石板', 'The Chronicle'], signs: ['告示迷陣', 'The Hall of Signs'],
+    heralds: ['傳令號角', 'The Herald\'s Horn'], looms: ['織語之機', 'The Loom of Sentences'], seals: ['代名之印', 'The Seals of Names'],
+    misfit: ['異類石像', 'The Odd One Out'], rhymes: ['韻腳之泉', 'The Rhyming Spring'], ledger: ['驛站告示板', 'The Station Board'],
   };
   const HOWTO = {
     lanterns: '依照銘文的順序點燈籠。沒有提到的燈不要點。', statues: '點一座石像，再點另一個位置交換。左右以你面對石像的方向為準。',
@@ -778,10 +843,13 @@ const RelicPuzzles = (() => {
     scrolls: '讀完卷軸和問題，點選正確的答案。', glyphs: '點或拖字母到石軌上，再點一下可以拿下來。',
     gates: '畫線的部分是答案。哪個疑問詞問得出它？打開那扇門。', forge: '看句子缺的是哪種詞性，點選該澆鑄的模子。',
     chronicle: '拖動石板（或點兩塊對調），由上到下排成故事的順序。', signs: '這塊告示是什麼意思？點選正確的說明。',
+    heralds: '聽傳令官說話，再點選答案。點號角可以重聽。', looms: '先點前半句，再點它的後半句，也可以拉線過去。',
+    seals: '看句子缺哪個代名詞，點選或拖動那顆印章。', misfit: '三個是同一類。點選不屬於那一類的石像。',
+    rhymes: '哪個貝殼的字和泉水說的字押韻？點泉水可以重聽。', ledger: '看表格回答問題，點選正確的答案。',
   };
   const howTo = s => HOWTO[s.type] + (s.type === 'route' && s.tier > 2 ? '走到地標＝站上地標那一格。' : '');
-  const ACTION = { statues: '拉下把手', riddle: '放上祭壇', beam: '釋放光芒', cipher: '拉下把手', scales: '啟動天平', route: '就是這裡', sundial: '鎖定時間', masks: '就是這張', wheels: '鎖定轉輪', abacus: '確認數字', chronicle: '確認順序' };
-  const HINT = { glyphs: '中文與首字母', chronicle: '提示第一句', bridge: '提示下一塊', urns: '看提示', tablet: '看提示' }, OWN_HINT = { bridge: 1, bells: 1, abacus: 1, urns: 1, tablet: 1, glyphs: 1, chronicle: 1 };
+  const ACTION = { statues: '拉下把手', riddle: '放上祭壇', beam: '釋放光芒', cipher: '拉下把手', scales: '啟動天平', route: '就是這裡', sundial: '鎖定時間', masks: '就是這張', wheels: '鎖定轉輪', abacus: '確認數字', chronicle: '確認順序', rhymes: '選這個貝殼' };
+  const HINT = { heralds: '看英文原文', rhymes: '試聽貝殼', glyphs: '中文與首字母', chronicle: '提示第一句', bridge: '提示下一塊', urns: '看提示', tablet: '看提示' }, OWN_HINT = { bridge: 1, bells: 1, abacus: 1, urns: 1, tablet: 1, glyphs: 1, chronicle: 1, heralds: 1, looms: 1, misfit: 1, rhymes: 1 };
   /* What the inscription panel shows, for chambers where it is not simply plan.lines. An entry is
      { en, zh, sub?, tag?, ghost?, main? }: sub = a small line that is always visible, main = zh as the text. */
   const SHOWN = {
@@ -803,15 +871,23 @@ const RelicPuzzles = (() => {
     forge: s => (s.over ? s.plan.rounds.map(r => ({ en: r.full, zh: `${r.zh}（${r.why}）` })) : [s.told ? { en: s.r().full, zh: s.r().zh, sub: s.r().why } : { en: s.r().s, zh: s.r().zh, sub: `字根：${s.r().root}` }]),
     chronicle: s => (s.over ? s.plan.lines : [{ en: `《${s.r().title}》${s.plan.rounds.length > 1 ? `（${s.row + 1}／${s.plan.rounds.length}）` : ''}`, main: 1 }]),
     signs: s => (s.over ? s.plan.rounds.map(r => ({ en: `${r.sign} — ${r.a}`, zh: r.zh })) : [{ en: s.r().sign, zh: s.r().zh, sub: s.told ? s.r().a : '' }]),
+    heralds: s => (s.over ? s.plan.rounds.map(r => ({ en: r.say, zh: r.zh, sub: `${r.q} — ${r.a}` })) : [s.told || s.zhOn || s.mute ? { en: s.r().say, sub: s.told ? s.r().zh : '', cls: 'is-read' } : { en: `Listen to the herald… (${s.row + 1} of 2)`, ghost: 1 }, { en: s.r().q, zh: s.r().qzh, sub: s.told ? s.r().a : '', cls: 'is-q' }]),
+    looms: s => (s.over ? s.plan.lines : [s.told ? { en: s.told, sub: s.toldZh, cls: 'is-two' } : { en: s.pickText || 'Tie each beginning to its ending.', ghost: !s.pickText, cls: 'is-two' }, ...(s.zhOn && s.open ? [{ en: s.open().join('　'), cls: 'is-zh' }] : [])]),
+    seals: s => (s.over ? s.plan.rounds.map(r => ({ en: r.full, zh: `${r.zh}（${r.why}）` })) : [s.told ? { en: s.r().full, zh: s.r().zh, sub: s.r().why } : { en: s.r().s, zh: s.r().zh }]),
+    misfit: s => (s.over ? s.plan.rounds.map(r => ({ en: `${r.words.filter((_, i) => i !== r.a).join(', ')} / ${r.words[r.a]}`, zh: `${r.why}；${r.words[r.a]} 是「${r.zh[r.a]}」` })) : [{ en: s.told ? `${s.r().words[s.r().a]}：${s.r().zh[s.r().a]}` : '哪一個和其他三個不是同一類？', main: 1, sub: s.told ? s.r().why : s.zhOn ? s.r().words.map((w, i) => `${w} ${s.r().zh[i]}`).join('　') : '' }]),
+    rhymes: s => (s.over ? s.plan.rounds.map(r => ({ en: `${r.w} — ${r.a}`, zh: `${r.w} ${r.zh}　${r.a} ${r.azh}` })) : [s.told ? { en: `${s.r().w} — ${s.r().a}`, sub: `${s.r().w} ${s.r().zh}　${s.r().a} ${s.r().azh}` } : { en: `Which word rhymes with “${s.r().w}”?`, sub: s.zhOn ? `${s.r().w}：${s.r().zh}` : '' }]),
+    ledger: s => (s.over ? s.plan.rounds.map(r => ({ en: `${r.q} — ${r.a}`, zh: `${r.zh}：${r.qzh}` })) : [{ en: s.told ? `${s.r().q} — ${s.r().a}` : s.r().q, zh: `${s.r().zh}：${s.r().qzh}` }]),
   };
   // a sentence with one part underlined
   const marked = (text, part) => { const i = text.indexOf(part), f = document.createDocumentFragment(); f.append(text.slice(0, i), h('u', 'rl-pz-mark', part), text.slice(i + part.length)); return f; };
-  const RECAP = { plates: 1, bells: 1 }, ALL_ZH = { plates: 1, bells: 1, sundial: 1, wheels: 1, abacus: 1, knots: 1, oracle: 1, tablet: 1, scrolls: 1, glyphs: 1, gates: 1, forge: 1, chronicle: 1, signs: 1 };
+  const RECAP = { plates: 1, bells: 1 }, ALL_ZH = { plates: 1, bells: 1, sundial: 1, wheels: 1, abacus: 1, knots: 1, oracle: 1, tablet: 1, scrolls: 1, glyphs: 1, gates: 1, forge: 1, chronicle: 1, signs: 1, heralds: 1, looms: 1, seals: 1, misfit: 1, rhymes: 1, ledger: 1 };
   // What is read aloud, when that is not the panel's own lines: [text, voice].
   const ALOUD = { scales: () => [], masks: () => [], bridge: s => (s.over ? [[s.plan.lines[0].en]] : []), bells: s => (s.over ? [] : [[s.word(), 'guide']]),
-    wheels: () => [], urns: () => [], knots: () => [], tablet: () => [], abacus: s => (s.over ? s.plan.rounds.map(r => [r.say]) : [[s.r().say]]), oracle: s => (s.over ? s.plan.rounds.flatMap(r => [[r.q], [r.a, 'guide']]) : [[s.r().q]]) }, REPLAY = { bells: 1, abacus: 1, oracle: 1, glyphs: 1 };
-  for (const k of ['scrolls', 'gates', 'forge', 'chronicle', 'signs']) ALOUD[k] = () => [];
+    wheels: () => [], urns: () => [], knots: () => [], tablet: () => [], abacus: s => (s.over ? s.plan.rounds.map(r => [r.say]) : [[s.r().say]]), oracle: s => (s.over ? s.plan.rounds.flatMap(r => [[r.q], [r.a, 'guide']]) : [[s.r().q]]) }, REPLAY = { bells: 1, abacus: 1, oracle: 1, glyphs: 1, heralds: 1, rhymes: 1 };
+  for (const k of ['scrolls', 'gates', 'forge', 'chronicle', 'signs', 'looms', 'seals', 'misfit', 'ledger']) ALOUD[k] = () => [];
   ALOUD.glyphs = s => (s.over ? s.plan.rounds.map(r => [r.w, 'guide']) : [[s.r().w, 'guide']]);
+  ALOUD.heralds = s => (s.over ? s.plan.rounds : [s.r()]).map(r => [r.say]);
+  ALOUD.rhymes = s => (s.over ? s.plan.rounds.map(r => [r.pair, 'guide']) : [[s.r().w, 'guide']]);
 
   const CSS = `
 .rl-pz-root{position:absolute;inset:0;pointer-events:none;overflow:hidden;color:#f4ead6;font-family:var(--ui-font,system-ui,sans-serif);-webkit-user-select:none;user-select:none;
@@ -854,6 +930,8 @@ const RelicPuzzles = (() => {
 .rl-pz-line.is-ghost{color:#cdb991;font-style:italic}
 .rl-pz-mark{color:#ffd05e;font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
 .rl-pz-line.is-read{max-height:calc(var(--pz-h,800px)*.27);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;pointer-events:auto;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:var(--pz-gold) transparent;padding-right:6px}
+.rl-pz-root.is-port .rl-pz-line.is-two{min-height:calc(2.6em + 3px)}
+.rl-pz-line.is-zh{font:500 13.5px/1.5 'Noto Sans TC',system-ui,sans-serif!important;color:#cdb68e}
 .rl-pz-line.is-q{margin-top:5px;padding-top:6px;border-top:1px solid rgba(217,176,106,.26);color:var(--pz-hi)}
 .rl-pz-lines.is-roll{max-height:calc(var(--pz-h,800px)*.44);overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:var(--pz-gold) transparent}
 .rl-pz-tools{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;min-height:32px}
@@ -1006,7 +1084,7 @@ const RelicPuzzles = (() => {
     if (ALOUD[s.type] && !REPLAY[s.type]) e.say.style.display = 'none';   // reading and writing chambers
     s.draw = () => {
       const list = s.shown();
-      e.lines.className = 'rl-pz-lines' + (list.length > 3 ? ' is-long' : '') + (s.over && RECAP[s.type] ? ' is-recap' : '') + (s.over && V4[s.type] ? ' is-roll' : '');
+      e.lines.className = 'rl-pz-lines' + (list.length > 3 ? ' is-long' : '') + (s.over && RECAP[s.type] ? ' is-recap' : '') + (s.over && (V4[s.type] || V5[s.type]) ? ' is-roll' : '');
       e.lines.replaceChildren(...list.map((l, i) => {
         const hide = !s.textOn && !s.over;
         const li = h('li', 'rl-pz-line' + (l.tag ? ' is-tag' : list.length > 2 && !(s.type === 'masks' && !i) ? ' is-many' : '') + (l.main ? ' is-main' : '') + (hide || l.ghost ? ' is-ghost' : '') + (l.cls ? ' ' + l.cls : ''), l.tag ? h('b', '', l.tag) : null, hide ? (i ? 'Then answer the question.' : 'Listen to the story…') : l.en, (s.zhOn || (s.over && (list.length < 3 || ALL_ZH[s.type] || !s.stars))) && l.zh ? h('small', '', l.zh) : null, l.sub ? h('small', '', l.sub) : null);
@@ -1064,7 +1142,7 @@ const RelicPuzzles = (() => {
         if (li) li.classList.remove('is-now');
         // no sound on this device: a listening task would be impossible, so show the words for free
         if (s.type === 'cipher' && performance.now() - t0 < 350) { showText(false); break; }
-        if ((s.type === 'bells' || s.type === 'abacus' || s.type === 'glyphs') && performance.now() - t0 < 120 && !s.mute) { s.mute = true; s.draw(); }   // no voice at all: ask in writing instead
+        if ((s.type === 'bells' || s.type === 'abacus' || s.type === 'glyphs' || s.type === 'heralds') && performance.now() - t0 < 120 && !s.mute) { s.mute = true; s.draw(); }   // no voice at all: ask in writing instead
         await s.wait(220);
       }
       if (same()) { e.lines.classList.remove('is-talking'); e.say.classList.remove('is-on'); }
@@ -1206,9 +1284,9 @@ const RelicPuzzles = (() => {
     });
   }
   // Three answer plaques: a gentle arc on a wide screen, three steps on a phone.
-  function plaques(s, texts, tap) {
-    const { kit, port } = s, w = port ? 4.4 : 3.4, h1 = port ? .98 : 1.3, STEP = 1.1, P = [];
-    const place = i => (port ? [0, (2 - i) * STEP, -.6 + i * .95] : [(i - 1) * 3.65, 0, 1.1 + Math.abs(i - 1) * .25]);
+  function plaques(s, texts, tap, q1) {
+    const flat = s.port && q1, { kit } = s, port = s.port && !flat, w = flat ? q1.w : port ? 4.4 : 3.4, h1 = flat ? q1.h : port ? .98 : 1.3, STEP = 1.1, P = [];   // q1 = {w, h, gap}: one row of small ones on a phone as well
+    const place = i => (port ? [0, (2 - i) * STEP, -.6 + i * .95] : flat ? [(i - 1) * q1.gap, 0, 1.2] : [(i - 1) * 3.65, 0, 1.1 + Math.abs(i - 1) * .25]);
     texts.forEach((t, i) => {
       const [x, y, z] = place(i), o = kit.prop.plaque({ text: t, w, h: h1 }); if (port && y) s.rise(s.add(kit.prop.tile({ w: 4.7, d: .95, h: y }), 0, 0, z), 60 + i * 80, -3);
       s.add(o, x, y, z); if (!port) o.rotation.y = -(i - 1) * .14; s.rise(o, 600 + i * 130, -3, 900); touchBox(s, o, w, h1 + .15, .5); hover(o, 1.9); s.center('plaque:' + i, o, h1 * .6 + .1); kit.onPick(o, () => tap(i)); P.push({ o, out: false });
@@ -2394,6 +2472,257 @@ const RelicPuzzles = (() => {
           if (!ok) await P.reveal(p.rounds[s.row].says.indexOf(p.rounds[s.row].a));
           for (let i = 0; i < 3; i++) door.userData.gem(i, 1); G.userData.glow(2.4, 300); s.sfx('sign_swing'); G.userData.swing(.25); await s.wait(800);
           await clearAway(s, door, 7.5); await openDoor(s, door);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 傳令號角
+    heralds(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, zH = port ? -2.6 : -2.4, yH = port ? 2.45 : .7, k = port ? 1 : 1.15, door = gemDoor(s, -4, 2), H = kit.prop.horn({}), u = H.userData;
+      s.rise(s.add(kit.prop.tile({ w: port ? 4.4 : 5, d: 2, h: yH }), 0, 0, zH), 40, -3); s.add(H, port ? -.1 : 0, yH, zH); H.scale.setScalar(k); s.rise(H, 140, -6, 1400);
+      for (const q of [-1, 1]) s.rise(s.add(kit.prop.brazier({ s: port ? .8 : 1.1 }), q * (port ? 2.45 : 4), 0, port ? -1.8 : -2), 100, -1.8);
+      touchBox(s, H, 3.2, 3.4, 1); hover(H, 1.7); s.center('horn', H, 1.75 * k); kit.onPick(H, () => { if (!s.live || s.busy) return; s.sfx('horn_call', { vol: .3 }); s.recite(false); });
+      s.offs.push(kit.later(900, () => s.sfx('horn_call', { vol: .8 })));
+      let talk = 0;
+      s.onVoice = (voice, said) => { const id = ++talk; if (voice !== 'keeper') return; s.w(u.sound(30000)); s.w(said).then(() => { if (id === talk) u.hush(); }); };
+      const P = plaques(s, p.rounds[0].says, tap);
+      async function tap(i) {
+        if (!s.live || s.busy || P.out(i)) return; s.busy = true; s.hush(); const r = p.rounds[s.row], t = r.says[i];
+        if (await P.press(i, t === r.a, ['horn_ok', 'plaque_wrong'])) {
+          s.told = true; door.userData.gem(s.row, 1); H.userData.set('ok', 300); s.draw(); s.reframe(500); s.tip('答對了，看看剛才說了什麼。', 'good', 9000); await s.wait(4200);
+          if (s.row === 1) { s.solve(); return; }
+          H.userData.set('idle', 400); await P.clear(); s.row++; s.told = false; s.sfx('horn_call', { vol: .6 }); s.tip(''); s.draw(); s.reframe(500); await P.deal(p.rounds[s.row].says); s.busy = false; s.recite(false); return;
+        }
+        await s.slip('傳令官不是這樣說的。點號角再聽一次。');
+      }
+      return {
+        view: { dir: [0, port ? .16 : .1, 1], look: [0, 2, 0], fov: 38, pts: P.frame(yH + 3.4 * k, zH) },
+        est: { dir: [.45, .06, 1], look: [0, yH + 1.7 * k, zH], fov: 38, pts: box(-2, 2, yH + .2, yH + 3.4 * k, zH) },
+        state: () => ({ want: p.rounds[s.row].says.indexOf(p.rounds[s.row].a), out: P.outs() }),
+        async finale(ok) {
+          if (!ok) await P.reveal(p.rounds[s.row].says.indexOf(p.rounds[s.row].a));
+          for (let i = 0; i < 2; i++) door.userData.gem(i, 1); s.w(u.sound(1200)); s.sfx('horn_ok'); kit.shake(.2); s.burst([1.1, yH + 2.6 * k, zH + 1], s.pal.glow, 90, { speed: 2.6, up: 1.6, life: 1.6 }); await s.wait(1300);
+          await clearAway(s, door, 8); await openDoor(s, door);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 織語之機
+    looms(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, n = p.rounds[0].heads.length, wl = port ? 2.95 : 3.5, wr = port ? 2.05 : 2.6, gap = port ? .84 : 1.3, h = port ? (n > 3 ? 1.2 : 1.35) : 1, z = -1.4, W = (wl + wr + gap) / 2, COL = ['blue', 'green', 'purple', 'red'], pairs = p.rounds.length * n;
+      // beginnings are longer than endings: the frame stays symmetrical, the two halves do not
+      const door = gemDoor(s, -3.9, n), Z = kit.prop.loom({ rows: n, w: (wl + wr) / 2, h, gap }), u = Z.userData; s.add(Z, 0, 0, z); s.rise(Z, 60, -8, 1500);
+      if (!port) for (const q of [-1, 1]) s.rise(s.add(kit.prop.brazier({ s: 1 }), q * 5.6, 0, -1.6), 100, -1.8);
+      const top = u.top + .7, at = (side, i) => { const v = u.slot(side, i); return [side === 'l' ? -W + wl / 2 : W - wr / 2, v.y, z + v.z]; };
+      const make = (side, i) => {
+        const q = { side, i, o: kit.prop.spool({ text: p.rounds[0][side === 'l' ? 'heads' : 'tails'][i], side, w: side === 'l' ? wl : wr, h }), done: false }, o = q.o; s.add(o, ...at(side, i)); s.rise(o, 500 + i * 110 + (side === 'r' ? 60 : 0), -8, 1000);
+        hover(o, 1.8); s.center((side === 'l' ? 'head:' : 'tail:') + i, o, h / 2); kit.onPick(o, () => tap(q)); pull(q); return q;
+      };
+      let sel = null, live = null;
+      const A = [], B = []; for (let i = 0; i < n; i++) { A.push(make('l', i)); B.push(make('r', i)); }
+      const line = r => { const q = sel; s.pickText = q ? (q.side === 'l' ? r.heads[q.i] + ' …' : '… ' + r.tails[q.i]) : ''; };
+      function choose(q, quiet) { if (sel) sel.o.userData.set('idle', 140); sel = q; if (q) { q.o.userData.set('hover', 140); if (!quiet) s.sfx('ui_tap'); } line(p.rounds[s.row]); s.draw(); }
+      function tap(q) {
+        if (!s.live || s.busy || q.done) return; if (sel === q) { choose(null); s.sfx('ui_tap'); return; }
+        if (!sel || sel.side === q.side) { choose(q); return; }
+        tie(q.side === 'l' ? q : sel, q.side === 'l' ? sel : q);
+      }
+      // or pull a thread across with the finger
+      function pull(q) {
+        const V = s.T.Vector3, pl = new s.T.Plane(new V(0, 0, 1), -(z + .5)), ray = new s.T.Raycaster(), cv = new s.T.Vector2(), end = new V(); let from = null, held = false, last = null;
+        const free = () => s.live && !s.busy && !q.done, xy = e => { const r = s.o.hostEl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height }; };
+        const drop = () => { if (live) { live.visible = false; kit.stage.remove(live); live = null; } };
+        kit.onDrag(q.o, {
+          raw: 1, start: () => { from = last = null; held = false; },
+          move: (_, e) => {
+            if (!e) return; if (!free()) { drop(); held = false; from = null; return; } const m = xy(e); if (!from) { from = m; return; } if (!held && Math.hypot(m.x - from.x, m.y - from.y) < 10) return;
+            last = m; ray.setFromCamera(cv.set(m.x / m.w * 2 - 1, 1 - m.y / m.h * 2), kit.camera); if (!ray.ray.intersectPlane(pl, end)) return;
+            if (!held) { held = true; if (sel !== q) choose(q); live = kit.thread(q.o, end, { color: 'white' }); s.add(live); }
+          },
+          end: () => { if (!held) return; held = false; drop(); if (S !== s || !last || !free()) return; const o = over(last, q.side === 'l' ? B : A); if (o) tie(q.side === 'l' ? q : o, q.side === 'l' ? o : q); else choose(null); },
+        });
+      }
+      function over(m, list) {
+        return list.find(q => { if (q.done) return false; const w = q.side === 'l' ? wl : wr, v = q.o.position, a = kit.toScreen(new s.T.Vector3(v.x - w / 2 - .4, v.y + h, v.z)), b = kit.toScreen(new s.T.Vector3(v.x + w / 2 + .4, v.y, v.z)); return m.x > a.x - 4 && m.x < b.x + 4 && m.y > a.y - 3 && m.y < b.y + 3; });
+      }
+      let cords = [];
+      async function tie(a, b) {
+        s.busy = true; s.hush(); const r = p.rounds[s.row], ok = r.of[a.i] === b.i, C = kit.thread(a.o, b.o, { color: COL[a.i] }); if (sel) { sel.o.userData.set('idle', 0); sel = null; } s.pickText = ''; s.add(C); s.sfx('thread_tie', { pitch: cords.length * 2 });
+        [a, b].forEach(q => q.o.userData.set('hover', 120)); await s.w(C.userData.tie(620));
+        if (ok) {
+          cords.push(C); C.userData.set('ok', 240); [a, b].forEach(q => { q.done = true; kit.offPick(q.o); kit.offDrag(q.o); q.o.userData.set('ok', 220); }); s.sfx('rune_right', { pitch: cords.length * 2 }); door.userData.gem(cords.length - 1, 1); s.told = r.full[a.i]; s.toldZh = r.zh[a.i]; s.draw(); s.tip('織好了，聽聽整句話。', 'good', 9000);
+          await hear(s, s.told, 1700); [a, b].forEach(q => q.o.userData.glow(.55, 400));
+          if (cords.length < n) { s.told = ''; s.tip(''); s.draw(); s.busy = false; return; }
+          s.sfx('loom_done'); await s.w(u.run(1000)); if (s.row === p.rounds.length - 1) { s.solve(); return; }
+          s.sfx('whoosh', { vol: .5 }); const all = [...A, ...B]; cords.forEach(c => { s.w(c.userData.snap(500)); }); all.forEach(q => q.o.userData.glow(0, 380)); await s.wait(560); cords.forEach(c => { c.visible = false; }); cords = []; s.row++; s.told = ''; const m = p.rounds[s.row]; for (let i = 0; i < n; i++) door.userData.gem(i, 0);
+          all.forEach(q => { q.done = false; q.o.userData.setText(m[q.side === 'l' ? 'heads' : 'tails'][q.i]); q.o.userData.set('idle', 0); q.o.userData.glow(0, 0); q.o.userData.glow(1, 450); hover(q.o, 1.8); kit.onPick(q.o, () => tap(q)); pull(q); }); s.tip(''); s.draw(); s.reframe(500); await s.wait(650); s.busy = false; return;
+        }
+        [a, b].forEach(q => q.o.userData.set('bad', 120)); await s.wait(320); s.sfx('thread_snap'); await s.w(C.userData.snap(620)); C.visible = false; [a, b].forEach(q => calm(s, q.o, 400)); s.draw();
+        await s.slip('這兩半接不起來，線斷了。唸唸看哪一句才通順。');
+      }
+      s.pickText = ''; s.told = '';
+      s.open = () => p.rounds[s.row].zh.filter((_, i) => !A[i].done);
+      const hw = W + .75;
+      return {
+        view: { dir: [0, .04, 1], look: [0, top / 2, z], fov: 38, pts: box(-hw, hw, .1, top - (port ? .35 : .1), z + .2) },
+        est: { dir: [-.7, .1, 1], look: [-1, top * .62, z], fov: 38, pts: box(-2.6, .8, top * .35, top * .9, z) },
+        state: () => ({ sel: sel ? sel.side + sel.i : '', of: p.rounds[s.row].of, tied: A.map(q => q.done), pairs }),
+        async finale(ok) {
+          if (!ok) { const r = p.rounds[s.row]; for (const a of A) if (!a.done) { const b = B[r.of[a.i]], C = kit.thread(a.o, b.o, { color: COL[a.i] }); s.add(C); s.sfx('thread_tie'); await s.w(C.userData.tie(420)); C.userData.set('ok', 200); [a, b].forEach(q => q.o.userData.set('ok', 200)); cords.push(C); } await s.wait(900); s.sfx('loom_done'); await s.w(u.run(900)); }
+          for (let i = 0; i < n; i++) door.userData.gem(i, 1); s.burst([0, top * .6, z + .6], s.pal.gold, 100, { speed: 2.6, spread: 2, life: 1.6 }); await s.wait(700);
+          await clearAway(s, door, 9); await openDoor(s, door);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 代名之印
+    seals(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, UP = port ? 1.55 : 0, yP = port ? 2.75 : .35, zP = port ? -2.1 : -1.9, D = kit.prop.parchment({ text: p.rounds[0].s, w: port ? 3.7 : 5, h: port ? 1.7 : 1.75 }), door = gemDoor(s, -4, 3); let P = [];
+      s.rise(s.add(kit.prop.tile({ w: port ? 4.9 : 6.4, d: 1.9, h: yP }), 0, 0, zP), 40, -4); s.add(D, port ? -.12 : 0, yP, zP); s.rise(D, 120, -6, 1400);
+      if (port) s.rise(s.add(kit.prop.tile({ w: 4.8, d: 1.1, h: UP }), 0, 0, .35), 80, -3);
+      for (const q of [-1, 1]) s.rise(s.add(kit.prop.brazier({ s: port ? .7 : 1 }), q * (port ? 2.7 : 4.5), 0, -2.3), 100, -1.8);
+      const place = i => (port ? [(i % 2 - .5) * 2.38, i < 2 ? UP : 0, i < 2 ? .35 : 1.75] : [(i - 1.5) * 2.35, 0, 1.4 + Math.abs(i - 1.5) * .1]);
+      const near = m => { const g = D.userData, c = kit.toScreen(g.mark()), k = Math.abs(kit.toScreen(new s.T.Vector3(1, 0, zP)).x - kit.toScreen(new s.T.Vector3(0, 0, zP)).x); return Math.abs(m.x - c.x) < k * 2.4 && Math.abs(m.y - c.y) < k * 1.5; };
+      function lay(wait) {
+        P = p.rounds[s.row].says.map((t, i) => {
+          const o = kit.prop.seal({ text: t, w: port ? 2.14 : 2 }), q = { o, out: false }; s.add(o, ...place(i)); o.userData.home = o.position.clone(); s.rise(o, wait + i * 110, -4.5, 850); touchBox(s, o, port ? 2.2 : 2.1, port ? 1.35 : 1.7, .8); hover(o, 1.8); s.center('seal:' + i, o, .5); kit.onPick(o, () => tap(i));
+          carry(s, o, { lift: port ? 2.6 : 1.3, z: zP + .8, ok: () => !q.out, drop: m => { if (near(m)) tap(i); else s.w(o.userData.goHome(320)); } }); return q;
+        });
+      }
+      lay(450);
+      const sink = q => { kit.offPick(q.o); kit.offDrag(q.o); return s.w(kit.tween(q.o, { 'position.y': q.o.position.y - 4.5 }, 600, 'in')).then(() => { q.o.visible = false; }); };
+      async function tap(i) {
+        if (!s.live || s.busy || P[i].out) return; s.busy = true; s.hush(); const r = p.rounds[s.row], q = P[i], t = r.says[i], ok = t === r.a, U = q.o.userData;
+        await s.w(U.press(D, 950, () => { if (S !== s) return; D.userData.stamp(t); s.sfx('seal_press'); kit.shake(.18); if (!ok) { D.userData.set('bad', 140); s.sfx('seal_wrong'); } }));
+        if (ok) {
+          U.set('ok', 200); D.userData.set('ok', 260); door.userData.gem(s.row, 1); s.sfx('rune_right', { pitch: s.row * 3 }); s.told = true; s.draw(); s.reframe(500); s.tip(r.why, 'good', 9000); P.forEach((v, j) => { if (j !== i && !v.out) v.o.userData.glow(.25, 300); });
+          await hear(s, r.full, 2600); if (s.row === 2) { s.solve(); return; }
+          s.sfx('stone_sink', { vol: .6 }); P.forEach(sink); await s.wait(650); s.row++; s.told = false; D.userData.set('idle', 250); s.sfx('page_turn'); D.userData.setText(p.rounds[s.row].s); lay(0); s.tip(''); s.draw(); s.reframe(500); await s.wait(1200); s.busy = false; return;
+        }
+        q.out = true; U.set('bad', 120); await s.wait(350); D.userData.stamp(''); calm(s, D, 400); sink(q); await s.slip(`蓋上「${t}」，句子不對。`);
+      }
+      const hw = port ? 2.35 : 4.6;
+      return {
+        view: { dir: [0, port ? .3 : .24, 1], look: [0, port ? 2.4 : 1.4, 0], fov: 38, pts: [...box(port ? -2.35 : -3, port ? 2.35 : 3, yP + 1, yP + 2.8, zP), ...box(-hw, hw, 0, .9, port ? 2.15 : 1.9)] },
+        est: { dir: [.5, .2, 1], look: [0, yP + 1.9, zP], fov: 38, pts: box(-2.3, 2.3, yP + .8, yP + 2.9, zP) },
+        state: () => ({ want: p.rounds[s.row].says.indexOf(p.rounds[s.row].a), out: P.map(q => q.out) }),
+        async finale(ok) {
+          if (!ok) { const r = p.rounds[s.row], q = P[r.says.indexOf(r.a)]; await s.w(q.o.userData.press(D, 950, () => { if (S !== s) return; D.userData.stamp(r.a); s.sfx('seal_press'); })); D.userData.set('ok', 260); q.o.userData.set('ok', 200); await s.wait(1300); }
+          for (let i = 0; i < 3; i++) door.userData.gem(i, 1); D.userData.glow(2.2, 300); s.burst([0, yP + 2, zP + .8], s.pal.gold, 80, { speed: 2.2, up: 2, life: 1.5 }); await s.wait(800);
+          await clearAway(s, door, 8); await openDoor(s, door);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 異類石像
+    misfit(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, k = port ? .84 : 1.12, w = port ? 2.55 : 2.2, UP = port ? 2.75 : .3, door = gemDoor(s, -4, 3), looks = shuffle([0, 1, 2, 3], s.rng), B = [];
+      const place = i => (port ? [(i % 2 - .5) * 2.36, i < 2 ? UP : 0, i < 2 ? -1.3 : .5] : [(i - 1.5) * 2.75, UP, -.9 + Math.abs(i - 1.5) * .22]);
+      if (port) s.rise(s.add(kit.prop.tile({ w: 4.9, d: 1.5, h: UP }), 0, 0, -1.35), 40, -4); else s.rise(s.add(kit.prop.tile({ w: 11.4, d: 2, h: UP }), 0, 0, -.8), 40, -1.6);
+      for (const q of [-1, 1]) s.rise(s.add(kit.prop.brazier({ s: port ? .7 : 1 }), q * (port ? 2.7 : 6.3), 0, port ? -2.6 : -2.2), 100, -1.8);
+      // each bust stands in a holder of its own, because it sinks and rises about its own floor
+      p.rounds[0].words.forEach((t, i) => { const g = new s.T.Group(), o = kit.prop.bust({ text: t, look: looks[i], w }); g.add(o); g.scale.setScalar(k); s.add(g, ...place(i)); if (!port) g.rotation.y = -(i - 1.5) * .06; s.rise(g, 200 + i * 130, -6.5, 1200); hover(o, 1.7); s.center('bust:' + i, o, .66 * k); touchBox(s, o, w, 3.1, 1.1); kit.onPick(o, () => tap(i)); s.objs.push(o); B.push({ o, g, u: o.userData, out: false }); });
+      async function tap(i) {
+        if (!s.live || s.busy || B[i].out) return; s.busy = true; const r = p.rounds[s.row], q = B[i]; q.u.glow(2, 120);
+        if (i === r.a) {
+          q.u.set('hover', 120); s.sfx('bust_sink'); kit.shake(.25); await s.w(q.u.sink(1100)); q.out = true; door.userData.gem(s.row, 1); B.forEach((v, j) => { if (j !== i) { v.u.set('ok', 260); } }); s.sfx('rune_right', { pitch: s.row * 3 }); s.told = true; s.draw(); s.reframe(500); s.tip(r.why, 'good', 9000); await s.wait(2900);
+          if (s.row === 2) { s.solve(); return; }
+          s.sfx('bust_sink', { vol: .6 }); await Promise.all(B.map((v, j) => (j === i ? null : s.w(v.u.sink(620 + j * 60))))); s.row++; s.told = false; const m = p.rounds[s.row]; s.tip(''); s.draw(); s.reframe(500);
+          await Promise.all(B.map((v, j) => { v.out = false; v.u.setText(m.words[j]); v.u.set('idle', 0); v.u.glow(1, 0); return s.w(v.u.rise(620 + j * 110)); })); s.busy = false; return;
+        }
+        q.u.set('bad', 120); s.sfx('bust_wrong'); await s.w(q.u.shake()); await s.wait(250); calm(s, q.o, 400); q.out = true;
+        await s.slip(`「${r.words[i]}」和另外兩個是同一類。`); if (!s.over) s.offs.push(kit.later(450, () => { if (S === s && q.out && !s.told) q.u.glow(.25, 300); }));
+      }
+      const hw = port ? 2.35 : 5.35, tall = 3.05 * k;
+      return {
+        view: { dir: [0, port ? .14 : .1, 1], look: [0, port ? 2.6 : 1.8, -.8], fov: 38, pts: port ? [...box(-hw, hw, 0, tall, .9), ...box(-hw, hw, UP, UP + tall, -1.3)] : box(-hw, hw, 0, UP + tall, -.3) },
+        est: { dir: [-.7, .1, 1], look: [place(1)[0], UP + 1.7 * k, place(1)[2]], fov: 38, pts: box(place(1)[0] - 1.6, place(1)[0] + 1.6, UP + .2, UP + tall, place(1)[2]) },
+        state: () => ({ want: p.rounds[s.row].a, out: B.map(v => v.out) }),
+        async finale(ok) {
+          if (!ok) { const i = p.rounds[s.row].a; s.sfx('bust_sink'); await s.w(B[i].u.sink(1200)); B.forEach((v, j) => { if (j !== i) v.u.set('ok', 260); }); await s.wait(1100); }
+          for (let i = 0; i < 3; i++) door.userData.gem(i, 1); B.forEach(v => v.u.glow(2.2, 400)); s.sfx('stone_slide'); kit.shake(.3); await s.wait(700);
+          await clearAway(s, door, 8); await openDoor(s, door);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 韻腳之泉
+    rhymes(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, yF = port ? 2.1 : 1.5, zF = port ? -2.4 : -2.5, k = port ? 1.1 : 1.15, w = port ? 2.2 : 2.6, gap = port ? 2.35 : 3.5, F = kit.prop.spring({ text: p.rounds[0].w }), u = F.userData, door = gemDoor(s, -4.4, 3), H = []; let sel = -1;
+      s.rise(s.add(kit.prop.tile({ w: 4.6, d: 3.3, h: yF }), 0, 0, zF), 40, -4); s.add(F, 0, yF, zF); F.scale.setScalar(k); s.rise(F, 120, -6, 1400);
+      for (const q of [-1, 1]) s.rise(s.add(kit.prop.brazier({ s: port ? .7 : 1 }), q * (port ? 2.85 : 4.2), 0, port ? -2.2 : -1.9), 100, -1.8);
+      hover(F, 1.6); s.center('spring', F, 1.5 * k); kit.onPick(F, () => { if (s.live && !s.busy) s.recite(false); });
+      s.onVoice = (voice, said) => { if (voice === 'guide' && !s.shellTalk) s.w(u.ripple(1000)); };
+      // the word plate stands clear of the rocks the shell lies on
+      function front(o) {
+        const pv = o.children.find(c => c.isGroup && Math.abs(c.rotation.x + .2) < .01); if (!pv) return; pv.children.forEach(c => { c.position.z += .3; });
+        [[w - .06, .66, 'gold', .27], [w - .16, .55, 'stoneDark', .3]].forEach(([x, y, m, z]) => { const g = new s.T.BoxGeometry(x, y, .16), me = new s.T.Mesh(g, m === 'gold' ? kit.mat(m) : ink); me.position.z = z; me.userData.shared = true; s.owned.push(g); pv.add(me); });
+      }
+      const ink = new s.T.MeshBasicMaterial({ color: 0x120c0b }); s.owned.push(ink);
+      const place = i => [(i - 1) * gap, 0, port ? 1.2 : 1.2 + Math.abs(i - 1) * .1];
+      p.rounds[0].says.forEach((t, i) => { const o = kit.prop.shell({ text: t, w }); front(o); s.add(o, ...place(i)); s.rise(o, 500 + i * 130, -3.5, 950); hover(o, 1.8, () => (i === sel ? 1.8 : 1)); s.center('shell:' + i, o, .5); touchBox(s, o, w, 2, 1.1); kit.onPick(o, () => tap(i)); H.push({ o, u: o.userData, out: false }); });
+      const button = s.el.act; button.style.display = 'none';
+      const say = async i => { s.shellTalk = true; s.sfx('shell_ring', { pitch: i * 2, vol: .5 }); s.w(H[i].u.ring(900)); await Promise.race([s.w(s.speak(p.rounds[s.row].says[i], true, 'guide')), s.wait(2500)]); s.shellTalk = false; };
+      function mark(i) { if (sel >= 0) H[sel].u.set('idle', 140); sel = i; if (i >= 0) H[i].u.set('hover', 140); button.disabled = sel < 0; }
+      // once the hint is taken a tap only plays the word, and the button makes the choice
+      function tap(i) { if (!s.live || s.busy || H[i].out) return; if (!s.zhOn) { choose(i); return; } s.hush(); mark(i); say(i); }
+      s.hintStone = () => { button.style.display = ''; button.disabled = true; s.tip('點貝殼聽聲音，選好再按下面的按鈕。', '', 7000); };
+      async function choose(i) {
+        s.busy = true; s.hush(); if (sel >= 0) mark(-1); const r = p.rounds[s.row], t = r.says[i], q = H[i]; q.u.glow(2, 120);
+        if (t === r.a) {
+          s.sfx('rhyme_ok', { pitch: s.row * 2 }); s.w(q.u.ring(1100)); s.w(u.ripple(1300)); q.u.set('ok', 200); F.userData.set && F.userData.set('ok', 200); door.userData.gem(s.row, 1); s.burst([q.o.position.x, 1.7, q.o.position.z + .7], s.pal.glow, 50, { speed: 2 }); H.forEach((v, j) => { if (j !== i && !v.out) v.u.glow(.25, 300); }); s.told = true; s.draw(); s.reframe(500); s.tip('兩個字押韻，聽聽看。', 'good', 9000);
+          s.shellTalk = true; await hear(s, r.pair, 2300); s.shellTalk = false; if (s.row === 2) { s.solve(); return; }
+          s.sfx('stone_sink', { vol: .5 }); await Promise.all(H.map((v, j) => s.w(kit.tween(v.o, { 'position.y': -3.4 }, 520 + j * 60, 'in')))); s.row++; s.told = false; const m = p.rounds[s.row]; F.userData.set && F.userData.set('idle', 200); u.setText(m.w);
+          H.forEach((v, j) => { v.out = false; v.u.setText(m.says[j]); v.u.set('idle', 0); v.u.glow(1, 0); s.w(kit.tween(v.o, { 'position.y': 0 }, 620 + j * 110, 'back')); }); s.tip(''); s.draw(); s.reframe(500); button.disabled = true; await s.wait(900); s.busy = false; s.recite(false); return;
+        }
+        // hear for yourself that it does not rhyme
+        q.out = true; q.u.set('bad', 140); s.sfx('rhyme_wrong'); await s.wait(350); await say(i); calm(s, q.o, 400); if (await s.slip(`「${t}」和「${r.w}」不押韻。拼法像，聲音不一定像。`)) return; s.offs.push(kit.later(450, () => { if (S === s && q.out) q.u.glow(.25, 300); })); button.disabled = true;
+      }
+      const hw = gap + w / 2;
+      return {
+        act() { if (sel >= 0) choose(sel); },
+        view: { dir: [0, port ? .24 : .2, 1], look: [0, 1.8, 0], fov: 38, pts: [...box(-hw, hw, 0, 2.1, 1.7), ...box(-1.9, 1.9, yF, yF + 2.5 * k, zF - .6)] },
+        est: { dir: [.4, .3, 1], look: [0, yF + 1.1, zF], fov: 38, pts: box(-2, 2, yF, yF + 2.8, zF) },
+        state: () => ({ want: p.rounds[s.row].says.indexOf(p.rounds[s.row].a), out: H.map(v => v.out), sel }),
+        async finale(ok) {
+          button.style.display = 'none';
+          if (!ok) { const r = p.rounds[s.row], v = H[r.says.indexOf(r.a)]; v.u.set('ok', 200); s.sfx('shell_ring'); s.w(v.u.ring(1000)); await s.wait(1400); }
+          for (let i = 0; i < 3; i++) door.userData.gem(i, 1); s.w(u.ripple(1400)); s.sfx('rhyme_ok'); s.burst([0, yF + 1, zF + 1], s.pal.glow, 110, { speed: 2.4, up: 3, life: 1.7 }); await s.wait(1000);
+          await clearAway(s, door, 7.5); await openDoor(s, door);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 驛站告示板
+    ledger(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, zB = port ? -1.7 : -2.3, yB = port ? 1.15 : .75, k = port ? 1 : 1.12, w = port ? 5.5 : 5.8, h = port ? 3.7 : 3.3, sheet = r => ({ title: r.title, cols: r.cols, rows: r.rows }), N = kit.prop.board({ ...sheet(p.rounds[0]), w, h }), u = N.userData, door = gemDoor(s, -4, 2);
+      s.rise(s.add(kit.prop.tile({ w: port ? 6.6 : 8, d: 1.5, h: yB }), 0, 0, zB), 40, -3); s.add(N, 0, yB, zB); N.scale.setScalar(k); s.rise(N, 120, -7.5, 1500); s.offs.push(kit.later(1500, () => s.sfx('board_flip')));
+      if (!port) for (const q of [-1, 1]) s.rise(s.add(kit.prop.brazier({ s: 1.1 }), q * 5, 0, -2), 100, -1.8);
+      const P = plaques(s, p.rounds[0].says, tap, { row: 1, w: 2.12, gap: 2.32, h: 1.15 });
+      async function tap(i) {
+        if (!s.live || s.busy || P.out(i)) return; s.busy = true; const r = p.rounds[s.row], t = r.says[i];
+        if (await P.press(i, t === r.a, ['board_ok', 'board_wrong'])) {
+          r.mark.forEach(j => u.mark(j, -1, 'ok')); s.told = true; door.userData.gem(s.row, 1); s.draw(); s.reframe(500); s.tip('看懂告示板了。', 'good', 9000); await s.wait(2600);
+          if (s.row === 1) { s.solve(); return; }
+          await P.clear(); s.row++; s.told = false; const m = p.rounds[s.row]; s.sfx('board_flip'); await s.w(u.setData(sheet(m), 560)); s.tip(''); s.draw(); s.reframe(500); await P.deal(m.says); s.busy = false; return;
+        }
+        await s.slip('告示板上不是這樣寫的。再看一次表格和問題。');
+      }
+      const hw = port ? 3.42 : 3.6, top = yB + (h + 1.55) * k;
+      return {
+        view: { dir: [0, port ? .1 : .08, 1], look: [0, 2.4, 0], fov: 38, pts: port ? [...box(-hw, hw, 0, 1.2, 1.4), ...box(-3.15, 3.15, yB, top, zB)] : [...P.frame(top, zB), ...box(-hw, hw, yB, top, zB)] },
+        est: { dir: [-.45, .04, 1], look: [0, yB + u.faceY * k, zB], fov: 38, pts: box(-3, 3, yB + .8, top, zB) },
+        state: () => ({ want: p.rounds[s.row].says.indexOf(p.rounds[s.row].a), out: P.outs() }),
+        async finale(ok) {
+          const r = p.rounds[s.row]; if (!ok) { r.mark.forEach(j => u.mark(j, -1, 'ok')); await P.reveal(r.says.indexOf(r.a)); }
+          for (let i = 0; i < 2; i++) door.userData.gem(i, 1); u.glow(2, 300); s.sfx('board_ok'); s.burst([0, yB + u.faceY * k, zB + .8], s.pal.gold, 80, { speed: 2.4, spread: 2, life: 1.5 }); await s.wait(800);
+          await clearAway(s, door, 8.5); await openDoor(s, door);
         },
       };
     },
