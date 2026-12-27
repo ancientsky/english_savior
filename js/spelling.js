@@ -376,10 +376,7 @@ const SpellingGame = (() => {
     }
     currentWord = available[Math.floor(Math.random() * available.length)];
     usedWords.push(currentWord.word);
-    // Sanitize the spelling target: drop parenthetical notes like
-    // "PE(PHYSICAL EDUCATION)" → "PE". The original word (with notes) is
-    // still used for GameEngine.recordWord() and TTS speech.
-    spellTarget = sanitizeTarget(currentWord.word);
+    spellTarget = currentWord.word;
     letterIndex = 0;
     distSinceCorrect = 0;
     damageThisWord = false;
@@ -391,11 +388,6 @@ const SpellingGame = (() => {
     if (TTSManager.isSupported()) {
       TTSManager.speak(currentWord.word.toLowerCase(), 'en-US', 0.85);
     }
-  }
-
-  // Strip parenthetical notes, e.g. "PE(PHYSICAL EDUCATION)" → "PE"
-  function sanitizeTarget(word) {
-    return word.replace(/\s*\([^)]*\)\s*/g, '').trim();
   }
 
   // Advance past any non A-Z characters (spaces, periods, hyphens, quotes)
@@ -1627,7 +1619,7 @@ const SpellingGame = (() => {
       }
     }
     wordEl.innerHTML = html;
-    // Concise meaning + emoji hint (raw zh can be a full sentence with ** markers)
+    // Concise meaning + emoji hint
     zhEl.textContent = `${currentWord.hint} ${shortZh(currentWord.zh)}`;
   }
 
@@ -1653,7 +1645,7 @@ const SpellingGame = (() => {
     forceWord: w => {
       currentWord = { word: w, hint: '📝', zh: '測試 test word' };
       usedWords.push(w);
-      spellTarget = sanitizeTarget(w);
+      spellTarget = w;
       letterIndex = 0;
       damageThisWord = false;
       distSinceCorrect = 0;
