@@ -53,6 +53,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (zone === 'minecraft') MinecraftGame.onShow();
       if (zone === 'roblox') RobloxGame.onShow();
       if (zone === 'youtube') YoutubeGame.onShow();
+      if (zone === 'speak') SpeakGame.onShow();
     });
   });
 

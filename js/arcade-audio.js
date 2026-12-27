@@ -1,6 +1,6 @@
 /* ===== Arcade audio — sound for the smaller games =====
    單字彈弓 sg_, 拼字跑酷 sp_, 單字魔法師 wz_, 英語節奏星 rh_, 魔法聽力 ls_, 打工大亂鬥 od_, 糖果 cd_, 工地 bd_, 寵物島 pt_, 打字防衛戰 tp_,
-   打字訓練營 tu_, 鍊金術 al_, 合成工坊 mc_, 文法跑酷 rb_, 影片教室 yt_: effects and ambiences for
+   打字訓練營 tu_, 鍊金術 al_, 合成工坊 mc_, 文法跑酷 rb_, 影片教室 yt_, 咒語學院 sk_: effects and ambiences for
    RelicAudio's rig (js/relic-audio.js extend()), everything synthesized, and which track plays where (SCENE).
      ArcadeAudio.sfx(name, { vol, pitch, pan }) · scene(key)  music + ambience · ambience(id|null) · quiet()
    Nothing here plays under a spoken English line for longer than a short tail. Falls back to the site-wide
@@ -25,6 +25,7 @@ const ArcadeAudio = (() => {
     al_lab: ['al_lab', 'ar_lab'], al_brew: ['al_brew', 'ar_lab'], mc_easy: ['mc_quarry', 'ar_meadow'], mc_medium: ['mc_mine', 'ar_torch'], mc_hard: ['mc_deep', 'ar_cave'],
     rb_meadow: ['rb_run', 'ar_meadow'], rb_desert: ['rb_heat', 'ar_wind'], rb_ice: ['rb_run', 'ar_snow'], rb_volcano: ['rb_heat', 'ar_lava'], rb_space: ['rb_space', null],
     yt_show: ['yt_show', null], yt_calm: ['yt_calm', null],
+    sk_lobby: ['sk_lobby', 'ar_magic'], sk_easy: ['sk_yard', 'ar_meadow'], sk_medium: ['sk_library', 'ar_torch'], sk_hard: ['sk_night', 'ar_wind'],
     errand: ['od_town', 'ar_town'], outing: ['od_lobby', 'ar_hall'], fitting: ['od_town', 'ar_shop'], waiting: ['od_lobby', 'ar_hall'],
   };
 
@@ -165,6 +166,12 @@ const ArcadeAudio = (() => {
       yt_right(g, t) { arp(g, t, [72, 76, 79, 84], .06, .12, .4); },
       yt_wrong(g, t) { down(g, t); },
       yt_page(g, t) { knock(g, t + .16, 620, .13, .05); noise(g, t + .16, { filter: 'bandpass', ff: 1800, q: .8, len: .05, peak: .2 }); noise(g, t, { filter: 'bandpass', ff: 2600, ff2: 1000, q: 1, len: .14, peak: .1 }); },
+      // spell academy: nothing here is longer than the pause before the next word
+      sk_enter(g, t) { thump(g, t, 95, .2, .16); thump(g, t + .2, 85, .22, .18); tone(g, t + .06, { type: 'triangle', f: 150, f2: 110, len: .34, peak: .1, rev: .3 }); },
+      sk_cast(g, t) { for (let i = 0; i < 6; i++) ding(g, t + i * .045, 72 + [0, 2, 4, 7, 9, 12][i], .075, .2); whoosh(g, t + .05, .42, 600, 3400, .13); noise(g, t + .46, { filter: 'highpass', ff: 2600, len: .16, peak: .14 }); tone(g, t + .46, { type: 'sawtooth', f: 1700, f2: 240, len: .2, peak: .06, filter: 'lowpass', ff: 4200 }); boom(g, t + .5, .36); arp(g, t + .6, [76, 79, 84], .07, .11, .5); },
+      sk_wrong(g, t) { noise(g, t, { filter: 'bandpass', ff: 1600, ff2: 500, q: 1, len: .24, peak: .13 }); down(g, t + .06); },
+      sk_hit(g, t) { whoosh(g, t, .2, 900, 300, .13); boom(g, t + .18, .32); down(g, t + .32); },
+      sk_block(g, t) { bell(g, t, 880, .12, .9, .4); bell(g, t + .05, 1320, .09, .9, .4); sparkle(g, t + .1, 84, 6, .05, .045); },
       // shared
       ar_win(g, t) { fanfare(g, t, 60); },
       ar_over(g, t) { womp(g, t, 50); },
@@ -201,7 +208,7 @@ const ArcadeAudio = (() => {
 
   const R = 'playCorrect', W = 'playWrong', Q = 'playQuestComplete';
   const FALLBACK = { sg_right: R, sg_wrong: W, sp_letter: R, sp_hurt: W, sp_gem: R, wz_clear: R, wz_chain: R, wz_wrong: W, wz_out: W, ls_right: R, bd_right: R, bd_wrong: W, bd_done: Q, sg_pop: R, cd_pop: R, cd_born: 'playAchievement', cd_no: W, cd_stripe: Q, cd_wrap: Q, cd_rainbow: Q, cd_fish: Q, cd_nova: Q, cd_super: Q, od_right: R, od_wrong: W, ar_win: Q, ar_over: W,
-    pt_right: R, pt_wrong: W, pt_caught: Q, tp_key: 'playClick', tp_wrong: W, tp_kill: R, tp_bosskill: Q, tp_hit: W, tp_clear: Q, tu_hop: R, tu_trip: W, al_brew: R, al_fail: W, mc_clang: W, mc_craft: R, rb_leap: R, rb_fall: W, rb_world: R, yt_right: R, yt_wrong: W };
+    pt_right: R, pt_wrong: W, pt_caught: Q, tp_key: 'playClick', tp_wrong: W, tp_kill: R, tp_bosskill: Q, tp_hit: W, tp_clear: Q, tu_hop: R, tu_trip: W, al_brew: R, al_fail: W, mc_clang: W, mc_craft: R, rb_leap: R, rb_fall: W, rb_world: R, yt_right: R, yt_wrong: W, sk_cast: R, sk_wrong: W, sk_hit: W, sk_block: R };
   const amb = id => { if (ok) RelicAudio.ambience(id); };
   return {
     sfx(name, o) { if (ok) RelicAudio.sfx(name, o); else if (FALLBACK[name] && typeof SoundManager !== 'undefined' && SoundManager[FALLBACK[name]]) SoundManager[FALLBACK[name]](); },

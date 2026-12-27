@@ -33,6 +33,32 @@ const SpeakGame = (() => {
 
   let els = {};
 
+  /* ===== the 3D school (js/speak-art.js); scene3 = null → the flat stage, same rules ===== */
+  let stage3 = null, scene3 = null, monOut = true;   // monOut: this spell's monster has already been beaten or has struck
+  const snd = (name, o) => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.sfx(name, o); };
+  const show3 = (name, ...a) => { if (scene3) scene3[name](...a); };
+  // the microphone would hear the music too: it all but stops while the wand listens
+  const hush = on => { if (typeof MusicManager !== 'undefined' && MusicManager.dim) MusicManager.dim('speak', on ? 0.08 : 1, on ? 0.12 : 0.6); };
+  const mode = () => (roundActive ? 'play' : els.overScreen.style.display === 'flex' ? 'over' : 'start');
+  function readScene() {
+    const box = els.stage.closest('.sk-container'), b = box.getBoundingClientRect(), m = mode();
+    const r = (m === 'play' ? els.stage : box.querySelector('.sk-gap')).getBoundingClientRect();
+    return {
+      w: box.clientWidth, h: box.clientHeight, box: { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height },
+      mode: m, lives: lives === undefined ? MAX_LIVES : lives, killed: killed || 0, listening,
+      mon: m === 'play' && !monOut ? { id: spellIdx, emoji: MONSTERS[(spellIdx - 1) % MONSTERS.length], near: 1 - Math.max(0, approachLeft / APPROACH_SECONDS) } : null,
+    };
+  }
+  function syncScene() {
+    if (!stage3 || !stage3.shown) return;
+    stage3.set(SpeakArt.region(difficulty), () => SpeakArt.open(readScene, difficulty));
+    if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.scene(roundActive ? 'sk_' + difficulty : 'sk_lobby');
+  }
+  function onShow() {
+    if (stage3) stage3.show();
+    syncScene();
+  }
+
   function init() {
     els = {
       lives: document.getElementById('sk-lives'),
@@ -62,6 +88,7 @@ const SpeakGame = (() => {
         document.querySelectorAll('.sk-diff-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         difficulty = btn.dataset.diff;
+        syncScene();
       });
     });
 
@@ -78,6 +105,11 @@ const SpeakGame = (() => {
       playModel();
     });
 
+    const box = els.stage.closest('.sk-container');
+    stage3 = typeof SpeakArt !== 'undefined' && SpeakArt.ok
+      ? PlaneStage.mount('speak', { box, host: box, zone: document.getElementById('zone-speak'), onChange(sc) { scene3 = sc; }, onHide() { ArcadeAudio.quiet(); } })
+      : null;
+
     // Test hook: lets automated tests inject a transcript / read state
     window.__speakTest = {
       spell: () => (currentSpell ? { ...currentSpell } : null),
@@ -85,6 +117,11 @@ const SpeakGame = (() => {
       isHonorMode: () => honorMode,
       isListening: () => listening,
       tapMic: () => toggleListen(),
+      art: () => scene3,
+      state: () => ({ lives, killed, spellIdx, roundActive, left: approachLeft }),
+      time: s => { approachLeft = s; },
+      honor: () => resolveSpell(true, true),
+      listenLook: on => setMicState(on),
     };
   }
 
@@ -123,6 +160,7 @@ const SpeakGame = (() => {
     GameEngine.setDeferLevelUp(true);
     updateHUD();
     nextSpell();
+    syncScene();
   }
 
   function endRound(completed) {
@@ -141,7 +179,7 @@ const SpeakGame = (() => {
         GameEngine.showToast('💠 寶石探測器生效！+5 額外寶石', 'gem');
       }
       GameEngine.addGems(bonus);
-      SoundManager.playQuestComplete();
+      snd('ar_win');
       els.overTitle.textContent = '🎓 學院畢業考通過！';
       els.overInfo.innerHTML = `你用聲音擊退了 ${killed} 隻怪物！<br>回合獎勵 <b>+${bonus} 💎</b>`;
     } else {
@@ -151,6 +189,9 @@ const SpeakGame = (() => {
     els.overBtn.textContent = '🎤 再挑戰一輪';
     els.gameArea.style.display = 'none';
     els.overScreen.style.display = 'flex';
+    if (!completed) snd('ar_over');
+    show3(completed ? 'cheer' : 'fall');
+    syncScene();
   }
 
   function nextSpell() {
@@ -159,6 +200,8 @@ const SpeakGame = (() => {
       return;
     }
     spellIdx++;
+    monOut = false;
+    if (!honorMode) snd('sk_enter');   // in honor mode the model reading starts right away
     currentSpell = pickSpell();
 
     // Monster enters
@@ -221,11 +264,15 @@ const SpeakGame = (() => {
     if (GameEngine.hasBuff('revive')) {
       GameEngine.consumeBuff('revive');
       GameEngine.showToast('🪶 復活羽毛擋下了怪物！', 'achievement');
+      snd('sk_block');
+      show3('block');
       startApproach();
       return;
     }
     lives--;
-    SoundManager.playWrong();
+    snd('sk_hit');
+    show3('hit');
+    monOut = true;
     els.stage.classList.add('shake');
     setTimeout(() => els.stage.classList.remove('shake'), 500);
     updateHUD();
@@ -267,6 +314,7 @@ const SpeakGame = (() => {
       let transcript = '';
       for (const res of ev.results) transcript += res[0].transcript + ' ';
       els.heard.textContent = `👂 ${transcript.trim()}`;
+      show3('voice');
       if ([...ev.results].some(r => r.isFinal)) {
         handleTranscript(transcript);
       }
@@ -328,6 +376,7 @@ const SpeakGame = (() => {
 
   function setMicState(on) {
     listening = on;
+    hush(on);
     els.micBtn.classList.toggle('listening', on);
     els.micBtn.textContent = on ? '🎙️ 聽你唸咒語中……（再按一下停止）' : '🪄 按我，唸出咒語！';
   }
@@ -358,7 +407,8 @@ const SpeakGame = (() => {
     if (matches(transcript, currentSpell.text)) {
       resolveSpell(true, false);
     } else {
-      SoundManager.playWrong();
+      snd('sk_wrong');
+      show3('wrong');
       els.heard.textContent = `👂 你唸的聽起來像「${transcript.trim()}」— 再聽一次示範，大聲唸！`;
       els.heard.className = 'sk-heard wrong';
     }
@@ -370,7 +420,9 @@ const SpeakGame = (() => {
     stopApproach();
     stopListening();
     killed++;
-    SoundManager.playCorrect();
+    snd('sk_cast');
+    show3('cast', currentSpell.text);
+    monOut = true;
 
     // Zap animation
     els.stage.classList.add('zapped');
@@ -408,5 +460,5 @@ const SpeakGame = (() => {
     els.score.textContent = `${killed} / ${ROUND_SIZE}`;
   }
 
-  return { init };
+  return { init, onShow };
 })();
