@@ -3987,14 +3987,12 @@ const SkyGame = (() => {
   }
   function pickN(arr, n) { return shuffled(arr).slice(0, n); }
   function vocabPool(diff) { return VOCAB_DATA[diff] || VOCAB_DATA.easy; }
-  // vocab zh comes in two styles: '劍 — 用來攻擊怪物的武器' and '尋找沈**船**來獲得寶藏。'
+  // vocab zh: '劍 — 用來攻擊怪物的武器' (meaning, dash, explanation or example)
   function zhShort(entry) {
-    const zh = entry.zh || '';
-    const m = zh.match(/\*\*([^*]+)\*\*/);
-    return m ? m[1] : zh.split(' — ')[0];
+    return (entry.zh || '').split(' — ')[0];
   }
   function zhPretty(zh) {
-    return (zh || '').replace(/\*\*([^*]+)\*\*/g, '<b class="aw-zh-key">$1</b>');
+    return (zh || '').replace(/^(.+?)(?= — )/, '<b class="aw-zh-key">$1</b>');
   }
 
   function ensureQuizDom() {
@@ -4295,7 +4293,8 @@ const SkyGame = (() => {
   // pillars: match n English↔Chinese pairs; one matched pair = one "answer"
   function askPairs() {
     const pool = vocabPool(active.q.diff);
-    const pairs = pickN(pool, active.q.n);
+    const seenZh = new Set();   // FINE and NICE share a meaning: never both on one board
+    const pairs = shuffled(pool).filter(e => !seenZh.has(zhShort(e)) && seenZh.add(zhShort(e))).slice(0, active.q.n);
     active.pairsLeft = pairs.length;
     active.selectedPair = null;
     active.step = 0;

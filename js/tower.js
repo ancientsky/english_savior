@@ -331,8 +331,6 @@ const TowerGame = (() => {
   }
 
   function shortZh(zh) {
-    const m = zh.match(/\*\*(.+?)\*\*/);
-    if (m) return m[1];
     return zh.split('—')[0].split('，')[0].trim();
   }
 

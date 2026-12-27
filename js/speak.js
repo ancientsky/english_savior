@@ -89,17 +89,16 @@ const SpeakGame = (() => {
   }
 
   // ===== Spell pool =====
-  function cleanZh(zh) { return zh.replace(/\*\*/g, ''); }
 
   function pickSpell() {
     if (difficulty === 'easy') {
       const w = VOCAB_DATA.easy[Math.floor(Math.random() * VOCAB_DATA.easy.length)];
-      return { text: w.word.toLowerCase(), zh: cleanZh(w.zh), isWord: true, word: w.word };
+      return { text: w.word.toLowerCase(), zh: w.zh, isWord: true, word: w.word };
     }
     if (difficulty === 'medium') {
       if (Math.random() < 0.6) {
         const w = VOCAB_DATA.medium[Math.floor(Math.random() * VOCAB_DATA.medium.length)];
-        return { text: w.word.toLowerCase(), zh: cleanZh(w.zh), isWord: true, word: w.word };
+        return { text: w.word.toLowerCase(), zh: w.zh, isWord: true, word: w.word };
       }
       const pool = EMPIRE_LIFE.easy.concat(EMPIRE_LIFE.medium).filter(e => e.a.split(' ').length <= 6);
       const e = pool[Math.floor(Math.random() * pool.length)];

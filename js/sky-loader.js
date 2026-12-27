@@ -40,9 +40,9 @@ const SkyLoader = (() => {
   }
   function words() {
     if (typeof VOCAB_DATA === 'undefined' || !VOCAB_DATA.easy) return [];
-    // only the "詞 — 說明" glosses (some entries carry a whole sentence with **marks** instead)
+    // short meanings only (the part of zh before the dash)
     const pool = VOCAB_DATA.easy.filter(v => v && /^[A-Za-z]{3,9}$/.test(v.word) && v.hint && typeof v.zh === 'string' &&
-      / — /.test(v.zh) && !/[*_]/.test(v.zh) && v.zh.split(' — ')[0].length <= 6);
+      / — /.test(v.zh) && v.zh.split(' — ')[0].length <= 6);
     const out = [];
     for (let i = 0; i < 40 && out.length < WORD_N && pool.length; i++) {
       const v = pool[Math.floor(Math.random() * pool.length)];

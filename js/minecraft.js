@@ -56,10 +56,10 @@ const MinecraftGame = (() => {
       hintTextEl.appendChild(ttsBtn);
     }
 
-    // Chinese hint: render the **關鍵字** marker as a gold highlight
+    // Chinese hint: the meaning (before the dash) gets the gold highlight
     const hintZhEl = document.getElementById('mc-hint-zh');
-    const zhClean = currentWord.zh.replace(/\*\*/g, '');
-    hintZhEl.innerHTML = currentWord.zh.replace(/\*\*(.+?)\*\*/g, '<b class="mc-zh-key">$1</b>');
+    const zhClean = currentWord.zh;
+    hintZhEl.innerHTML = currentWord.zh.replace(/^(.+?)(?= — )/, '<b class="mc-zh-key">$1</b>');
     if (TTSManager.isSupported()) {
       const ttsBtnZh = TTSManager.createButton(zhClean, 'zh-TW');
       hintZhEl.appendChild(ttsBtnZh);

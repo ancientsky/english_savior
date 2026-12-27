@@ -34,7 +34,7 @@ Every game module is an IIFE exposing a single PascalCase global with `{ init }`
 
 ## Adding Content
 
-- **Vocabulary** (`VOCAB_DATA`, easy/medium/hard): `word`, `hint` (emoji), `zh`, `sentence` (fill-in-the-blank with `___`)
+- **Vocabulary** (`VOCAB_DATA`, easy/medium/hard): `word`, `hint` (emoji), `zh` (`'下午 — 我通常在下午種植農作物。'`: a short meaning of at most 12 characters, ` — `, then an explanation or the translation of `sentence`; games show the part before the dash as the word's meaning, never use `**`), `sentence` (fill-in-the-blank with `___`)
 - **Grammar** (`GRAMMAR_DATA`): `sentence`, `blank`, `options` (4 choices), `explain`, `topic`
 - **Video lessons** (`VIDEO_LESSONS`): `title`, `titleZh`, `thumbnail`, `script`, `vocab`, quiz `questions`
 - **Empire dialogues** (`EMPIRE_DIALOGUES`, easy/medium/hard): `q`, `qZh`, `a`, `wrong` (3 distractors). **Life scenes** (`EMPIRE_LIFE`): `scene` (Chinese scenario), `q`, `a`, `wrong`. Empire also reuses VOCAB_DATA/GRAMMAR_DATA.
