@@ -163,9 +163,9 @@
 /* wide stage: narrow hanging banners, their names written downwards; the one in focus opens wide */
 @container rlstage (min-aspect-ratio: 4/5) {
   .rl-tdetail { gap: 5px; }
-  .rl-gates { gap: clamp(4px, .7cqw, 9px); }
-  .rl-stage .rl-gate { max-width: 104px; transform: scale(.96); transition: opacity .3s; }
-  .rl-stage .rl-gate.is-sel { flex: 0 0 clamp(128px, 23cqw, 300px); max-width: none; }
+  .rl-gates { gap: clamp(3px, .5cqw, 7px); }
+  .rl-stage .rl-gate { flex: var(--w, 1) 1 0; min-width: 46px; max-width: 104px; transform: scale(.96); transition: opacity .3s; }
+  .rl-stage .rl-gate.is-sel { flex: 0 0 clamp(150px, 21cqw, 290px); max-width: none; }
   .rl-ten { display: none; }
   .rl-gate-in { inset: 0; padding: 14px 4px 13px; justify-content: flex-end; background: linear-gradient(180deg, transparent 24%, rgba(8, 5, 4, .66) 58%, rgba(8, 5, 4, .92)); }
   .rl-gate-no { position: absolute; top: 10px; left: 0; right: 0; font-size: 15px; text-shadow: 0 1px 4px #000, 0 0 8px #000; }
@@ -182,6 +182,12 @@
 }
 @container rlstage (min-aspect-ratio: 4/5) and (max-width: 900px) {
   .rl-title { padding-left: 14px; padding-right: 14px; }
+  /* too narrow for every banner at once: the row can be pushed sideways */
+  .rl-gates { width: calc(100% + 28px); max-width: none; justify-content: flex-start; padding: 0 14px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; pointer-events: auto; }
+  .rl-gates::-webkit-scrollbar { display: none; }
+  .rl-stage .rl-gate { flex-basis: 48px; }
+  .rl-stage .rl-gate.is-sel { flex-basis: 176px; }
+  .rl-stage .rl-gate, .rl-stage .rl-gate.is-sel { height: min(calc(100% - 16px), 400px); }
 }
 
 @container rlstage (max-aspect-ratio: 4/5) {
@@ -238,6 +244,9 @@
 @container rlstage (max-aspect-ratio: 4/5) {
   .rl-top { gap: 9px; padding: 4px 8px; }
   .rl-top-relics .rl-relic { display: none; }
+  /* three-digit life leaves no room for the name; every screen that shows life names the region itself or follows one that does */
+  .rl-stage:not([data-screen="battle"]) .rl-top-place.is-tight strong { display: none; }
+  .rl-stage:not([data-screen="battle"]) .rl-top-place.is-tight small { white-space: normal; }
   .rl-top-relics .rl-relic:nth-last-child(2) { display: inline-grid; }
 }
 
@@ -509,9 +518,9 @@
 .rl-codex { flex: 1; }
 .rl-codex-bar { height: 5px; margin: 8px auto 0; width: min(420px, 90%); background: #1a0e0c; box-shadow: 0 0 0 1px rgba(211, 169, 92, .5); }
 .rl-codex-bar i { display: block; height: 100%; transform-origin: 0 50%; background: linear-gradient(90deg, #a8722c, #ffe39c); }
-.rl-chips { display: flex; justify-content: center; gap: 6px; padding: 0 2px 10px; }
+.rl-chips { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; padding: 0 2px 10px; }
 .rl-chips.is-off { display: none; }
-.rl-stage .rl-chip { flex: 0 1 84px; min-width: 44px; min-height: 48px; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px solid rgba(211, 169, 92, .32); border-radius: 3px; background: rgba(15, 10, 8, .5); color: var(--c-dim); }
+.rl-stage .rl-chip { min-width: 44px; min-height: 48px; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px solid rgba(211, 169, 92, .32); border-radius: 3px; background: rgba(15, 10, 8, .5); color: var(--c-dim); }
 .rl-chip b { font-family: var(--rl-serif); font-size: 13px; white-space: nowrap; }
 .rl-chip small { font-size: 12px; font-variant-numeric: tabular-nums; }
 .rl-stage .rl-chip.is-on { color: #ffe9b8; border-color: var(--c-gold-hi); background: rgba(211, 169, 92, .18); }
@@ -543,8 +552,11 @@
 @container rlstage (max-aspect-ratio: 4/5) {
   .rl-pop { padding: 8px; }
   .rl-pop-panel { padding: 18px 14px; }
-  .rl-chips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
-  .rl-stage .rl-chip:first-child { grid-column: 1 / -1; min-height: 44px; flex-direction: row; gap: 10px; }
+  /* one row to push sideways; the cut-off chip at the edge says there is more */
+  .rl-chips { display: flex; gap: 5px; margin: 0 -6px; padding: 0 6px 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 26px), transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 26px), transparent); }
+  .rl-chips::-webkit-scrollbar { display: none; }
+  .rl-stage .rl-chip { flex: 0 0 58px; }
+  .rl-chip b { font-size: 14px; }
   .rl-grid { gap: 8px; padding: 12px 0; }
   .rl-grid .rl-card { font-size: 10px; }
   .rl-ins { flex-direction: column; gap: 14px; }

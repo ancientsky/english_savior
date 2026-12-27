@@ -1435,6 +1435,104 @@ const MusicManager = (() => {
         { b: 43, p: [55, 59, 62], m: [[79, 1], [79, 2/3], [79, 1/3], [79, 2]], o: [67, 74, 71, 79, 74, 71, 67, 74, 71, 79, 74, 71] },
       ],
     },
+    // 秘境遠征 蒼狼草原：馬頭琴滑音、呼麥持續音、馬蹄節奏（五聲）
+    relic_steppe: {
+      style: 'relic', tempo: 80, lead: 'fiddle', pluck: 'tovshuur', bass: 'drone', throat: true,
+      perc: { dum: [0, 2], tek: [], shk: [], hoof: [0, 0.5, 0.75, 1, 1.5, 1.75, 2, 2.5, 2.75, 3, 3.5, 3.75] },
+      bars: [
+        { b: 40, p: [52, 59, 64], m: [[64, 1], [71, 3]], o: [52, 0, 59, 59, 52, 0, 59, 59] },
+        { b: 40, p: [52, 59, 64], m: [[74, 1], [71, 1], [69, 2]], o: [52, 0, 59, 59, 52, 0, 59, 59] },
+        { b: 43, p: [55, 59, 62], m: [[67, 1.5], [69, 0.5], [71, 1], [74, 1]], o: [55, 0, 62, 62, 55, 0, 62, 62] },
+        { b: 40, p: [52, 59, 64], m: [[76, 3], [0, 1]], o: [52, 0, 59, 59, 52, 0, 59, 59] },
+        { b: 45, p: [57, 62, 64], m: [[76, 1], [74, 0.5], [76, 0.5], [81, 2]], o: [57, 0, 64, 64, 57, 0, 64, 64] },
+        { b: 43, p: [55, 59, 62], m: [[79, 1], [74, 1], [71, 2]], o: [55, 0, 62, 62, 55, 0, 62, 62] },
+        { b: 38, p: [50, 57, 62], m: [[69, 1], [74, 1], [71, 1], [67, 1]], o: [50, 0, 57, 57, 50, 0, 57, 57] },
+        { b: 40, p: [52, 59, 64], m: [[64, 3], [0, 1]], o: [52, 0, 59, 59, 52, 0, 59, 59] },
+      ],
+    },
+    // 蒼狼草原戰鬥：奔馬
+    relic_steppe_battle: {
+      style: 'relic', tempo: 144, lead: 'fiddle', pluck: 'tovshuur', bass: 'pulse', heavy: true, throat: true,
+      perc: { dum: [0, 2], tek: [1, 3], shk: [], hoof: [0, 0.5, 0.75, 1, 1.5, 1.75, 2, 2.5, 2.75, 3, 3.5, 3.75] },
+      bars: [
+        { b: 40, p: [52, 59, 64], m: [[76, 0.5], [76, 0.5], [74, 0.5], [71, 0.5], [76, 2]], o: [64, 0, 71, 71, 64, 0, 71, 71] },
+        { b: 40, p: [52, 59, 64], m: [[79, 1], [76, 1], [74, 0.5], [71, 0.5], [76, 1]], o: [64, 0, 71, 71, 64, 0, 71, 71] },
+        { b: 43, p: [55, 59, 62], m: [[79, 0.5], [81, 0.5], [83, 1], [79, 2]], o: [67, 0, 74, 74, 67, 0, 74, 74] },
+        { b: 38, p: [50, 57, 62], m: [[81, 1], [78, 1], [74, 2]], o: [62, 0, 69, 69, 62, 0, 69, 69] },
+        { b: 40, p: [52, 59, 64], m: [[83, 1.5], [81, 0.5], [79, 1], [76, 1]], o: [64, 0, 71, 71, 64, 0, 71, 71] },
+        { b: 45, p: [57, 62, 64], m: [[81, 0.5], [76, 0.5], [81, 1], [86, 2]], o: [69, 0, 76, 76, 69, 0, 76, 76] },
+        { b: 43, p: [55, 59, 62], m: [[83, 1], [79, 1], [74, 1], [71, 1]], o: [67, 0, 74, 74, 67, 0, 74, 74] },
+        { b: 40, p: [52, 59, 64], m: [[76, 3], [0, 1]], o: [64, 0, 71, 71, 64, 0, 71, 71] },
+      ],
+    },
+    // 秘境遠征 迷霧石環：錫笛與豎琴（D 多利安）
+    relic_celtic: {
+      style: 'relic', tempo: 74, lead: 'whistle', pluck: 'celtharp', bass: 'drone',
+      perc: { dum: [], tek: [], shk: [], bod: [[0, 0], [2, 0]] },
+      bars: [
+        { b: 38, p: [50, 57, 65], m: [[74, 1.5], [76, 0.5], [77, 1], [81, 1]], o: [50, 57, 62, 65, 65, 62, 57, 62] },
+        { b: 43, p: [55, 59, 62], m: [[79, 2], [83, 1], [79, 1]], o: [55, 59, 62, 67, 67, 62, 59, 62] },
+        { b: 36, p: [48, 55, 64], m: [[76, 1.5], [74, 0.5], [72, 1], [76, 1]], o: [48, 55, 60, 64, 64, 60, 55, 60] },
+        { b: 38, p: [50, 57, 65], m: [[74, 3], [0, 1]], o: [50, 57, 62, 65, 65, 62, 57, 62] },
+        { b: 41, p: [53, 57, 60], m: [[81, 1], [84, 1], [83, 1], [81, 1]], o: [53, 57, 60, 65, 65, 60, 57, 60] },
+        { b: 43, p: [55, 59, 62], m: [[79, 1.5], [77, 0.5], [79, 2]], o: [55, 59, 62, 67, 67, 62, 59, 62] },
+        { b: 45, p: [57, 60, 64], m: [[76, 1], [72, 1], [69, 1], [76, 1]], o: [57, 60, 64, 69, 69, 64, 60, 64] },
+        { b: 38, p: [50, 57, 65], m: [[74, 3], [0, 1]], o: [50, 57, 62, 65, 65, 62, 57, 62] },
+      ],
+    },
+    // 迷霧石環戰鬥：寶思蘭鼓 6/8 吉格舞曲（D 米索利底亞）
+    relic_celtic_battle: {
+      style: 'relic', tempo: 126, lead: 'whistle', pluck: 'celtharp', bass: 'pulse',
+      perc: { dum: [0, 2], tek: [], shk: [], bod: [[0, 1], [1/3, 0], [2/3, 0], [1, 1], [4/3, 0], [5/3, 0], [2, 1], [7/3, 0], [8/3, 0], [3, 1], [10/3, 0], [11/3, 1]] },
+      bars: [
+        { b: 38, p: [50, 57, 66], m: [[74, 2/3], [78, 1/3], [81, 2/3], [78, 1/3], [74, 1/3], [76, 1/3], [78, 1/3], [81, 1]], o: [62, 66, 69, 62, 66, 69, 62, 69, 66, 62, 69, 66] },
+        { b: 36, p: [48, 55, 64], m: [[79, 2/3], [76, 1/3], [72, 2/3], [76, 1/3], [79, 1/3], [81, 1/3], [79, 1/3], [76, 1]], o: [60, 64, 67, 60, 64, 67, 60, 67, 64, 60, 67, 64] },
+        { b: 38, p: [50, 57, 66], m: [[74, 1/3], [76, 1/3], [78, 1/3], [81, 2/3], [83, 1/3], [86, 2/3], [83, 1/3], [81, 1]], o: [62, 66, 69, 62, 66, 69, 62, 69, 66, 62, 69, 66] },
+        { b: 43, p: [55, 59, 62], m: [[83, 2/3], [79, 1/3], [74, 2/3], [79, 1/3], [83, 1/3], [81, 1/3], [79, 1/3], [81, 1]], o: [67, 71, 74, 67, 71, 74, 67, 74, 71, 67, 74, 71] },
+        { b: 38, p: [50, 57, 66], m: [[86, 2/3], [81, 1/3], [78, 2/3], [81, 1/3], [86, 1/3], [88, 1/3], [86, 1/3], [81, 1]], o: [62, 66, 69, 62, 66, 69, 62, 69, 66, 62, 69, 66] },
+        { b: 36, p: [48, 55, 64], m: [[84, 2/3], [79, 1/3], [76, 2/3], [79, 1/3], [84, 1/3], [83, 1/3], [81, 1/3], [79, 1]], o: [60, 64, 67, 60, 64, 67, 60, 67, 64, 60, 67, 64] },
+        { b: 43, p: [55, 59, 62], m: [[79, 1/3], [81, 1/3], [83, 1/3], [81, 1/3], [79, 1/3], [78, 1/3], [76, 1/3], [78, 1/3], [79, 1/3], [76, 1]], o: [67, 71, 74, 67, 71, 74, 67, 74, 71, 67, 74, 71] },
+        { b: 38, p: [50, 57, 66], m: [[74, 2/3], [78, 1/3], [74, 2/3], [69, 1/3], [74, 2]], o: [62, 66, 69, 62, 66, 69, 62, 69, 66, 62, 69, 66] },
+      ],
+    },
+    // 秘境遠征 深海失落之城：利底亞與全音階長墊、玻璃鐘、鯨歌、低頻脈動
+    relic_abyss: {
+      style: 'relic', tempo: 58, lead: 'seabell', pluck: 'glassbell', bass: 'drone', whale: true,
+      perc: { dum: [], tek: [], shk: [], sub: [0, 0.5, 2, 2.5] },
+      bars: [
+        { b: 36, p: [60, 66, 71], m: [[78, 2], [83, 2]], o: [72, 0, 76, 0, 78, 0, 83, 0] },
+        { b: 36, p: [62, 66, 69], m: [[81, 3], [0, 1]], o: [74, 0, 78, 0, 81, 0, 86, 0] },
+        { b: 34, p: [58, 62, 66], m: [[82, 2], [78, 2]], o: [70, 0, 74, 0, 78, 0, 82, 0] },
+        { b: 34, p: [60, 64, 68], m: [[80, 3], [0, 1]], o: [72, 0, 76, 0, 80, 0, 84, 0] },
+        { b: 40, p: [59, 64, 67], m: [[79, 1], [83, 1], [88, 2]], o: [71, 0, 76, 0, 79, 0, 83, 0] },
+        { b: 36, p: [60, 64, 71], m: [[86, 2], [83, 2]], o: [72, 0, 76, 0, 79, 0, 83, 0] },
+        { b: 32, p: [56, 60, 64], m: [[84, 2], [80, 2]], o: [68, 0, 72, 0, 76, 0, 80, 0] },
+        { b: 36, p: [60, 66, 71], m: [[78, 3], [0, 1]], o: [72, 0, 78, 0, 83, 0, 90, 0] },
+      ],
+    },
+    // 深海失落之城戰鬥：終章，急促頑固音型與深鼓
+    relic_abyss_battle: {
+      style: 'relic', tempo: 138, lead: 'finale', pluck: 'ostinato', bass: 'pulse', heavy: true,
+      perc: { dum: [0, 2], tek: [1, 3], shk: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], big: [0, 1.5, 2, 3, 3.5] },
+      bars: [
+        { b: 38, p: [50, 57, 62, 65], m: [[74, 1.5], [77, 0.5], [81, 2]], o: [62, 62, 74, 62, 69, 62, 74, 62, 62, 62, 74, 62, 69, 62, 74, 62] },
+        { b: 34, p: [46, 53, 58, 62], m: [[82, 1.5], [81, 0.5], [77, 2]], o: [58, 58, 70, 58, 65, 58, 70, 58, 58, 58, 70, 58, 65, 58, 70, 58] },
+        { b: 36, p: [48, 55, 60, 64], m: [[79, 1.5], [81, 0.5], [84, 2]], o: [60, 60, 72, 60, 67, 60, 72, 60, 60, 60, 72, 60, 67, 60, 72, 60] },
+        { b: 38, p: [50, 57, 62, 65], m: [[81, 3], [0, 1]], o: [62, 62, 74, 62, 69, 62, 74, 62, 62, 62, 74, 62, 69, 62, 74, 62] },
+        { b: 43, p: [55, 58, 62, 67], m: [[79, 1], [82, 1], [86, 2]], o: [67, 67, 79, 67, 74, 67, 79, 67, 67, 67, 79, 67, 74, 67, 79, 67] },
+        { b: 34, p: [46, 53, 58, 62], m: [[89, 1.5], [86, 0.5], [82, 2]], o: [58, 58, 70, 58, 65, 58, 70, 58, 58, 58, 70, 58, 65, 58, 70, 58] },
+        { b: 33, p: [45, 52, 57, 61], m: [[85, 1], [81, 1], [76, 1], [81, 1]], o: [57, 57, 69, 57, 64, 57, 69, 57, 57, 57, 69, 57, 64, 57, 69, 57] },
+        { b: 33, p: [45, 52, 57, 61], m: [[85, 2], [88, 2]], o: [57, 57, 69, 57, 64, 57, 69, 57, 57, 57, 69, 57, 64, 57, 69, 57] },
+        { b: 38, p: [50, 57, 62, 65], m: [[86, 2], [81, 1], [86, 1]], o: [62, 62, 74, 62, 69, 62, 74, 62, 62, 62, 74, 62, 69, 62, 74, 62] },
+        { b: 41, p: [53, 57, 60, 65], m: [[89, 2], [84, 1], [81, 1]], o: [65, 65, 77, 65, 72, 65, 77, 65, 65, 65, 77, 65, 72, 65, 77, 65] },
+        { b: 36, p: [48, 55, 60, 64], m: [[88, 1.5], [86, 0.5], [84, 1], [79, 1]], o: [60, 60, 72, 60, 67, 60, 72, 60, 60, 60, 72, 60, 67, 60, 72, 60] },
+        { b: 43, p: [55, 59, 62, 67], m: [[91, 3], [86, 1]], o: [67, 67, 79, 67, 74, 67, 79, 67, 67, 67, 79, 67, 74, 67, 79, 67] },
+        { b: 34, p: [46, 53, 58, 62], m: [[86, 1], [89, 1], [94, 2]], o: [58, 58, 70, 58, 65, 58, 70, 58, 58, 58, 70, 58, 65, 58, 70, 58] },
+        { b: 36, p: [48, 55, 60, 64], m: [[88, 1], [91, 1], [96, 2]], o: [60, 60, 72, 60, 67, 60, 72, 60, 60, 60, 72, 60, 67, 60, 72, 60] },
+        { b: 33, p: [45, 52, 57, 61], m: [[93, 1], [88, 1], [85, 1], [88, 1]], o: [57, 57, 69, 57, 64, 57, 69, 57, 57, 57, 69, 57, 64, 57, 69, 57] },
+        { b: 38, p: [50, 57, 62, 66], m: [[86, 3], [0, 1]], o: [62, 62, 74, 62, 69, 62, 74, 62, 62, 62, 74, 62, 69, 62, 74, 62] },
+      ],
+    },
     // ==== arcade tracks (js/arcade-audio.js picks them)
     // 單字彈弓 草原：G 大調，輕快的四弦琴
     sg_meadow: {
@@ -2307,7 +2405,7 @@ const MusicManager = (() => {
     rhythm: ['rh_lobby'],                         // a song brings its own band
     alchemy: ['al_lab'],
     order: ['od_court'],                          // regions pick their own
-    relic: ['relic_dunes', 'relic_jungle', 'relic_bazaar', 'relic_peaks', 'relic_aegean', 'relic_fjord', 'relic_kyoto', 'relic_andes', 'relic_raj', 'relic_venice', 'relic_rapa', 'relic_savanna'],
+    relic: ['relic_dunes', 'relic_jungle', 'relic_bazaar', 'relic_peaks', 'relic_aegean', 'relic_fjord', 'relic_kyoto', 'relic_andes', 'relic_raj', 'relic_venice', 'relic_rapa', 'relic_savanna', 'relic_steppe', 'relic_celtic', 'relic_abyss'],
   };
 
   // ---------- audio plumbing ----------
@@ -2524,9 +2622,62 @@ const MusicManager = (() => {
     rlVoice(t, 'sine', f * 3.93, peak * 0.45, 0.001, dur * 0.2);
   }
 
+  // voice whose pitch wanders through several points (bowed slides, whale song), optional vibrato
+  function rlSlide(t, type, pts, peak, attack, dur, o = {}) {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + attack);
+    g.gain.setValueAtTime(peak, t + Math.max(attack, dur * (o.hold || 0.6)));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let dest = trackGain;
+    if (o.filter) {
+      const f = ctx.createBiquadFilter();
+      f.type = o.filter;
+      f.frequency.setValueAtTime(o.ff, t);
+      if (o.ff2) f.frequency.linearRampToValueAtTime(o.ff2, t + dur);
+      if (o.q) f.Q.value = o.q;
+      f.connect(trackGain);
+      dest = f;
+    }
+    g.connect(dest);
+    const s = osc(type, pts[0][1], g);
+    pts.forEach(([at, hz], i) => i ? s.frequency.exponentialRampToValueAtTime(hz, t + at * dur) : s.frequency.setValueAtTime(hz, t));
+    if (o.detune) s.detune.value = o.detune;
+    if (o.vib) {
+      const l = ctx.createOscillator(), lg = ctx.createGain();
+      l.frequency.value = o.vibRate || 5.5;
+      lg.gain.value = pts[pts.length - 1][1] * o.vib;
+      l.connect(lg); lg.connect(s.frequency);
+      l.start(t + dur * 0.3);
+      l.stop(t + dur + 0.03);
+    }
+    s.start(t);
+    s.stop(t + dur + 0.03);
+  }
+
   function rlLead(t, kind, midi, dur) {
     const f = noteFreq(midi);
-    if (kind === 'ney' || kind === 'pan') {
+    if (kind === 'fiddle') {                                        // horse-head fiddle
+      const len = Math.max(0.2, dur * 1.02), from = f * (midi % 2 ? 0.86 : 1.1);
+      const pts = [[0, from], [Math.min(0.4, 0.2 / len), f], [1, f]];
+      [-8, 8].forEach(c => rlSlide(t, 'sawtooth', pts, 0.075, 0.07, len, { filter: 'bandpass', ff: 1100, ff2: 1500, q: 1.2, detune: c, vib: 0.012, hold: 0.75 }));
+      rlSlide(t, 'triangle', pts, 0.06, 0.07, len, { vib: 0.012, hold: 0.7 });
+    } else if (kind === 'whistle') {                                // tin whistle
+      const len = Math.max(0.12, dur * 0.93);
+      rlVoice(t, 'sine', f, 0.13, 0.025, len, { from: 0.94, glide: 0.045, hold: 0.7 });
+      rlVoice(t, 'triangle', f * 2, 0.012, 0.025, len, { hold: 0.6 });
+      rlNoise(t, 0.09, Math.min(len, 0.18), 'bandpass', f * 1.5, 6, 0.01);
+    } else if (kind === 'seabell') {                                // glass bells in water
+      const len = Math.max(1.6, dur * 1.2);
+      [[1, 0.11, 1], [2.76, 0.03, 0.55], [5.4, 0.008, 0.3]].forEach(([m, a, d]) => rlVoice(t, 'sine', f * m, a, 0.012, len * d));
+      rlVoice(t, 'sine', f * 1.005, 0.05, 0.2, len);
+    } else if (kind === 'finale') {                                 // brass with choir and bells on top
+      const len = dur * 0.96;
+      [-9, 9].forEach(c => rlVoice(t, 'sawtooth', f, 0.06, 0.035, len, { filter: 'lowpass', ff: 3200, ff2: 1100, hold: 0.7, detune: c }));
+      rlVoice(t, 'sawtooth', f / 2, 0.05, 0.05, len, { filter: 'lowpass', ff: 1100, hold: 0.7 });
+      rlVoice(t, 'triangle', f, 0.05, 0.12, len, { hold: 0.75, detune: 14 });
+      rlVoice(t, 'sine', f * 2.01, 0.025, 0.004, Math.max(0.5, len));
+    } else if (kind === 'ney' || kind === 'pan') {
       const len = Math.max(0.2, dur * 0.96);
       rlVoice(t, kind === 'ney' ? 'triangle' : 'sine', f, 0.15, 0.07, len, { from: 0.965, hold: 0.65 });
       rlVoice(t, 'sine', f * 2, 0.022, 0.09, len, { hold: 0.6, detune: 5 });
@@ -2629,6 +2780,18 @@ const MusicManager = (() => {
       } else if (track.pluck === 'bowl') {
         rlVoice(at, 'sine', noteFreq(m), 0.07, 0.04, 2.6);
         rlVoice(at, 'sine', noteFreq(m) * 2.71, 0.018, 0.02, 1.4);
+      } else if (track.pluck === 'tovshuur') {                      // two-string lute, struck
+        rlVoice(at, 'sawtooth', noteFreq(m), s % 4 ? 0.035 : 0.055, 0.003, 0.26, { filter: 'lowpass', ff: 2800, ff2: 600, q: 2.5 });
+        rlVoice(at, 'triangle', noteFreq(m + 7), s % 4 ? 0.03 : 0.045, 0.003, 0.22);
+      } else if (track.pluck === 'celtharp') {                      // wire-strung harp
+        rlVoice(at, 'triangle', noteFreq(m + 12), s % accent ? 0.05 : 0.075, 0.003, fast ? 0.4 : 1.4);
+        rlVoice(at, 'sine', noteFreq(m + 24), 0.012, 0.002, 0.5);
+      } else if (track.pluck === 'glassbell') {
+        rlVoice(at, 'sine', noteFreq(m), 0.04, 0.006, 1.8);
+        rlVoice(at, 'sine', noteFreq(m) * 3.01, 0.008, 0.004, 0.7);
+      } else if (track.pluck === 'ostinato') {                      // bowed short strokes
+        rlVoice(at, 'sawtooth', noteFreq(m), s % accent ? 0.03 : 0.05, 0.006, beat * 0.3, { filter: 'lowpass', ff: 2600, q: 1.5 });
+        rlVoice(at, 'square', noteFreq(m), s % accent ? 0.008 : 0.014, 0.004, beat * 0.22, { detune: 8 });
       } else if (track.pluck === 'lyre') {
         rlVoice(at, 'triangle', noteFreq(m), s % accent ? 0.07 : 0.11, 0.003, fast ? 0.35 : 0.8);
         rlVoice(at, 'sawtooth', noteFreq(m), 0.02, 0.003, 0.3, { filter: 'lowpass', ff: 3800, ff2: 800 });
@@ -2664,6 +2827,31 @@ const MusicManager = (() => {
       p.dj.slap.forEach(b => rlNoise(t + b * beat, 0.11, 0.05, 'bandpass', 2600, 1.6));
     }
     if (p.log) p.log.forEach((b, i) => rlVoice(t + b * beat, 'sine', i % 2 ? 196 : 147, 0.13, 0.002, 0.16, { from: 1.35, glide: 0.04 }));
+
+    if (track.throat) {                                             // throat singing: low note, wandering overtone
+      const f = noteFreq(bar.b), len = beat * 4.05;
+      rlSlide(t, 'sawtooth', [[0, f], [1, f]], 0.16, 0.15, len, { filter: 'bandpass', ff: f * 6, ff2: f * (barIdx % 2 ? 9 : 12), q: 9, hold: 0.85 });
+      rlSlide(t, 'sawtooth', [[0, f * 2], [1, f * 2]], 0.028, 0.2, len, { filter: 'lowpass', ff: 700, hold: 0.85 });
+    }
+    if (track.whale && barIdx % 4 === 1) {                          // far-off whale
+      const f = noteFreq(bar.b + 36);
+      rlSlide(t + beat, 'sine', [[0, f * 0.8], [0.35, f * 1.5], [0.6, f * 1.35], [1, f * 0.7]], 0.085, beat, beat * 5, { vib: 0.02, hold: 0.7 });
+      rlSlide(t + beat, 'triangle', [[0, f * 1.6], [0.35, f * 3], [0.6, f * 2.7], [1, f * 1.4]], 0.016, beat * 1.4, beat * 5, { hold: 0.6 });
+    }
+    if (p.hoof) p.hoof.forEach((b, i) => {                          // galloping hooves
+      rlNoise(t + b * beat, i % 3 ? 0.07 : 0.11, 0.045, 'bandpass', i % 3 ? 1500 : 1000, 3);
+      rlVoice(t + b * beat, 'sine', i % 3 ? 420 : 330, 0.045, 0.002, 0.05, { from: 1.3, glide: 0.02 });
+    });
+    if (p.bod) p.bod.forEach(([b, hit]) => {                        // bodhran
+      rlVoice(t + b * beat, 'sine', hit ? 105 : 150, hit ? 0.2 : 0.09, 0.003, hit ? 0.26 : 0.12, { from: 1.6, glide: 0.05 });
+      rlNoise(t + b * beat, hit ? 0.09 : 0.055, 0.05, 'bandpass', hit ? 700 : 1300, 1.4);
+    });
+    if (p.sub) p.sub.forEach((b, i) => rlVoice(t + b * beat, 'sine', i % 2 ? 55 : 65, i % 2 ? 0.1 : 0.17, 0.05, 0.55, { from: 1.15, glide: 0.2 }));
+    if (p.big) p.big.forEach(b => {                                 // great deep drums
+      rlVoice(t + b * beat, 'sine', 52, 0.3, 0.004, 0.55, { from: 2.4, glide: 0.09 });
+      rlVoice(t + b * beat, 'triangle', 104, 0.08, 0.004, 0.3, { from: 1.8, glide: 0.08 });
+      rlNoise(t + b * beat, 0.17, 0.16, 'bandpass', 420, 0.8);
+    });
 
     let off = 0;
     for (const [midi, beats] of bar.m) {
