@@ -850,9 +850,7 @@ const SkyPlay = (() => {
     return pool;
   }
   function zhShort(entry) {
-    const zh = entry.zh || '';
-    const m = zh.match(/\*\*([^*]+)\*\*/);
-    return m ? m[1] : zh.split(' — ')[0];
+    return (entry.zh || '').split(' — ')[0];
   }
   function pickWords(diff, n) {
     const pool = hatchPool(diff);

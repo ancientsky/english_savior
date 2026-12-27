@@ -341,8 +341,11 @@ const BuilderGame = (() => {
   }
 
   // ===== Sentence pool =====
+  // '下午 — 我通常在下午種植農作物。' → only the sentence: it translates the one being built.
+  // An entry whose second half merely explains the word is shown whole.
   function cleanZh(zh) {
-    return zh.replace(/\*\*/g, '');
+    const tail = zh.split(' — ')[1] || '';
+    return /[。！？]$/.test(tail) ? tail : zh;
   }
 
   function tokenize(sentence) {

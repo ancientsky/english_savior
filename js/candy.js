@@ -1255,13 +1255,8 @@ const CandyGame = (() => {
   }
 
   function shortZh(zh) {
-    // Two zh formats exist in VOCAB_DATA:
-    //   "劍 — 用來攻擊怪物的武器"       → meaning is the part before the dash
-    //   "**嬰兒**殭屍比一般的殭屍跑得更快。" → meaning is the bolded segment
-    const bold = zh.match(/\*\*(.+?)\*\*/);
-    if (bold) return bold[1].trim();
-    if (zh.includes('—')) return zh.split('—')[0].trim();
-    return zh.trim();
+    // "劍 — 用來攻擊怪物的武器" → the meaning is the part before the dash
+    return zh.split('—')[0].trim();
   }
 
   function answerQuiz(opt, btn) {

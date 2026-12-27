@@ -459,7 +459,7 @@ const EmpireGame = (() => {
     return {
       type: 'vocab',
       typeLabel: '📖 單字',
-      prompt: `${entry.hint} ${entry.zh.replace(/\*\*/g, '')}`,
+      prompt: `${entry.hint} ${entry.zh}`,
       sub: '選出正確的英文單字',
       options: shuffled,
       correctIndex: shuffled.indexOf(entry.word),

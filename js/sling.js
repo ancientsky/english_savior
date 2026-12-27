@@ -246,10 +246,7 @@ const SlingGame = (() => {
 
   // ===== Questions =====
   function shortZh(zh) {
-    const bold = zh.match(/\*\*(.+?)\*\*/);
-    if (bold) return bold[1].trim();
-    if (zh.includes('—')) return zh.split('—')[0].trim();
-    return zh.trim();
+    return zh.split('—')[0].trim();
   }
 
   function nextQuestion() {

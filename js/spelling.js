@@ -416,12 +416,9 @@ const SpellingGame = (() => {
     return false;
   }
 
-  // Extract the concise meaning from either VOCAB_DATA zh format
+  // Extract the concise meaning from a VOCAB_DATA zh (the part before the dash)
   function shortZh(zh) {
-    const bold = zh.match(/\*\*(.+?)\*\*/);
-    if (bold) return bold[1].trim();
-    if (zh.includes('—')) return zh.split('—')[0].trim();
-    return zh.trim();
+    return zh.split('—')[0].trim();
   }
 
   // ===== MAIN LOOP =====
