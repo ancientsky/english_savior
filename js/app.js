@@ -46,6 +46,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (zone === 'rpg') RpgGame.onShow();
       if (zone === 'fishing') FishingGame.onShow();
       if (zone === 'detective') DetectiveGame.onShow();
+      if (zone === 'pets') PetsGame.onShow();
+      if (zone === 'typing') TypingGame.onShow();
+      if (zone === 'tutor') TutorGame.onShow();
+      if (zone === 'alchemy') AlchemyGame.onShow();
+      if (zone === 'minecraft') MinecraftGame.onShow();
+      if (zone === 'roblox') RobloxGame.onShow();
+      if (zone === 'youtube') YoutubeGame.onShow();
     });
   });
 

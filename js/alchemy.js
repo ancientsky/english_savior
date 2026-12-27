@@ -78,6 +78,29 @@ const AlchemyGame = (() => {
     return `${A.text}（${A.zh}）＋ ${B.text}（${B.zh}）＝ ${r.w}（${r.zh}）`;
   }
 
+  /* ===== the 3D laboratory (js/alchemy-art.js); scene3 = null → the page alone, same rules ===== */
+  let stage3 = null, scene3 = null;
+  const snd = (name, o) => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.sfx(name, o); };
+  const show3 = (name, ...a) => { if (scene3) scene3[name](...a); };
+  function readScene() {
+    const box = els.root.closest('.al-container'), b = box.getBoundingClientRect();
+    const r = (chapter ? els.cauldron.querySelector('.al-pot') : els.root.querySelector('.al-gap')).getBoundingClientRect();
+    return {
+      w: box.clientWidth, h: box.clientHeight, box: { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height },
+      slots: slots.map(id => (id ? partById(id) : null)),
+      found: ALCHEMY_RECIPES.filter(r => save.found.includes(r.w) && (!chapter || r.ch === chapter.id)),
+    };
+  }
+  function syncScene() {
+    if (!stage3 || !stage3.shown) return;
+    stage3.set(AlchemyArt.region(chapterIndex), () => AlchemyArt.open(readScene));
+    if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.scene(chapter ? 'al_brew' : 'al_lab');
+  }
+  function onShow() {
+    if (stage3) stage3.show();
+    syncScene();
+  }
+
   /* ================= chapter play ================= */
 
   function openChapter(i) {
@@ -99,8 +122,11 @@ const AlchemyGame = (() => {
     els.done.classList.remove('open');
     els.start.style.display = 'none';
     els.lab.style.display = '';
+    els.root.classList.add('playing');
     els.rule.innerHTML = `<span class="al-rule-e">${chapter.e}</span><div><strong>${chapter.name}</strong><p>${chapter.rule}</p></div>`;
     renderAll();
+    snd('al_open');
+    syncScene();
   }
 
   function renderAll() {
@@ -187,6 +213,7 @@ const AlchemyGame = (() => {
     if (challenge) { pickChallenge(id); return; }
     if (slots[0] === id) { slots[0] = null; renderShelf(); renderCauldron(); return; }
     if (slots[1] === id) { slots[1] = null; renderShelf(); renderCauldron(); return; }
+    snd('al_drop', { pitch: slots[0] ? 1.26 : 1 });
     if (!slots[0]) slots[0] = id;
     else if (!slots[1]) slots[1] = id;
     else { slots = [slots[1], id]; }
@@ -200,7 +227,8 @@ const AlchemyGame = (() => {
     const r = ALCHEMY_RECIPES.find(x => x.a === a && x.b === b);
     if (!r) {
       const bad = partById(a).text + partById(b).text;
-      SoundManager.playWrong();
+      snd('al_fail');
+      show3('fail');
       puff();
       // Some near-misses deserve a real explanation: "noone" is a sensible idea
       // spelled as one word, and just saying "not a word" would leave the child
@@ -222,7 +250,8 @@ const AlchemyGame = (() => {
       GameEngine.addGems(DISCOVER_GEM);
       GameEngine.recordAlchemyWord();
     }
-    SoundManager.playCorrect();
+    snd('al_brew');
+    show3('brew', r, isNew, r.bonus);
     if (typeof TTSManager !== 'undefined') TTSManager.speak(r.w);
     showFusion(r, isNew);
 
@@ -267,7 +296,8 @@ const AlchemyGame = (() => {
       GameEngine.addXP(reward.xp);
       GameEngine.addGems(reward.gems);
     }
-    SoundManager.playQuestComplete();
+    snd('ar_win');
+    show3('cheer');
     const last = chapterIndex >= ALCHEMY_CHAPTERS.length - 1;
     els.doneBody.innerHTML = `
       <div class="al-done-e">${chapter.e}</div>
@@ -331,6 +361,7 @@ const AlchemyGame = (() => {
   function pickChallenge(id) {
     if (slots[0] === id) { slots[0] = null; renderShelf(); renderCauldron(); return; }
     if (slots[1] === id) { slots[1] = null; renderShelf(); renderCauldron(); return; }
+    snd('al_drop', { pitch: slots[0] ? 1.26 : 1 });
     if (!slots[0]) slots[0] = id;
     else if (!slots[1]) slots[1] = id;
     else slots = [slots[1], id];
@@ -345,11 +376,13 @@ const AlchemyGame = (() => {
       challenge.correct++;
       GameEngine.addXP(CHALLENGE_XP);
       GameEngine.addGems(CHALLENGE_GEM);
-      SoundManager.playCorrect();
+      snd('al_brew');
+      show3('brew', r, true, false);
       if (typeof TTSManager !== 'undefined') TTSManager.speak(r.w);
       flash(`✅ ${r.w} — ${explain(r)}`, 'ok');
     } else {
-      SoundManager.playWrong();
+      snd('al_fail');
+      show3('fail');
       flash(`❌「${guess}」不對，正確答案是 ${r.w}`, 'bad');
     }
     challenge.idx++;
@@ -466,6 +499,7 @@ const AlchemyGame = (() => {
         </div>
       </div>
 
+      <div class="al-gap"></div>
       <div class="al-screen" id="al-start">
         <h3>🔤 單字鍊金術</h3>
         <p>英文單字是<strong>拼出來的</strong>！把「字首」「字根」「字尾」丟進坩堝，就會合成一個全新的單字。</p>
@@ -566,8 +600,13 @@ const AlchemyGame = (() => {
     loadSave();
     if (!buildShell()) return;
     renderHUD();
+    const box = els.root.closest('.al-container');
+    stage3 = typeof AlchemyArt !== 'undefined' && AlchemyArt.ok
+      ? PlaneStage.mount('alchemy', { box, host: box, zone: document.getElementById('zone-alchemy'), onChange(sc) { scene3 = sc; }, onHide() { ArcadeAudio.quiet(); } })
+      : null;
 
     window.__alchemyTest = {
+      art: () => scene3,
       state: () => ({
         chapter: chapter && chapter.id,
         shelf: shelf.length,
@@ -589,5 +628,5 @@ const AlchemyGame = (() => {
     };
   }
 
-  return { init };
+  return { init, onShow };
 })();

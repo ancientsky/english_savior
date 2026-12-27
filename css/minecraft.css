@@ -312,3 +312,58 @@
 @keyframes slotFill { from { transform: scale(1.3); } to { transform: scale(1); } }
 @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 @keyframes glow { 0%,100% { box-shadow: 0 0 5px var(--gold); } 50% { box-shadow: 0 0 25px var(--gold); } }
+
+/* ===== With the 3D mine (js/mine-art.js): picture left, craft table right ===== */
+.mc-container.can-art { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 1.05fr); grid-template-rows: minmax(0, 1fr) auto auto; gap: 6px 12px; padding: 48px 14px 12px; }
+.mc-container.can-art .mc-gap { grid-column: 1; grid-row: 1 / 4; min-height: 0; }
+.mc-container.can-art .mc-game-area { grid-column: 2; grid-row: 1; align-self: center; box-sizing: border-box; max-height: 100%; overflow: auto; margin: 0; padding: 14px; background: rgba(32, 24, 30, .8); border-color: rgba(230, 190, 120, .6); }
+.mc-container.can-art .mc-torch { display: none; }
+.mc-container.can-art .mc-hint-area { margin-bottom: 12px; }
+.mc-container.can-art .mc-hint-img { font-size: clamp(30px, 7vh, 64px); line-height: 1.15; margin-bottom: 4px; }
+.mc-container.can-art .mc-hint-zh { color: #e8dccb; }
+.mc-container.can-art .mc-crafting { margin-bottom: 14px; gap: 10px; }
+.mc-container.can-art .mc-feedback { grid-column: 2; grid-row: 2; min-height: 0; padding: 5px 12px; border-radius: 12px; background: rgba(32, 24, 30, .86); }
+.mc-container.can-art .mc-feedback:empty { visibility: hidden; }
+.mc-container.can-art .mc-next-btn { grid-column: 2; grid-row: 3; }
+.mc-container.can-art .mc-diff-btn, .mc-container.can-art .mc-stats span { background-color: rgba(28, 22, 28, .82); }
+.mc-container.can-art .mc-diff-btn { color: #e8e0d8; }
+.mc-container.can-art .mc-diff-btn.active { color: #9be070; }
+@media (max-aspect-ratio: 1/1) {
+  .mc-container.can-art { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto auto; padding: 74px 8px 8px; gap: 5px; }
+  .mc-container.can-art .mc-gap { grid-row: 1; }
+  .mc-container.can-art .mc-game-area { grid-column: 1; grid-row: 2; padding: 8px; max-height: 58vh; }
+  .mc-container.can-art .mc-feedback { grid-column: 1; grid-row: 3; font-size: 14px; }
+  .mc-container.can-art .mc-next-btn { grid-column: 1; grid-row: 4; padding: 9px 20px; }
+  .mc-container.can-art .mc-hint-text { font-size: 15px; line-height: 1.4; }
+  .mc-container.can-art .mc-hint-zh { font-size: 13px; line-height: 1.4; }
+  .mc-container.can-art .mc-hint-area, .mc-container.can-art .mc-crafting { margin-bottom: 7px; }
+  .mc-container.can-art .mc-slot { width: 38px; height: 38px; font-size: 17px; }
+  .mc-container.can-art .mc-block { width: 44px; height: 44px; font-size: 19px; }
+  .mc-container.can-art .mc-blocks { gap: 5px; }
+  .mc-container.can-art .mc-arrow, .mc-container.can-art .mc-result { display: none; }
+}
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .mc-container.can-art { padding: 40px 8px 5px; gap: 3px 8px; }
+  .mc-container.can-art .mc-game-area { padding: 5px 8px; }
+  .mc-container.can-art .mc-hint-img { font-size: 24px; margin: 0; }
+  .mc-container.can-art .mc-hint-text { font-size: 14px; line-height: 1.35; margin: 0; }
+  .mc-container.can-art .mc-hint-zh { font-size: 12px; line-height: 1.35; }
+  .mc-container.can-art .mc-hint-area, .mc-container.can-art .mc-crafting { margin-bottom: 5px; }
+  .mc-container.can-art .mc-slot { width: 32px; height: 32px; font-size: 15px; border-width: 2px; }
+  .mc-container.can-art .mc-block { width: 38px; height: 38px; font-size: 16px; }
+  .mc-container.can-art .mc-blocks { gap: 4px; }
+  .mc-container.can-art .mc-arrow, .mc-container.can-art .mc-result { display: none; }
+  .mc-container.can-art .mc-feedback { font-size: 13px; padding: 2px 8px; line-height: 1.4; }
+  .mc-container.can-art .mc-next-btn { padding: 6px 16px; }
+}
+@media (min-height: 760px) and (min-aspect-ratio: 1/1) {
+  body.game-max .mc-container.can-art { padding: 60px 3vw 24px; gap: 1.2vh 2vw; }
+  body.game-max .mc-container.can-art .mc-game-area { padding: 2.6vh; }
+  body.game-max .mc-container.can-art .mc-hint-img { font-size: 9vh; }
+  body.game-max .mc-container.can-art .mc-hint-text { font-size: clamp(18px, 2.7vh, 30px); }
+  body.game-max .mc-container.can-art .mc-hint-zh { font-size: clamp(16px, 2.2vh, 24px); }
+  body.game-max .mc-container.can-art .mc-slot { width: 6.6vh; height: 6.6vh; font-size: 2.8vh; }
+  body.game-max .mc-container.can-art .mc-block { width: 7.4vh; height: 7.4vh; font-size: 3.1vh; }
+  body.game-max .mc-container.can-art .mc-feedback { font-size: clamp(16px, 2.3vh, 24px); }
+  body.game-max .mc-container.can-art .mc-next-btn { font-size: 1.7vh; padding: 1.6vh 3.6vh; }
+}

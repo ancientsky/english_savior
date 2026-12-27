@@ -484,3 +484,45 @@
   cursor: pointer;
 }
 .rb-retry-btn:hover { background: linear-gradient(180deg, #e74c3c, #c0392b); }
+
+/* ===== With the 3D obby (js/parkour-art.js): the run on top, the question under it ===== */
+.rb-container.can-art { display: flex; flex-direction: column; padding: 44px 0 10px; }
+.rb-container.can-art > .rb-header { display: flex; gap: 10px; }
+.rb-container.can-art .rb-world, .rb-container.can-art .rb-progress, .rb-container.can-art .rb-lives { background: rgba(26, 26, 46, .78); border-radius: 14px; padding: 4px 11px; }
+.rb-container.can-art .rb-track { flex: 1 1 0; min-height: 0; height: auto; background: none !important; border: 0; border-radius: 0; }
+.rb-container.can-art .rb-track::before, .rb-container.can-art .rb-track::after,
+.rb-container.can-art :is(.rb-deco, .rb-flag, .rb-character, .rb-platforms) { display: none; }
+.rb-container.can-art .rb-timer { flex: none; width: calc(100% - 28px); max-width: 1000px; margin: 0 auto 8px; border-radius: 8px; background: rgba(20, 20, 40, .7); }
+.rb-container.can-art .rb-question-area { flex: none; box-sizing: border-box; width: calc(100% - 28px); max-width: 1000px; margin: 0 auto; padding: 12px 16px; background: rgba(34, 26, 50, .86); overflow: auto; }
+.rb-container.can-art .rb-sentence { margin-bottom: 10px; line-height: 1.5; min-height: 0; }
+.rb-container.can-art .rb-hint { margin-bottom: 8px; padding: 4px 10px; }
+.rb-container.can-art .rb-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rb-container.can-art .rb-options > div { min-width: 0; }
+.rb-container.can-art .rb-option { flex: 1; min-width: 0; padding: 11px 8px; background: rgba(255, 255, 255, .1); }
+.rb-container.can-art .rb-feedback { flex: none; box-sizing: border-box; width: calc(100% - 28px); max-width: 1000px; margin: 6px auto 0; padding: 6px 14px; min-height: 0; border-radius: 12px; background: rgba(26, 26, 46, .9); line-height: 1.45; }
+.rb-container.can-art .rb-feedback:empty { display: none; }
+.rb-container.can-art .rb-next-hint { flex: none; margin: 2px auto 0; text-shadow: 0 1px 4px #000; }
+.rb-container.can-art .rb-results { flex: none; width: calc(100% - 28px); max-width: 640px; box-sizing: border-box; margin: 0 auto; background: rgba(34, 26, 50, .9); }
+@media (max-width: 760px) and (max-aspect-ratio: 1/1) {
+  .rb-container.can-art { padding-top: 66px; }
+  .rb-container.can-art .rb-options { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .rb-container.can-art .rb-sentence { font-size: 17px; }
+  .rb-container.can-art .rb-feedback { font-size: 14px; }
+}
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .rb-container.can-art { padding: 8px 0 5px; }
+  .rb-container.can-art .rb-timer { margin-bottom: 4px; }
+  .rb-container.can-art .rb-question-area { padding: 5px 10px; }
+  .rb-container.can-art .rb-sentence { font-size: 16px; margin-bottom: 5px; }
+  .rb-container.can-art .rb-option { padding: 6px; font-size: 14px; border-width: 1px; }
+  .rb-container.can-art .rb-feedback { font-size: 13px; padding: 3px 10px; margin-top: 3px; }
+  .rb-container.can-art .rb-next-hint { display: none !important; }
+  .rb-container.can-art .rb-results { padding: 8px; }
+}
+@media (min-height: 760px) and (min-aspect-ratio: 1/1) {
+  body.game-max .rb-container.can-art { padding-bottom: 22px; }
+  body.game-max .rb-container.can-art :is(.rb-timer, .rb-question-area, .rb-feedback) { max-width: min(92vw, 1500px); }
+  body.game-max .rb-container.can-art .rb-sentence { font-size: clamp(20px, 3.4vh, 38px); }
+  body.game-max .rb-container.can-art .rb-option { font-size: clamp(16px, 2.6vh, 28px); padding: 1.8vh 8px; }
+  body.game-max .rb-container.can-art .rb-feedback { font-size: clamp(16px, 2.2vh, 24px); }
+}

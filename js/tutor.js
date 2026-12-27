@@ -195,11 +195,16 @@ const TutorGame = (() => {
   function init() {
     root = document.getElementById('tu-root');
     if (!root) return;
+    const box = root.closest('.tu-container');
+    stage3 = typeof TutorArt !== 'undefined' && TutorArt.ok
+      ? PlaneStage.mount('tutor', { box, host: box, zone: document.getElementById('zone-tutor'), onChange(sc) { scene3 = sc; }, onHide() { ArcadeAudio.quiet(); } })
+      : null;
     renderSelect();
     bindEvents();
     window.addEventListener('keydown', onKeyDown);
 
     window.__tuTest = {
+      art: () => scene3,
       state: () => ({
         screen,
         save: JSON.parse(JSON.stringify(save)),
@@ -215,6 +220,39 @@ const TutorGame = (() => {
       tapKey: (dk) => { const el = findKeyEl(dk); if (el) el.dispatchEvent(new MouseEvent('click', { bubbles: true })); },
       answerQuiz: (idx) => handleQuizAnswer(idx),
     };
+  }
+
+  // ===== The 3D camp (js/tutor-art.js); scene3 = null → the page alone, same rules =====
+  let stage3 = null, scene3 = null, fresh = 0;
+  const snd = (name, o) => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.sfx(name, o); };
+  const show3 = (name, ...a) => { if (scene3) scene3[name](...a); };
+  // the lesson as one path of key caps, in the colour of the finger that types each
+  function capPath() {
+    const cap = (ch, gap) => { const f = computeTargetInfo(ch).baseFinger; return { ch: isCaseSensitive(current.lesson) || ch === ' ' ? ch : ch === ';' ? '；' : ch.toUpperCase(), col: FINGER_COLORS[f] || '#eeeeee', gap }; };
+    if (current.lesson.type === 'funkeys') return FUNKEY_CARDS.map((c) => ({ ch: c.label, col: '#e4e0d8', gap: false })).concat(Array.from({ length: 6 }, () => ({ ch: '?', col: '#fff3ae', gap: false })));
+    if (!isListType(current.lesson)) return current.seq.map(ch => cap(ch, false));
+    return current.seq.flatMap((w, wi) => w.word.split('').map((ch, i) => cap(ch, i === 0 && wi > 0)));
+  }
+  function readScene() {
+    const box = root.closest('.tu-container'), b = box.getBoundingClientRect(), g = root.querySelector('.tu-gap'), r = (g || box).getBoundingClientRect();
+    const o = { w: box.clientWidth, h: box.clientHeight, box: { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height }, mode: screen, idx: 0, pct: 0, fresh };
+    if (screen === 'lesson' && current) {
+      if (!current.path) current.path = capPath();
+      o.caps = current.path;
+      o.idx = current.lesson.type === 'funkeys' ? current.cardIdx + (current.stage === 'quiz' ? current.quizIdx : 0) : current.correct;
+      o.pct = o.idx / o.caps.length;
+    }
+    return o;
+  }
+  function syncScene() {
+    if (!stage3 || !stage3.shown) return;
+    const id = current ? current.id : screen === 'end' && lastEnd ? lastEnd.id : 1, key = TutorArt.region(id);
+    stage3.set(key, () => TutorArt.open(readScene));
+    if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.scene(screen === 'lesson' ? key : 'tu_camp');
+  }
+  function onShow() {
+    if (stage3) stage3.show();
+    syncScene();
   }
 
   function bindEvents() {
@@ -331,6 +369,8 @@ const TutorGame = (() => {
 
     root.innerHTML = `
       <div class="tu-select-screen">
+        <div class="tu-gap"></div>
+        <div class="tu-side">
         <div class="tu-intro-card">
           <h3>✋ 基準鍵位小教室</h3>
           <p>雙手輕輕放在鍵盤中間那排：左手放在 <b>A S D F</b>，右手放在 <b>J K L ；</b>。
@@ -343,7 +383,9 @@ const TutorGame = (() => {
         <div class="tu-section-sub">完成畢業考後開放</div>
         <div class="tu-lesson-grid tu-lesson-grid-adv">${advCards}</div>
         <div class="tu-banner-typing">🎓 畢業後去「⌨️ 打字防衛戰」大顯身手！</div>
+        </div>
       </div>`;
+    syncScene();
   }
 
   // ===== Word / phrase / sentence pools =====
@@ -457,7 +499,10 @@ const TutorGame = (() => {
       quizOptions: null,
     };
     screen = 'lesson';
+    fresh++;
     renderLessonScreen();
+    snd('tu_start');
+    syncScene();
     return true;
   }
 
@@ -486,9 +531,11 @@ const TutorGame = (() => {
           <div class="tu-lesson-title">第 ${current.id} 課・${current.lesson.name}</div>
           <div class="tu-progress-wrap"><div class="tu-progress-bar" id="tu-progress"></div></div>
         </div>
-        <div class="tu-target-zone">
-          <div class="tu-target-display" id="tu-target"></div>
-          <div class="tu-target-zh" id="tu-target-zh"></div>
+        <div class="tu-gap">
+          <div class="tu-target-zone">
+            <div class="tu-target-display" id="tu-target"></div>
+            <div class="tu-target-zh" id="tu-target-zh"></div>
+          </div>
         </div>
         <div class="tu-keyboard${isAdv ? ' tu-keyboard-ext' : ''}" id="tu-keyboard">${buildKeyboardHTML()}</div>
         <div class="tu-legend">${buildLegendHTML(current.id)}</div>
@@ -736,12 +783,10 @@ const TutorGame = (() => {
     el.classList.add(cls);
   }
 
+  let step = 0;
   function playSound(kind) {
-    if (typeof SoundManager === 'undefined') return;
-    try {
-      if (kind === 'correct' && typeof SoundManager.playCorrect === 'function') SoundManager.playCorrect();
-      else if (kind === 'wrong' && typeof SoundManager.playWrong === 'function') SoundManager.playWrong();
-    } catch (e) { /* ignore */ }
+    if (kind === 'correct') { step = (step + 1) % 8; snd('tu_hop', { pitch: [1, 1.122, 1.26, 1.498, 1.682, 1.498, 1.26, 1.122][step] }); show3('hop'); }
+    else { snd('tu_trip'); show3('trip'); }
   }
 
   // ===== Lesson 19: function-key flash cards + quiz =====
@@ -908,6 +953,8 @@ const TutorGame = (() => {
     const hasNext = r.id < TOTAL_ALL_LESSONS && isUnlocked(r.id + 1);
     root.innerHTML = `
       <div class="tu-end-screen">
+        <div class="tu-gap"></div>
+        <div class="tu-side">
         <h3>${r.stars === 3 ? '🌟 完美過關！' : '✅ 課程完成！'}</h3>
         <div class="tu-end-stars">${starsHTML(r.stars)}</div>
         <div class="tu-end-stats">
@@ -923,8 +970,12 @@ const TutorGame = (() => {
           <button class="tu-btn tu-btn-secondary" data-action="menu">🗂 返回選單</button>
         </div>
         <div class="tu-banner-typing">🎓 畢業後去「⌨️ 打字防衛戰」大顯身手！</div>
+        </div>
       </div>`;
+    syncScene();
+    show3('cheer', r.stars);
+    snd('ar_win');
   }
 
-  return { init };
+  return { init, onShow };
 })();

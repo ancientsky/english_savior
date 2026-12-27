@@ -147,7 +147,7 @@ const ArcadeItems = (() => {
       if (!inner) { inner = new THREE.Group(); const m = T.mesh(A => { A(G.cyl(.5, .5, .1, 36), [0, .5, 0], { r: [HF, 0, 0], c: 0xfff4dc, k: SM }); A(G.tor(.5, .05, 8, 40), [0, .5, 0], { c: GOLD, k: ME }); }); own = new THREE.MeshBasicMaterial({ map: token(e), transparent: true, fog: false }); const q = new THREE.Mesh(new THREE.PlaneGeometry(.74, .74), own); q.position.set(0, .5, .06); inner.add(m, q); }
       g.add(inner); inner.updateMatrixWorld(true); box.setFromObject(inner); box.getSize(size); box.getCenter(mid);
       const s = 1 / Math.max(size.x, size.y, .001); inner.scale.multiplyScalar(s); inner.position.sub(mid.multiplyScalar(s)); inner.position.y += size.y * s / 2; out.w = size.x * s; out.h = size.y * s;
-      out.update = t => { if (live && live.update) live.update(t); };
+      out.update = (t, dt) => { if (live && live.update) live.update(t, dt === undefined ? .016 : dt); };
       out.dispose = () => { if (live) live.dispose(); else inner.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); if (own) { own.map.dispose(); own.dispose(); } if (g.parent) g.parent.remove(g); };
       return out;
     };
@@ -156,6 +156,9 @@ const ArcadeItems = (() => {
   return { ok: !!ok, build: (...a) => build(...a), get known() { return build ? Object.keys(build.known) : []; },
     // more drawings, by lower-case word: add({ grape: A => … })
     add(o) { if (build) Object.assign(build.words, o); },
+    // more drawings, by emoji: addEmoji({ '🌳': A => … }); one that is already drawn here stays as it is
+    addEmoji(o) { if (build) for (const e in o) if (!build.known[e]) build.known[e] = o[e]; },
+    alias(o) { if (build) for (const e in o) if (!build.known[e] && build.known[o[e]]) build.known[e] = build.known[o[e]]; },
     // is there a real model, or only the emoji on a token?
     has: (e, w) => !!build && (!!build.drawing(e, w) || (typeof FishCatch !== 'undefined' && !!FishCatch.MODEL && !!FishCatch.MODEL[String(w || '').toUpperCase()])) };
 })();

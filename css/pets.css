@@ -353,3 +353,46 @@
   .pt-sprite { font-size: 2.4rem; }
   .pt-dex-grid { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
 }
+
+/* ===== With the 3D island (js/pets-art.js) ===== */
+.pt-gap { display: none; }
+.pt-container.can-art #pt-root { position: absolute; inset: 0; }
+.pt-container.can-art .pt-gap { display: block; min-height: 0; }
+.pt-container.can-art .pt-screen { position: absolute; inset: 0; box-sizing: border-box; padding: 46px 16px 16px; gap: 14px; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); grid-template-rows: minmax(0, 1fr); animation: none; }
+.pt-container.can-art .pt-screen:not([style*="none"]) { display: grid; }
+.pt-container.can-art .pt-side { align-self: center; max-height: 100%; overflow: auto; box-sizing: border-box; padding: 14px; border-radius: 18px; background: rgba(250, 255, 248, .92); box-shadow: 0 6px 22px rgba(10, 30, 20, .3); }
+.pt-container.can-art .pt-menu { margin-bottom: 12px; }
+.pt-container.can-art .pt-team-bar { margin-bottom: 12px; }
+.pt-container.can-art .pt-encounter-card { background: none; border: 0; margin: 0; padding: 0; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.pt-container.has-art .pt-enc-emoji { display: none; }
+.pt-container.can-art .pt-enc-text { background: rgba(255, 255, 255, .92); border-radius: 14px; padding: 8px 16px; margin: 0; }
+.pt-container.can-art .pt-ball-row { margin-top: 8px; background: rgba(20, 40, 60, .5); border-radius: 20px; padding: 3px 14px; }
+.pt-container.can-art .pt-ball { font-size: 1.25rem; }
+.pt-container.can-art .pt-battle-stage { position: relative; background: none; border: 0; padding: 0; min-height: 0; }
+.pt-container.has-art .pt-sprite { display: none; }
+.pt-container.can-art .pt-fighter { position: absolute; background: rgba(255, 255, 255, .92); border-radius: 14px; padding: 8px 12px; align-items: stretch !important; box-shadow: 0 3px 12px rgba(10, 30, 20, .28); }
+.pt-container.can-art .pt-fighter .pt-hp-bar { width: 170px; height: 14px; }
+.pt-container.can-art .pt-fighter.pt-enemy { left: 4px; top: 4px; }
+.pt-container.can-art .pt-fighter.pt-player { right: 4px; bottom: 4px; }
+.pt-container.can-art .pt-fighter-name { font-size: .92rem; }
+.pt-container.can-art .pt-battle-msg { margin: 0 0 8px; }
+.pt-container.can-art :is(#pt-screen-team, #pt-screen-gyms, #pt-screen-dex) { grid-template-columns: minmax(0, 1fr) minmax(320px, 1.35fr); }
+@media (max-aspect-ratio: 1/1) {
+  .pt-container.can-art .pt-screen { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) auto; padding: 34px 8px 8px; gap: 8px; }
+  .pt-container.can-art :is(#pt-screen-team, #pt-screen-gyms, #pt-screen-dex) { grid-template-rows: minmax(0, .6fr) minmax(0, 1fr); }
+  .pt-container.can-art .pt-side { align-self: stretch; padding: 10px; }
+  .pt-container.can-art .pt-menu { gap: 8px; }
+  .pt-container.can-art .pt-menu-btn { padding: 11px; font-size: 1rem; }
+  .pt-container.can-art .pt-gym-badge { width: 30px; height: 30px; font-size: .95rem; }
+  .pt-container.can-art .pt-gym-badges { gap: 5px; }
+  .pt-container.can-art .pt-quiz-options { grid-template-columns: 1fr 1fr; }
+  .pt-container.can-art .pt-fighter .pt-hp-bar { width: 118px; }
+}
+body.game-max .pt-container.can-art .pt-screen { padding: 14px 20px 14px; grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); }
+body.game-max .pt-container.can-art .pt-side { font-size: clamp(1rem, 2.1vh, 1.35rem); padding: clamp(10px, 2vh, 24px); }
+body.game-max .pt-container.can-art :is(.pt-menu-btn, .pt-quiz-option, .pt-back-btn) { font-size: clamp(.95rem, 2.5vh, 1.5rem); }
+body.game-max .pt-container.can-art .pt-quiz-option { padding: clamp(10px, 2.2vh, 24px) 8px; }
+body.game-max .pt-container.can-art .pt-quiz-word { font-size: clamp(1rem, 3vh, 1.7rem); }
+body.game-max .pt-container.can-art :is(.pt-quiz-feedback, .pt-battle-msg, .pt-enc-text, .pt-result p) { font-size: clamp(.9rem, 2.2vh, 1.3rem); }
+@media (max-aspect-ratio: 1/1) { body.game-max .pt-container.can-art .pt-screen { padding: 44px 8px 8px; } }
+@media (max-height: 480px) { .pt-container.can-art .pt-side { padding: 8px 10px; } .pt-container.can-art .pt-side h3 { margin: 2px 0 6px; } .pt-container.can-art .pt-menu { gap: 6px; margin-bottom: 6px; } .pt-container.can-art .pt-menu-btn { padding: 7px; } .pt-container.can-art .pt-team-slot { min-height: 40px; padding: 4px; } .pt-container.can-art .pt-gym-badge { width: 24px; height: 24px; font-size: .8rem; } }

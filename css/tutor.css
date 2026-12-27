@@ -497,5 +497,60 @@
   .tu-thumb-badge { width: 34px; }
 }
 
+/* ===== With the 3D camp (js/tutor-art.js) ===== */
+.tu-gap { width: 100%; }
+.tu-side { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.tu-container.can-art #tu-root { position: absolute; inset: 0; }
+.tu-container.can-art :is(.tu-select-screen, .tu-end-screen) { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(330px, 1.25fr); grid-template-rows: minmax(0, 1fr); padding: 44px 14px 14px; gap: 14px; align-items: stretch; }
+.tu-container.can-art .tu-gap { min-height: 0; min-width: 0; }
+.tu-container.can-art .tu-side { overflow: auto; box-sizing: border-box; padding: 12px; border-radius: 18px; background: rgba(255, 250, 238, .82); box-shadow: 0 6px 22px rgba(30, 30, 10, .3); }
+.tu-container.can-art .tu-end-screen .tu-side { align-self: center; max-height: 100%; }
+.tu-container.can-art .tu-intro-card { padding: 9px 14px; border-width: 2px; }
+.tu-container.can-art .tu-intro-card p { line-height: 1.5; font-size: .86rem; }
+.tu-container.can-art .tu-section-header-adv { color: #9a6a00; }
+.tu-container.can-art .tu-lesson-screen { position: absolute; inset: 0; padding: 40px 12px 8px; gap: 7px; flex-wrap: nowrap; }
+.tu-container.can-art .tu-lesson-header { flex: none; padding: 6px 12px; border: 0; background: rgba(255, 248, 230, .9); }
+.tu-container.can-art .tu-lesson-screen .tu-gap { flex: 1 1 0; display: flex; justify-content: center; align-items: flex-start; }
+.tu-container.can-art .tu-target-zone { width: auto; min-height: 0; padding: 4px 22px 6px; border: 0; border-radius: 16px; background: rgba(255, 250, 238, .9); gap: 0; max-width: 96%; }
+.tu-container.can-art .tu-target-display { font-size: clamp(1.5rem, 5.4vh, 3.2rem); line-height: 1.25; }
+.tu-container.can-art .tu-word-hint { font-size: 1.1em; }
+.tu-container.can-art .tu-target-zh:empty { display: none; }
+.tu-container.can-art .tu-keyboard { flex: none; width: min(100%, 860px); padding: 9px 8px; border: 0; background: rgba(255, 248, 230, .9); gap: 5px; }
+.tu-container.can-art .tu-key { min-height: clamp(30px, 5vh, 58px); max-width: 74px; }
+.tu-container.can-art .tu-keyboard-ext .tu-key { max-width: 64px; min-height: clamp(26px, 4vh, 48px); }
+.tu-container.can-art .tu-keyboard-ext .tu-key-space { max-width: none; }
+.tu-container.can-art .tu-keyboard-ext .tu-key-wide { max-width: 100px; }
+.tu-container.can-art .tu-legend { display: none; }
+.tu-container.can-art .tu-hands { flex: none; width: auto; padding: 4px 12px; border: 0; background: rgba(255, 248, 230, .9); }
+.tu-container.can-art .tu-finger { height: 28px; }
+.tu-container.can-art .tu-hint { flex: none; padding: 2px 14px; border-radius: 12px; background: rgba(255, 250, 238, .92); }
+.tu-container.can-art .tu-end-stats { border-width: 2px; padding: 10px 16px; }
+@media (max-aspect-ratio: 1/1) {
+  .tu-container.can-art :is(.tu-select-screen, .tu-end-screen) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, .55fr) minmax(0, 1fr); padding: 34px 8px 8px; gap: 8px; }
+  .tu-container.can-art .tu-end-screen { grid-template-rows: minmax(0, 1fr) auto; }
+  .tu-container.can-art .tu-lesson-screen { padding: 32px 6px 6px; }
+}
+
 /* ===== Fullscreen (game-max) ===== */
-body.game-max .tu-container { max-width: min(94vw, 700px); }
+body.game-max .tu-container.can-art :is(.tu-select-screen, .tu-end-screen) { padding: 14px; }
+body.game-max .tu-container.can-art .tu-select-screen .tu-side { padding-top: 14px; margin-top: 0; }
+body.game-max .tu-container.can-art .tu-lesson-screen { padding: 10px 14px 10px; }
+body.game-max .tu-container.can-art .tu-lesson-header { width: calc(100% - 60px); align-self: flex-start; }
+body.game-max .tu-container.can-art .tu-keyboard { width: min(100%, 118vh); }
+body.game-max .tu-container.can-art .tu-key { max-width: 11vh; font-size: clamp(.8rem, 2.5vh, 1.6rem); }
+body.game-max .tu-container.can-art .tu-keyboard-ext .tu-key { max-width: 9vh; font-size: clamp(.55rem, 1.9vh, 1.2rem); }
+body.game-max .tu-container.can-art .tu-keyboard-ext .tu-key-space { max-width: none; }
+body.game-max .tu-container.can-art :is(.tu-hint, .tu-lesson-title) { font-size: clamp(.85rem, 2.2vh, 1.35rem); }
+body.game-max .tu-container.can-art .tu-target-display { font-size: clamp(1.5rem, 6.4vh, 4.4rem); }
+body.game-max .tu-container.can-art .tu-lesson-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(120px, 20vh, 220px), 1fr)); }
+@media (max-aspect-ratio: 1/1) { body.game-max .tu-container.can-art :is(.tu-select-screen, .tu-end-screen) { padding: 44px 8px 8px; } }
+/* a phone held sideways: the path on the left, the keyboard on the right */
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .tu-container.can-art .tu-hands { display: none; }
+  .tu-container.can-art .tu-lesson-screen { gap: 5px; padding-bottom: 5px; }
+  .tu-container.can-art .tu-keyboard { padding: 5px; gap: 3px; }
+  .tu-container.can-art .tu-key, .tu-container.can-art .tu-keyboard-ext .tu-key { min-height: 7.4vh; }
+  .tu-container.can-art .tu-lesson-header { padding: 3px 10px; gap: 3px; }
+}
+.tu-container.can-art .tu-key-row { width: 100%; }
+.tu-container.can-art .tu-hands .tu-finger { width: clamp(20px, 3.4vh, 40px); }

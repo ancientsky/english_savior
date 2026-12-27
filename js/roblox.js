@@ -45,10 +45,43 @@ const RobloxGame = (() => {
       document.querySelector('.rb-question-area').style.display = 'block';
       startRun();
     });
+    const box = document.querySelector('.rb-container');
+    stage3 = typeof ParkourArt !== 'undefined' && ParkourArt.ok
+      ? PlaneStage.mount('roblox', { box, host: box, zone: document.getElementById('zone-roblox'), onChange(sc) { scene3 = sc; }, onHide() { ArcadeAudio.quiet(); } })
+      : null;
     startRun();
+    window.__rbTest = {
+      art: () => scene3,
+      state: () => ({ currentIndex, lives, combo, correctCount, answered, over, timeLeft }),
+      answer: (ok) => { const q = questions[currentIndex]; [...document.querySelectorAll('.rb-option')].find(b => (b.textContent === q.blank) === ok).click(); },
+      world: (i) => { worldSeq[0] = THEMES[i]; currentWorldIdx = -1; applyWorld(0); },
+      time: (s) => { timeLeft = s; },
+    };
+  }
+
+  // ===== The 3D obby (js/parkour-art.js); scene3 = null → the flat track, same rules =====
+  let stage3 = null, scene3 = null, leapt = false, over = false, run = 0;
+  const snd = (name, o) => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.sfx(name, o); };
+  const show3 = (name, ...a) => { if (scene3) scene3[name](...a); };
+  function readScene() {
+    const box = document.querySelector('.rb-container'), b = box.getBoundingClientRect(), r = box.querySelector('.rb-track').getBoundingClientRect();
+    return { w: box.clientWidth, h: box.clientHeight, box: { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height }, n: questions.length, idx: Math.min(currentIndex, questions.length), leap: leapt, time: timeLeft / TIME_PER_QUESTION, over, run };
+  }
+  function syncScene() {
+    if (!stage3 || !stage3.shown || currentWorldIdx < 0) return;
+    const w = THEMES.indexOf(worldSeq[currentWorldIdx]), key = ParkourArt.region(w);
+    stage3.set(key, () => ParkourArt.open(readScene, w));
+    if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.scene(key);
+  }
+  function onShow() {
+    if (stage3) stage3.show();
+    syncScene();
   }
 
   function startRun() {
+    over = false;
+    leapt = false;
+    run++;
     questions = shuffle([...GRAMMAR_DATA]).slice(0, QUESTIONS_PER_RUN);
     currentIndex = 0;
     correctCount = 0;
@@ -98,8 +131,9 @@ const RobloxGame = (() => {
 
     if (!first) {
       GameEngine.showToast(`${t.icon} 進入${t.name}！`, 'achievement');
-      SoundManager.playCorrect();
+      snd('rb_world');
     }
+    syncScene();
   }
 
   function buildTrack() {
@@ -173,6 +207,7 @@ const RobloxGame = (() => {
     }
 
     answered = false;
+    leapt = false;
     reviveUsedThisQuestion = false;
     const q = questions[currentIndex];
     document.getElementById('rb-stage').textContent = currentIndex + 1;
@@ -248,7 +283,6 @@ const RobloxGame = (() => {
     answered = true;
     combo = 0;
     lives--;
-    SoundManager.playWrong();
     characterFall();
     document.querySelectorAll('.rb-option').forEach(o => {
       o.classList.add('disabled');
@@ -294,7 +328,8 @@ const RobloxGame = (() => {
       btn.classList.add('correct');
       platform.classList.add('passed');
       correctCount++;
-      SoundManager.playCorrect();
+      leapt = true;
+      snd('rb_leap', { pitch: 1 + Math.min(combo - 1, 6) * .09 });
 
       // Leap animation
       const character = document.getElementById('rb-character');
@@ -339,7 +374,6 @@ const RobloxGame = (() => {
       lives--;
       btn.classList.add('wrong');
       platform.classList.add('failed');
-      SoundManager.playWrong();
       characterFall();
 
       document.querySelectorAll('.rb-option').forEach(o => {
@@ -359,6 +393,9 @@ const RobloxGame = (() => {
   }
 
   function characterFall() {
+    if (lives <= 0) over = true;
+    show3('fall');
+    snd('rb_fall');
     const character = document.getElementById('rb-character');
     character.classList.add('falling');
     setTimeout(() => character.classList.remove('falling'), 900);
@@ -383,6 +420,7 @@ const RobloxGame = (() => {
   }
 
   function showResults(fell) {
+    over = true;
     stopTimer();
     if (advanceTimer) { clearTimeout(advanceTimer); advanceTimer = null; }
     GameEngine.setDeferLevelUp(false);
@@ -410,10 +448,9 @@ const RobloxGame = (() => {
       fell ? '別灰心，獲得的獎勵都還在！再挑戰一次吧！' : `正確率 ${score}%，已獲得 ${correctCount * 15}+ XP 和 ${correctCount * 2}+ 💎`;
     results.style.display = 'block';
 
-    if (stars >= 2) {
-      spawnConfetti(results);
-      SoundManager.playQuestComplete();
-    }
+    show3('finish', stars);
+    snd(stars >= 2 ? 'ar_win' : 'ar_over');
+    if (stars >= 2) spawnConfetti(results);
   }
 
   function spawnConfetti(container) {
@@ -439,5 +476,5 @@ const RobloxGame = (() => {
     return a;
   }
 
-  return { init };
+  return { init, onShow };
 })();

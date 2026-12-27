@@ -24,7 +24,31 @@ const MinecraftGame = (() => {
     });
 
     document.getElementById('mc-next-btn').addEventListener('click', loadNewWord);
+    const box = document.querySelector('.mc-container');
+    stage3 = typeof MineArt !== 'undefined' && MineArt.ok
+      ? PlaneStage.mount('minecraft', { box, host: box, zone: document.getElementById('zone-minecraft'), onChange(sc) { scene3 = sc; }, onHide() { ArcadeAudio.quiet(); } })
+      : null;
     loadNewWord();
+    window.__mcTest = { art: () => scene3, word: () => currentWord.word, state: () => ({ streak, minedCount, currentSlotIndex }) };
+  }
+
+  // ===== The 3D mine (js/mine-art.js); scene3 = null → the page alone, same rules =====
+  let stage3 = null, scene3 = null, serial = 0;
+  const snd = (name, o) => { if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.sfx(name, o); };
+  const show3 = (name, ...a) => { if (scene3) scene3[name](...a); };
+  function readScene() {
+    const box = document.querySelector('.mc-container'), b = box.getBoundingClientRect(), r = box.querySelector('.mc-gap').getBoundingClientRect();
+    return { w: box.clientWidth, h: box.clientHeight, box: { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height }, word: currentWord.word, hint: currentWord.hint, n: currentWord.word.length, idx: currentSlotIndex, serial };
+  }
+  function syncScene() {
+    if (!stage3 || !stage3.shown) return;
+    const key = MineArt.region(currentDifficulty);
+    stage3.set(key, () => MineArt.open(readScene, key));
+    if (typeof ArcadeAudio !== 'undefined') ArcadeAudio.scene(key);
+  }
+  function onShow() {
+    if (stage3) stage3.show();
+    syncScene();
   }
 
   function loadNewWord() {
@@ -37,6 +61,8 @@ const MinecraftGame = (() => {
     currentWord = pool[Math.floor(Math.random() * pool.length)];
     currentSlotIndex = 0;
     missedThisWord = false;
+    serial++;
+    syncScene();
 
     // Check if hint crystal buff is active - show first letter
     hintShownThisWord = GameEngine.hasBuff('hint');
@@ -111,6 +137,7 @@ const MinecraftGame = (() => {
     if (letter === expected) {
       // Correct letter — "mine" the block: crack, then shatter into bits
       block.classList.add('used', 'mining');
+      snd('mc_dig', { pitch: 1 + Math.min(currentSlotIndex, 10) * .06 });
       setTimeout(() => {
         block.classList.add('mined');
         spawnBlockParticles(block);
@@ -134,7 +161,8 @@ const MinecraftGame = (() => {
       setTimeout(() => slot.classList.remove('wrong'), 400);
       document.getElementById('mc-feedback').textContent = `❌ 不是 ${letter}，再試試看！`;
       document.getElementById('mc-feedback').className = 'mc-feedback wrong';
-      SoundManager.playWrong();
+      snd('mc_clang');
+      show3('clang');
     }
   }
 
@@ -203,7 +231,7 @@ const MinecraftGame = (() => {
     flyXpOrbs(result, 6);
 
     // Play correct sound + hear the word
-    SoundManager.playCorrect();
+    snd('mc_craft');
     if (TTSManager.isSupported()) {
       setTimeout(() => TTSManager.speak(currentWord.word.toLowerCase(), 'en-US', 0.85), 400);
     }
@@ -212,6 +240,7 @@ const MinecraftGame = (() => {
     if (streak > 0 && streak % 5 === 0) {
       GameEngine.addGems(3);
       GameEngine.showToast(`💎 挖到鑽石礦脈！連續 ${streak} 個單字 +3 💎`, 'achievement');
+      snd('mc_vein');
     }
 
     // Add feedback with TTS button for the completed word
@@ -263,5 +292,5 @@ const MinecraftGame = (() => {
     return a;
   }
 
-  return { init };
+  return { init, onShow };
 })();
