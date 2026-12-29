@@ -1,4 +1,4 @@
-/* ===== RelicPuzzles — the thirty puzzle chambers of 秘境遠征 =====
+/* ===== RelicPuzzles — the thirty-six puzzle chambers of 秘境遠征 =====
 
    Three layers, top to bottom:
      1. content   sentence templates, generators, solvers. Pure functions of (tier, rng); no DOM
@@ -12,7 +12,7 @@
    resumes once the session is over, so stop() is safe at any moment. */
 
 const RelicPuzzles = (() => {
-  const TYPES = ['lanterns', 'statues', 'riddle', 'plates', 'beam', 'cipher', 'scales', 'route', 'sundial', 'bridge', 'masks', 'bells', 'wheels', 'abacus', 'urns', 'knots', 'oracle', 'tablet', 'scrolls', 'glyphs', 'gates', 'forge', 'chronicle', 'signs', 'heralds', 'looms', 'seals', 'misfit', 'rhymes', 'ledger'];
+  const TYPES = ['lanterns', 'statues', 'riddle', 'plates', 'beam', 'cipher', 'scales', 'route', 'sundial', 'bridge', 'masks', 'bells', 'wheels', 'abacus', 'urns', 'knots', 'oracle', 'tablet', 'scrolls', 'glyphs', 'gates', 'forge', 'chronicle', 'signs', 'heralds', 'looms', 'seals', 'misfit', 'rhymes', 'ledger', 'mirrors', 'altar', 'echoes', 'drums', 'decrees', 'twins'];
 
   // ================================================================ 1. content
   const KEEPER = {
@@ -47,6 +47,12 @@ const RelicPuzzles = (() => {
       misfit: 'Three of these belong together. Send the other one away.',
       rhymes: 'Listen to the word, and find the shell that rhymes with it.',
       ledger: 'Read the board, and answer its question.',
+      mirrors: 'Read the sign on the mirror, and find the right word.',
+      altar: 'Listen well, and put the gem in the right place.',
+      echoes: 'The valley waits for an ending. Find the right echo.',
+      drums: 'Listen to the word, and beat its strongest drum.',
+      decrees: 'Read the law of this place, and choose the right pillar.',
+      twins: 'These words sound the same. Find the one that fits.',
     },
     win: ['Well done. The way is open.', 'Yes. You have understood my words.', 'You have a sharp mind, explorer. Go on.'],
     wrong: ['That is not right. Try again.', 'No. Think about my words once more.'],
@@ -436,7 +442,7 @@ const RelicPuzzles = (() => {
   const MASK_ASK = { truth: { en: 'Only one of these masks tells the truth. Find it.', zh: '只有一張面具說真話，把它找出來。' }, lie: { en: 'One of these masks is lying. Find it.', zh: '有一張面具在說謊，把它找出來。' } };
   // Things a region already has standing or hanging about. Never count them: a wall full of shields
   // would make "more jars than shields" a matter of opinion.
-  const DECOR = { dunes: 'jar', bazaar: 'jar', peaks: 'jar', aegean: 'jar', fjord: 'shield', kyoto: 'miniLantern', andes: 'jar', raj: 'miniLantern', venice: 'miniLantern', rapa: 'jar', savanna: 'jar', steppe: 'shield', celtic: 'miniLantern', abyss: 'jar' };
+  const DECOR = { dunes: 'jar', bazaar: 'jar', peaks: 'jar', aegean: 'jar', fjord: 'shield', kyoto: 'miniLantern', andes: 'jar', raj: 'miniLantern', venice: 'miniLantern', rapa: 'jar', savanna: 'jar', steppe: 'shield', celtic: 'miniLantern', abyss: 'jar', delta: 'miniLantern', canyon: 'jar', astral: 'miniLantern' };
   function genRoom(tier, rng, region) {
     for (;;) {
       const colors = shuffle(COLORS, rng).filter((c, i, a) => !a.slice(0, i).some(x => clash(x, c))).slice(0, 3), kinds = shuffle(Object.keys(THING).filter(k => k !== DECOR[region]), rng).slice(0, tier === 1 ? 3 : 4);
@@ -620,10 +626,37 @@ const RelicPuzzles = (() => {
     return { rounds, lines: rounds.map(r => ({ en: r.q, zh: r.qzh })) };
   }
 
+  // ---------------------------------------------------------------- mirrors, altar, echoes, drums, decrees, twins
+  const filled = x => x.s.replace('___', x.a);
+  // the places of each altar scene, as in the header of relic-puz6.js; a round shows four of them
+  const ALTAR_SPOTS = { vases: ['between', 'left', 'right', 'behind', 'front'], chest: ['in', 'on', 'beside', 'behind', 'front'], table: ['on', 'under', 'next', 'behind'], statue: ['front', 'behind', 'left', 'right'] };
+  function genMirrors(tier, rng) {
+    const rounds = take('mirrors', tier, 3, rng).map(x => { const l = shuffle([[x.a, x.azh], ...x.wrong.map((w, i) => [w, x.wzh[i]])], rng); return { mode: x.mode, w: x.w, a: x.a, says: l.map(v => v[0]), saysZh: l.map(v => v[1]), pair: pairText(x), zh: x.zh, azh: x.azh }; });
+    return { rounds, lines: rounds.map(r => ({ en: r.pair, zh: `${r.zh}、${r.azh}` })), guide: rounds.flatMap(r => [r.w, r.pair]) };
+  }
+  function genAltar(tier, rng) {
+    const rounds = take('altar', tier, 3, rng).map(x => {
+      const all = ALTAR_SPOTS[x.scene] || [], named = all.filter(id => ({ between: /between the/, in: /inside|in the/, front: /in front of/ })[id] && ({ between: /between the/, in: /inside|in the/, front: /in front of/ })[id].test(x.say));
+      const others = shuffle(all.filter(id => id !== x.a && !named.includes(id)), rng);   // a place the words warn against is always on offer
+      return { scene: x.scene, say: x.say, a: x.a, spots: shuffle([x.a, ...[...named.filter(id => id !== x.a), ...others].slice(0, 3)], rng), zh: x.zh };
+    });
+    return { rounds, lines: rounds.map(r => ({ en: r.say, zh: r.zh })), guide: rounds.map(r => r.say) };
+  }
+  // one gap, one right filling: echoes, decrees and twins share their shape
+  const genGap = (type, more) => (tier, rng) => {
+    const rounds = take(type, tier, 3, rng).map(x => { const l = shuffle([x.a, ...x.wrong], rng); return { s: x.s, a: x.a, says: l, full: filled(x), zh: x.zh, ...more(x, l) }; });
+    return { rounds, lines: rounds.map(r => ({ en: r.full, zh: r.zh })), guide: rounds.map(r => r.full) };
+  };
+  function genDrums(tier, rng) {
+    const rounds = take('drums', tier, 3, rng).map(x => ({ w: x.w, says: x.syl, a: x.stress, zh: x.zh }));
+    return { rounds, lines: rounds.map(r => ({ en: r.w, zh: r.zh })), guide: rounds.map(r => r.w) };
+  }
+
   // ---------------------------------------------------------------- one session's content
   /* plan = { type, tier, lines:[{en, zh}] the inscription, speech:[…] everything this session can
      say aloud, …type-specific }. The runtime speaks nothing that is not in plan.speech. */
-  const READ_ONLY = { scales: 1, masks: 1, bells: 1, wheels: 1, urns: 1, knots: 1, tablet: 1, scrolls: 1, glyphs: 1, gates: 1, forge: 1, chronicle: 1, signs: 1, looms: 1, seals: 1, misfit: 1, rhymes: 1, ledger: 1 };
+  const READ_ONLY = { scales: 1, masks: 1, bells: 1, wheels: 1, urns: 1, knots: 1, tablet: 1, scrolls: 1, glyphs: 1, gates: 1, forge: 1, chronicle: 1, signs: 1, looms: 1, seals: 1, misfit: 1, rhymes: 1, ledger: 1, mirrors: 1, altar: 1, echoes: 1, drums: 1, decrees: 1, twins: 1 };
+  const V6 = { mirrors: genMirrors, altar: genAltar, echoes: genGap('echoes', x => ({ why: x.why })), drums: genDrums, decrees: genGap('decrees', x => ({ why: x.why, sit: x.sit })), twins: genGap('twins', (x, l) => ({ azh: x.azh, saysZh: l.map(w => (w === x.a ? x.azh : x.wzh[x.wrong.indexOf(w)])) })) };
   const V5 = { heralds: genHeralds, looms: genLooms, seals: genSeals, misfit: genMisfit, rhymes: genRhymes, ledger: genLedger };
   const V4 = { scrolls: genScrolls, glyphs: genGlyphs, gates: genGates, forge: genForge, chronicle: genChronicle, signs: genSigns };
   const V3 = { wheels: genWheels, abacus: genAbacus, urns: genUrns, knots: genKnots, oracle: genOracle, tablet: genTablet };
@@ -655,7 +688,7 @@ const RelicPuzzles = (() => {
       p = { chunks: b.chunks, pool, lines: [{ en: bridgeText(b), zh: b.zh }] };
     } else if (type === 'masks') p = genMasks(tier, rng, region);
     else if (type === 'bells') p = genBells(tier, rng);
-    else if (V3[type] || V4[type] || V5[type]) p = (V3[type] || V4[type] || V5[type])(tier, rng);
+    else if (V3[type] || V4[type] || V5[type] || V6[type]) p = (V3[type] || V4[type] || V5[type] || V6[type])(tier, rng);
     else {
       const c = pick(ofTier('cipher', tier), rng), z = ZH_CIPHER[c.tier + ':' + c.code] || [];
       p = { code: c.code, lines: [{ en: c.text, zh: z[0] }, { en: c.ask, zh: z[1] }], note: c.zh };
@@ -672,7 +705,8 @@ const RelicPuzzles = (() => {
     const out = { fixed: FIXED.slice(), lanterns: [], statues: [], riddle: [], plates: [], beam: [], cipher: [], scales: [], route: routeLines(), sundial: data('sundial').map(dialLine), bridge: data('bridge').map(bridgeText), masks: [], bells: data('bells').flatMap(b => b.words),
       wheels: data('wheels').map(wheelText), abacus: data('abacus').map(x => x.say), urns: [], knots: data('knots').map(knotText), oracle: data('oracle').map(x => x.q), oracleReply: data('oracle').map(x => x.a), tablet: data('tablet').map(tabletText),
       scrolls: [], glyphs: data('glyphs').map(x => x.w), gates: data('gates').map(gateText), forge: data('forge').map(forgeText), chronicle: [], signs: data('signs').map(x => x.a),
-      heralds: data('heralds').map(x => x.say), looms: data('looms').flatMap(x => x.pairs.map(loomText)), seals: data('seals').map(sealText), misfit: [], rhymes: data('rhymes').flatMap(x => [x.w, x.a, ...x.wrong]), rhymePair: data('rhymes').map(pairText), ledger: [] };
+      heralds: data('heralds').map(x => x.say), looms: data('looms').flatMap(x => x.pairs.map(loomText)), seals: data('seals').map(sealText), misfit: [], rhymes: data('rhymes').flatMap(x => [x.w, x.a, ...x.wrong]), rhymePair: data('rhymes').map(pairText), ledger: [],
+      mirrors: data('mirrors').map(x => x.w), mirrorPair: data('mirrors').map(pairText), altar: data('altar').map(x => x.say), echoes: data('echoes').map(filled), drums: data('drums').map(x => x.w), decrees: data('decrees').map(filled), twins: data('twins').map(filled) };
     for (const k in LANTERN) for (const a of COLORS) {
       if (!LANTERN[k].two) out.lanterns.push(LANTERN[k].en(a));
       else for (const b of COLORS) if (b !== a && !clash(a, b)) out.lanterns.push(LANTERN[k].en(a, b));
@@ -685,7 +719,7 @@ const RelicPuzzles = (() => {
     return out;
   }
   // who says it: the keeper asks, the guide says single words and finished sentences
-  const GUIDE = { bells: 1, wheels: 1, knots: 1, oracleReply: 1, tablet: 1, glyphs: 1, gates: 1, forge: 1, signs: 1, looms: 1, seals: 1, rhymes: 1, rhymePair: 1 };
+  const GUIDE = { bells: 1, wheels: 1, knots: 1, oracleReply: 1, tablet: 1, glyphs: 1, gates: 1, forge: 1, signs: 1, looms: 1, seals: 1, rhymes: 1, rhymePair: 1, mirrors: 1, mirrorPair: 1, altar: 1, echoes: 1, drums: 1, decrees: 1, twins: 1 };
   function voiceLines() {
     const seen = new Set(), out = [];
     const by = linesByType();
@@ -742,17 +776,32 @@ const RelicPuzzles = (() => {
       else { pickOne(r, 3, r.q); if (!r.qzh || r.cols.length < 2 || r.cols.length > 3 || r.rows.length < 3 || r.rows.length > 4 || r.rows.some(c => c.length !== r.cols.length || c.some(v => !v || v.length > 14)) || !r.mark.length || r.mark.some(i => !r.rows[i])) bad('bad board: ' + r.q); }
     });
   }
+  function testV6(p, bad) {
+    const n = l => new Set(l).size, R = p.rounds, one = (r, lo, hi, what) => { if (r.says.length < lo || r.says.length > hi || n(r.says) !== r.says.length || r.says.filter(x => x === r.a).length !== 1) bad('bad choices: ' + what); };
+    if (R.length !== 3 || n(p.lines.map(l => l.en)) !== 3) bad('bad rounds');
+    R.forEach(r => {
+      if (!r.zh) bad('no zh');
+      if (p.type === 'mirrors') { one(r, 3, 3, r.w); if (r.says.includes(r.w) || r.saysZh.length !== 3 || r.saysZh.some(z => !z) || !r.azh || !(r.mode === 'opp' || (r.mode === 'syn' && p.tier > 2)) || [r.w, ...r.says].some(w => !/^[a-z]+$/.test(w))) bad('bad mirror: ' + r.w); }
+      else if (p.type === 'altar') { const all = ALTAR_SPOTS[r.scene]; if (!all || r.spots.length !== 4 || n(r.spots) !== 4 || !r.spots.includes(r.a) || r.spots.some(id => !all.includes(id))) bad('bad places: ' + r.say); }
+      else if (p.type === 'drums') { if (r.says.join('') !== r.w || r.says.length < 2 || r.says.length > 4 || !r.says[r.a]) bad('bad drums: ' + r.w); }
+      else {
+        one(r, p.type === 'twins' ? 2 : 3, 3, r.s); if (r.s.split('___').length !== 2 || r.says.filter(x => r.s.replace('___', x) === r.full).length !== 1) bad('bad gap: ' + r.s);
+        if (p.type !== 'twins' && !r.why) bad('no reason: ' + r.s); if (p.type === 'decrees' && !r.sit) bad('no situation: ' + r.s); if (p.type === 'echoes' && !/, ___\?$/.test(r.s)) bad('not a tag: ' + r.s);
+        if (p.type === 'twins' && (r.saysZh.length !== r.says.length || r.saysZh.some(z => !z))) bad('no zh for a bucket: ' + r.s); if (/^___/.test(r.s) && r.says.some(x => !/^[A-Z]/.test(x))) bad('no capital: ' + r.s);
+      }
+    });
+  }
   function selfTest() {
     const problems = [], bad = (w, m) => { if (problems.length < 40) problems.push(w + ': ' + m); };
     const all = voiceLines(), voiced = new Set(all.filter(l => l.voice === 'keeper').map(l => l.text)), words = new Set(all.filter(l => l.voice === 'guide').map(l => l.text)), counts = {}, by = linesByType();
     for (const k in by) counts[k] = new Set(by[k]).size;
-    const bare = new Set([...by.bells, ...by.glyphs, ...by.rhymes]), pairs = new Set(by.rhymePair), counted = new Set(by.abacus);
+    const bare = new Set([...by.bells, ...by.glyphs, ...by.rhymes, ...by.mirrors, ...by.drums]), pairs = new Set([...by.rhymePair, ...by.mirrorPair]), counted = new Set(by.abacus);
     voiced.forEach(t => { if (counted.has(t) ? !/^[a-z][a-z -]+$/.test(t) : !/^[A-Z][^<>]*[.?!]$/.test(t)) bad('line', 'not a clean sentence: ' + t); });
-    words.forEach(t => { if (pairs.has(t) ? !/^[a-z]+, [a-z]+\.$/.test(t) : bare.has(t) ? !/^[a-z']+$/.test(t) : !/^[A-Z][^<>_]*[.?!]$/.test(t)) bad('line', 'not a clean line: ' + t); });
+    words.forEach(t => { if (pairs.has(t) ? !/^[a-z]+, [a-z]+\.$/.test(t) : bare.has(t) ? !/^[a-z']+$/.test(t) : !/^[A-Z][^<>_]*[.?!]"?$/.test(t)) bad('line', 'not a clean line: ' + t); });
     const used = new Set(), noZh = new Set(); let sessions = 0;
     for (const type of TYPES) for (const tier of [1, 2, 3]) for (let seed = 1; seed <= 500; seed++) {
       const w = `${type} t${tier} #${seed}`; let p;
-      try { p = makePlan(type, tier, mulberry(seed * 7919 + tier), ["", "dunes", "jungle", "bazaar", "peaks", "aegean", "fjord", "kyoto", "andes", "raj", "venice", "rapa", "savanna", "steppe", "celtic", "abyss"][seed % 16]); } catch (e) { bad(w, 'threw ' + e.message); continue; }
+      try { p = makePlan(type, tier, mulberry(seed * 7919 + tier), ["", "dunes", "jungle", "bazaar", "peaks", "aegean", "fjord", "kyoto", "andes", "raj", "venice", "rapa", "savanna", "steppe", "celtic", "abyss", "delta", "canyon", "astral"][seed % 19]); } catch (e) { bad(w, 'threw ' + e.message); continue; }
       sessions++;
       p.speech.forEach(t => { used.add(t); if (!voiced.has(t)) bad(w, 'not in voiceLines(): ' + t); });
       p.guide.forEach(t => { used.add('guide ' + t); if (!words.has(t)) bad(w, 'not in voiceLines(): ' + t); });
@@ -805,6 +854,7 @@ const RelicPuzzles = (() => {
       } else if (V3[type]) testV3(p, m => bad(w, m));
       else if (V4[type]) testV4(p, m => bad(w, m));
       else if (V5[type]) testV5(p, m => bad(w, m));
+      else if (V6[type]) testV6(p, m => bad(w, m));
       else if (!/^\d{2,3}$/.test(p.code)) bad(w, 'code ' + p.code);
     }
     BEAM_LAYOUTS.forEach((l, i) => {
@@ -829,6 +879,8 @@ const RelicPuzzles = (() => {
     forge: ['詞性熔爐', 'The Word Forge'], chronicle: ['紀事石板', 'The Chronicle'], signs: ['告示迷陣', 'The Hall of Signs'],
     heralds: ['傳令號角', 'The Herald\'s Horn'], looms: ['織語之機', 'The Loom of Sentences'], seals: ['代名之印', 'The Seals of Names'],
     misfit: ['異類石像', 'The Odd One Out'], rhymes: ['韻腳之泉', 'The Rhyming Spring'], ledger: ['驛站告示板', 'The Station Board'],
+    mirrors: ['對映之鏡', 'The Hall of Mirrors'], altar: ['方位祭壇', 'The Altar of Places'], echoes: ['回聲之谷', 'The Valley of Echoes'],
+    drums: ['重音之鼓', 'The Drums of Stress'], decrees: ['律令石柱', 'The Pillars of Decree'], twins: ['雙生之井', 'The Twin Wells'],
   };
   const HOWTO = {
     lanterns: '依照銘文的順序點燈籠。沒有提到的燈不要點。', statues: '點一座石像，再點另一個位置交換。左右以你面對石像的方向為準。',
@@ -846,10 +898,13 @@ const RelicPuzzles = (() => {
     heralds: '聽傳令官說話，再點選答案。點號角可以重聽。', looms: '先點前半句，再點它的後半句，也可以拉線過去。',
     seals: '看句子缺哪個代名詞，點選或拖動那顆印章。', misfit: '三個是同一類。點選不屬於那一類的石像。',
     rhymes: '哪個貝殼的字和泉水說的字押韻？點泉水可以重聽。', ledger: '看表格回答問題，點選正確的答案。',
+    mirrors: '鏡上寫「相反」就找相反詞，寫「相同」就找同義詞。', altar: '把寶石拖到正確的位置，或點寶石再點位置。',
+    echoes: '選出能接在句尾的附加問句。', drums: '敲響唸得最重的那個音節。點大鑼可以重聽。',
+    decrees: '看情況選出合適的助動詞石柱。', twins: '讀音相同，拼法不同。選出對的字，點井可以重聽。',
   };
   const howTo = s => HOWTO[s.type] + (s.type === 'route' && s.tier > 2 ? '走到地標＝站上地標那一格。' : '');
   const ACTION = { statues: '拉下把手', riddle: '放上祭壇', beam: '釋放光芒', cipher: '拉下把手', scales: '啟動天平', route: '就是這裡', sundial: '鎖定時間', masks: '就是這張', wheels: '鎖定轉輪', abacus: '確認數字', chronicle: '確認順序', rhymes: '選這個貝殼' };
-  const HINT = { heralds: '看英文原文', rhymes: '試聽貝殼', glyphs: '中文與首字母', chronicle: '提示第一句', bridge: '提示下一塊', urns: '看提示', tablet: '看提示' }, OWN_HINT = { bridge: 1, bells: 1, abacus: 1, urns: 1, tablet: 1, glyphs: 1, chronicle: 1, heralds: 1, looms: 1, misfit: 1, rhymes: 1 };
+  const HINT = { drums: '看節奏與中文', heralds: '看英文原文', rhymes: '試聽貝殼', glyphs: '中文與首字母', chronicle: '提示第一句', bridge: '提示下一塊', urns: '看提示', tablet: '看提示' }, OWN_HINT = { bridge: 1, bells: 1, abacus: 1, urns: 1, tablet: 1, glyphs: 1, chronicle: 1, heralds: 1, looms: 1, misfit: 1, rhymes: 1, mirrors: 1, drums: 1 };
   /* What the inscription panel shows, for chambers where it is not simply plan.lines. An entry is
      { en, zh, sub?, tag?, ghost?, main? }: sub = a small line that is always visible, main = zh as the text. */
   const SHOWN = {
@@ -877,15 +932,25 @@ const RelicPuzzles = (() => {
     misfit: s => (s.over ? s.plan.rounds.map(r => ({ en: `${r.words.filter((_, i) => i !== r.a).join(', ')} / ${r.words[r.a]}`, zh: `${r.why}；${r.words[r.a]} 是「${r.zh[r.a]}」` })) : [{ en: s.told ? `${s.r().words[s.r().a]}：${s.r().zh[s.r().a]}` : '哪一個和其他三個不是同一類？', main: 1, sub: s.told ? s.r().why : s.zhOn ? s.r().words.map((w, i) => `${w} ${s.r().zh[i]}`).join('　') : '' }]),
     rhymes: s => (s.over ? s.plan.rounds.map(r => ({ en: `${r.w} — ${r.a}`, zh: `${r.w} ${r.zh}　${r.a} ${r.azh}` })) : [s.told ? { en: `${s.r().w} — ${s.r().a}`, sub: `${s.r().w} ${s.r().zh}　${s.r().a} ${s.r().azh}` } : { en: `Which word rhymes with “${s.r().w}”?`, sub: s.zhOn ? `${s.r().w}：${s.r().zh}` : '' }]),
     ledger: s => (s.over ? s.plan.rounds.map(r => ({ en: `${r.q} — ${r.a}`, zh: `${r.zh}：${r.qzh}` })) : [{ en: s.told ? `${s.r().q} — ${s.r().a}` : s.r().q, zh: `${s.r().zh}：${s.r().qzh}` }]),
+    mirrors: s => { const r = s.r(), opp = r.mode === 'opp'; return s.over ? s.plan.rounds.map(q => ({ en: `${q.w} ${q.mode === 'opp' ? '↔' : '='} ${q.a}`, zh: `${q.zh} ${q.mode === 'opp' ? '↔' : '='} ${q.azh}` })) : [s.told ? { en: `${r.w} ${opp ? '↔' : '='} ${r.a}`, sub: `${r.zh} ${opp ? '↔' : '='} ${r.azh}` } : { en: marked(opp ? `Which word is the opposite of “${r.w}”?` : `Which word means the same as “${r.w}”?`, opp ? 'opposite' : 'the same'), sub: `找意思「${opp ? '相反' : '相同'}」的字` + (s.zhOn ? `　${r.w} ${r.zh}｜${r.says.map((w, i) => w + ' ' + r.saysZh[i]).join('　')}` : '') }]; },
+    altar: s => (s.over ? s.plan.lines : [{ en: s.r().say, zh: s.r().zh }]),
+    echoes: s => (s.over ? s.plan.rounds.map(r => ({ en: r.full, zh: `${r.zh}（${r.why}）` })) : [s.told ? { en: s.r().full, zh: s.r().zh, sub: s.r().why } : { en: s.r().s, zh: s.r().zh }]),
+    drums: s => { const beat = r => marked(r.says.join('·'), r.says[r.a], r.says.slice(0, r.a).join('·').length); return s.over ? s.plan.rounds.map(r => ({ en: beat(r), zh: r.zh })) : [s.told ? { en: beat(s.r()), sub: s.r().zh } : { en: s.r().w, sub: '哪一個音節唸得最重？' + (s.zhOn ? `　${s.r().zh}` : '') }]; },
+    decrees: s => (s.over ? s.plan.rounds.map(r => ({ en: r.full, zh: `${r.zh}（${r.why}）` })) : [{ en: s.r().sit, main: 1 }, s.told ? { en: s.r().full, zh: s.r().zh, sub: s.r().why } : { en: s.r().s, zh: s.r().zh }]),
+    twins: s => (s.over ? s.plan.rounds.map(r => ({ en: r.full, zh: `${r.zh}（${r.a} ${r.azh}）` })) : [s.told ? { en: s.r().full, zh: s.r().zh, sub: `${s.r().a}：${s.r().azh}` } : { en: s.r().s, zh: s.r().zh, sub: s.zhOn ? s.r().says.map((w, i) => `${w} ${s.r().saysZh[i]}`).join('　') : '' }]),
   };
   // a sentence with one part underlined
-  const marked = (text, part) => { const i = text.indexOf(part), f = document.createDocumentFragment(); f.append(text.slice(0, i), h('u', 'rl-pz-mark', part), text.slice(i + part.length)); return f; };
-  const RECAP = { plates: 1, bells: 1 }, ALL_ZH = { plates: 1, bells: 1, sundial: 1, wheels: 1, abacus: 1, knots: 1, oracle: 1, tablet: 1, scrolls: 1, glyphs: 1, gates: 1, forge: 1, chronicle: 1, signs: 1, heralds: 1, looms: 1, seals: 1, misfit: 1, rhymes: 1, ledger: 1 };
+  const marked = (text, part, from) => { const i = text.indexOf(part, from || 0), f = document.createDocumentFragment(); f.append(text.slice(0, i), h('u', 'rl-pz-mark', part), text.slice(i + part.length)); return f; };
+  const RECAP = { plates: 1, bells: 1 }, ALL_ZH = { plates: 1, bells: 1, sundial: 1, wheels: 1, abacus: 1, knots: 1, oracle: 1, tablet: 1, scrolls: 1, glyphs: 1, gates: 1, forge: 1, chronicle: 1, signs: 1, heralds: 1, looms: 1, seals: 1, misfit: 1, rhymes: 1, ledger: 1, mirrors: 1, altar: 1, echoes: 1, drums: 1, decrees: 1, twins: 1 };
   // What is read aloud, when that is not the panel's own lines: [text, voice].
   const ALOUD = { scales: () => [], masks: () => [], bridge: s => (s.over ? [[s.plan.lines[0].en]] : []), bells: s => (s.over ? [] : [[s.word(), 'guide']]),
-    wheels: () => [], urns: () => [], knots: () => [], tablet: () => [], abacus: s => (s.over ? s.plan.rounds.map(r => [r.say]) : [[s.r().say]]), oracle: s => (s.over ? s.plan.rounds.flatMap(r => [[r.q], [r.a, 'guide']]) : [[s.r().q]]) }, REPLAY = { bells: 1, abacus: 1, oracle: 1, glyphs: 1, heralds: 1, rhymes: 1 };
-  for (const k of ['scrolls', 'gates', 'forge', 'chronicle', 'signs', 'looms', 'seals', 'misfit', 'ledger']) ALOUD[k] = () => [];
+    wheels: () => [], urns: () => [], knots: () => [], tablet: () => [], abacus: s => (s.over ? s.plan.rounds.map(r => [r.say]) : [[s.r().say]]), oracle: s => (s.over ? s.plan.rounds.flatMap(r => [[r.q], [r.a, 'guide']]) : [[s.r().q]]) }, REPLAY = { bells: 1, abacus: 1, oracle: 1, glyphs: 1, heralds: 1, rhymes: 1, mirrors: 1, altar: 1, drums: 1, twins: 1 };
+  for (const k of ['scrolls', 'gates', 'forge', 'chronicle', 'signs', 'looms', 'seals', 'misfit', 'ledger', 'echoes', 'decrees']) ALOUD[k] = () => [];
   ALOUD.glyphs = s => (s.over ? s.plan.rounds.map(r => [r.w, 'guide']) : [[s.r().w, 'guide']]);
+  ALOUD.mirrors = s => (s.over ? s.plan.rounds.map(r => [r.pair, 'guide']) : [[s.r().w, 'guide']]);
+  ALOUD.drums = s => (s.over ? s.plan.rounds : [s.r()]).map(r => [r.w, 'guide']);
+  ALOUD.altar = s => (s.over ? s.plan.rounds : [s.r()]).map(r => [r.say, 'guide']);
+  ALOUD.twins = s => (s.over ? s.plan.rounds : [s.r()]).map(r => [r.full, 'guide']);
   ALOUD.heralds = s => (s.over ? s.plan.rounds : [s.r()]).map(r => [r.say]);
   ALOUD.rhymes = s => (s.over ? s.plan.rounds.map(r => [r.pair, 'guide']) : [[s.r().w, 'guide']]);
 
@@ -1084,7 +1149,7 @@ const RelicPuzzles = (() => {
     if (ALOUD[s.type] && !REPLAY[s.type]) e.say.style.display = 'none';   // reading and writing chambers
     s.draw = () => {
       const list = s.shown();
-      e.lines.className = 'rl-pz-lines' + (list.length > 3 ? ' is-long' : '') + (s.over && RECAP[s.type] ? ' is-recap' : '') + (s.over && (V4[s.type] || V5[s.type]) ? ' is-roll' : '');
+      e.lines.className = 'rl-pz-lines' + (list.length > 3 ? ' is-long' : '') + (s.over && RECAP[s.type] ? ' is-recap' : '') + (s.over && (V4[s.type] || V5[s.type] || V6[s.type]) ? ' is-roll' : '');
       e.lines.replaceChildren(...list.map((l, i) => {
         const hide = !s.textOn && !s.over;
         const li = h('li', 'rl-pz-line' + (l.tag ? ' is-tag' : list.length > 2 && !(s.type === 'masks' && !i) ? ' is-many' : '') + (l.main ? ' is-main' : '') + (hide || l.ghost ? ' is-ghost' : '') + (l.cls ? ' ' + l.cls : ''), l.tag ? h('b', '', l.tag) : null, hide ? (i ? 'Then answer the question.' : 'Listen to the story…') : l.en, (s.zhOn || (s.over && (list.length < 3 || ALL_ZH[s.type] || !s.stars))) && l.zh ? h('small', '', l.zh) : null, l.sub ? h('small', '', l.sub) : null);
@@ -1304,6 +1369,40 @@ const RelicPuzzles = (() => {
       // everything a view has to hold: the plaques, and what stands behind them up to `top` at depth `z`
       frame: (top, z) => (port ? [...box(-2.35, 2.35, 0, h1, 1.45), ...box(-1.7, 1.7, 0, top, z)] : [...box(-5.55, 5.55, 0, 1.4, 1.5), ...box(-1.9, 1.9, 0, top, z)]),
     };
+  }
+
+  /* A row of answers that is dealt anew every round. q = { name, make(text), place(i, n), box: [w, h, d], dy, tap }. */
+  function deck(s, q) {
+    let L = [];
+    const drop = v => { s.kit.offPick(v.o); return s.w(s.kit.tween(v.o, { 'position.y': v.o.position.y - 4.6 }, 620, 'in')).then(() => { v.o.visible = false; }); };
+    return {
+      all: () => L, outs: () => L.map(v => v.out), drop,
+      lay(texts, wait) {
+        L.forEach((_, i) => { delete s.at[q.name + ':' + i]; });
+        L = texts.map((t, i) => {
+          const o = q.make(t), v = { o, u: o.userData, t, out: false }, [x, y, z, ry] = q.place(i, texts.length); s.add(o, x, y, z, ry); s.rise(o, wait + i * 120, -4.4, 900);
+          touchBox(s, o, ...q.box); hover(o, 1.8, () => (v.out ? .25 : 1)); s.center(q.name + ':' + i, o, q.dy); s.kit.onPick(o, () => { if (s.live && !s.busy && !v.out) q.tap(i, v); }); return v;
+        });
+      },
+      only(i) { L.forEach((v, j) => { if (j !== i && !v.out) v.u.glow(.25, 300); }); },
+      clear() { s.sfx('stone_sink', { vol: .5 }); L.forEach(v => { if (v.o.visible) drop(v); }); return s.wait(680); },
+    };
+  }
+  const solved = (s, door, tip) => { door.userData.gem(s.row, 1); s.told = true; s.draw(); s.reframe(500); s.tip(tip, 'good', 9000); };
+  // on to the next round, or to the end after the third. `set` changes what stands behind the answers
+  async function onward(s, D, texts, set) {
+    if (s.row === s.plan.rounds.length - 1) { s.solve(); return; }
+    await D.clear(); s.row++; s.told = false; if (set) set(s.r()); D.lay(texts(s.r()), 0); s.tip(''); s.draw(); s.reframe(500); await s.wait(1200); s.busy = false; s.recite(false);
+  }
+  const fires = (s, x, z, k) => { for (const q of [-1, 1]) s.rise(s.add(s.kit.prop.brazier({ s: k }), q * x, 0, z), 100, -1.8); };
+  const plinth = (s, w, d, y, z) => { if (y > .05) s.rise(s.add(s.kit.prop.tile({ w, d, h: y }), 0, 0, z), 40, -4); };
+  // The shafts of light wash the lettering out, so it is drawn after them, over a soft patch in the colour of its ground.
+  function legible(s, u, rgb, a) {
+    const f = u.face, T = s.T; if (!f) return; f.renderOrder = 8; f.geometry.computeBoundingBox(); const b = f.geometry.boundingBox, w = b.max.x - b.min.x, h = b.max.y - b.min.y;
+    const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d', { willReadFrequently: true }), d = x.createImageData(128, 64), q = rgb.split(',').map(Number), soft = t => { t = clamp((1 - Math.abs(t)) / .3, 0, 1); return t * t * (3 - 2 * t); };
+    for (let i = 0; i < 128 * 64; i++) { d.data[i * 4] = q[0]; d.data[i * 4 + 1] = q[1]; d.data[i * 4 + 2] = q[2]; d.data[i * 4 + 3] = 255 * a * soft((i % 128) / 63.5 - 1) * soft((i >> 7) / 31.5 - 1); } x.putImageData(d, 0, 0);
+    const tex = new T.CanvasTexture(c), g = new T.PlaneGeometry(w * 1.04, h * 1.04), m = new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), o = new T.Mesh(g, m);
+    tex.colorSpace = T.SRGBColorSpace; o.renderOrder = 7; o.raycast = () => {}; o.userData.shared = true; o.position.copy(f.position); o.position.z -= .008; s.owned.push(tex, g, m); f.parent.add(o);
   }
 
   const BUILD = {
@@ -2723,6 +2822,200 @@ const RelicPuzzles = (() => {
           const r = p.rounds[s.row]; if (!ok) { r.mark.forEach(j => u.mark(j, -1, 'ok')); await P.reveal(r.says.indexOf(r.a)); }
           for (let i = 0; i < 2; i++) door.userData.gem(i, 1); u.glow(2, 300); s.sfx('board_ok'); s.burst([0, yB + u.faceY * k, zB + .8], s.pal.gold, 80, { speed: 2.4, spread: 2, life: 1.5 }); await s.wait(800);
           await clearAway(s, door, 8.5); await openDoor(s, door);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 對映之鏡
+    mirrors(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, yM = port ? 1.7 : .55, zM = port ? -2.2 : -2, k = port ? 1.05 : 1, w = port ? 2.05 : 2.4, gap = port ? 2.42 : 3.3, SIGN = { opp: '相反', syn: '相同' }, M = kit.prop.mirror({ text: p.rounds[0].w, label: SIGN[p.rounds[0].mode] }), u = M.userData, door = gemDoor(s, -4.3, 3);
+      plinth(s, 4.2, 1.8, yM, zM); s.add(M, 0, yM, zM); M.scale.setScalar(k); s.rise(M, 120, -6.5, 1400); fires(s, port ? 2.7 : 4.4, -2.2, port ? .7 : 1);
+      legible(s, u, '6,10,20', .6);
+      hover(M, 1.5); s.center('mirror', M, 2.1 * k); kit.onPick(M, () => { if (s.live && !s.busy) s.recite(false); });
+      const D = deck(s, { name: 'shard', make: t => kit.prop.shard({ text: t, w }), place: i => [(i - 1) * gap, 0, 1.3 + Math.abs(i - 1) * .12], box: [w, 2.2, .7], dy: 1.25, tap }); D.lay(p.rounds[0].says, 500);
+      async function tap(i, v) {
+        s.busy = true; s.hush(); const r = s.r(); v.u.glow(2, 120);
+        if (v.t === r.a) {
+          v.u.set('ok', 200); s.sfx('mirror_ok', { pitch: s.row * 2 }); s.w(u.flash('ok', 1100)); D.only(i); s.burst(v.u.center(), s.pal.glow, 50, { speed: 2 }); solved(s, door, r.mode === 'opp' ? '正好相反，聽聽這一對。' : '意思相同，聽聽這一對。');
+          await hear(s, r.pair, 2300); const was = r.mode; await onward(s, D, m => m.says, m => { u.setText(m.w, SIGN[m.mode]); }); if (S === s && !s.over && s.r().mode !== was) s.tip(s.r().mode === 'opp' ? '注意，這一題改找意思「相反」的字。' : '注意，這一題改找意思「相同」的字。', 'warn', 7000); return;
+        }
+        v.out = true; v.u.set('bad', 100); s.sfx('mirror_wrong'); s.w(u.flash('bad', 800)); await s.wait(320); s.sfx('shard_break'); kit.offPick(v.o); await s.w(v.u.shatter(800)); v.o.visible = false;
+        await s.slip(r.mode === 'opp' ? `「${v.t}」不是「${r.w}」的相反詞。` : `「${v.t}」和「${r.w}」意思不同。`);
+      }
+      const hw = gap + w / 2, top = yM + 4.1 * k;
+      return {
+        view: { dir: [0, port ? .12 : .08, 1], look: [0, 2.4, 0], fov: 38, pts: [...box(-hw, hw, .3, 2.1, 1.5), ...box(-1.6, 1.6, yM, top, zM)] },
+        est: { dir: [.5, .06, 1], look: [0, yM + 2.3, zM], fov: 38, pts: box(-1.8, 1.8, yM + .3, top, zM) },
+        state: () => ({ want: s.r().says.indexOf(s.r().a), out: D.outs() }),
+        async finale(ok) {
+          if (!ok) { const v = D.all().find(q => q.t === s.r().a); v.u.set('ok', 200); v.u.glow(2.2, 200); s.w(u.flash('ok', 1200)); s.sfx('mirror_ok'); await s.wait(1500); }
+          for (let i = 0; i < 3; i++) door.userData.gem(i, 1); s.w(u.flash('ok', 900)); s.burst([0, yM + 2.2, zM + .8], s.pal.glow, 100, { speed: 2.6, up: 1, life: 1.6 }); await s.wait(900);
+          await clearAway(s, door, 8); await openDoor(s, door);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 方位祭壇
+    altar(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, V = s.T.Vector3, zA = -.5, k = port ? 1 : 1.12, A = {}, door = gemDoor(s, -4.6, 3), HOME = new V(0, .05, 3.05), G = kit.prop.gem({}), g = G.userData; let cur = null, left = [], held = false, picked = false, over = null;
+      for (const r of p.rounds) if (!A[r.scene]) { const a = A[r.scene] = kit.prop.altar({ scene: r.scene }); s.add(a, 0, 0, zA); a.scale.setScalar(k); a.visible = false; kit.onPick(a, (_, e) => tapAt(e)); s.objs.push(...a.userData.ids.map(id => { const m = a.userData.spot(id); kit.onPick(m, (_h, e) => tapAt(e)); return m; })); }
+      s.rise(s.add(kit.prop.tile({ w: 6.2 * k, d: .4, h: 2.7 }), 0, 0, zA - 2.4 * k), 60, -4);   // a wall of its own, so that nothing of the room is taken for a landmark
+      s.add(G, HOME.x, HOME.y, HOME.z); g.home = HOME.clone(); s.rise(G, 900, -2.6, 900); touchBox(s, G, 1.15, 1.3, .8); s.center('gem', G, .5); hover(G, 1.8, () => (picked ? 1.8 : 1)); if (!port) fires(s, 5, -1.6, 1);
+      const xy = e => { const q = s.o.hostEl.getBoundingClientRect(); return { x: e.clientX - q.left, y: e.clientY - q.top, w: q.width, h: q.height }; }, U = () => cur.userData, local = id => kit.stage.worldToLocal(U().spot(id).userData.world());
+      const ghost = v => kit.toScreen(v.clone().add(new V(0, .5 * k, 0)));
+      // the tap belongs to the place it is nearest to on the screen, whatever the finger strikes first
+      function under(m) { let best = null, bd = Math.max(44, m.h * .07); for (const id of left) { const q = ghost(U().spot(id).userData.world()), d = Math.hypot(q.x - m.x, q.y - m.y); if (d < bd) { bd = d; best = id; } } return best; }
+      function choose(v) { picked = v; g.set(v ? 'hover' : 'idle', 140); g.glow(v ? 1.8 : 1, 140); if (v) s.tip('再點你要放的位置。', '', 5000); }
+      function tapAt(e) { if (!s.live || s.busy || held) return; const id = under(xy(e)); if (!id) return; if (!picked) { s.sfx('ui_tap'); s.tip('先點寶石，再點位置。', '', 4000); s.burst([HOME.x, .7, HOME.z], s.pal.glow, 16, { speed: 1 }); return; } put(id); }
+      kit.onPick(G, (_, e) => {
+        if (!s.live || s.busy) return; if (picked) { const m = xy(e), id = under(m), q = ghost(G.position); if (id) { const t = ghost(U().spot(id).userData.world()); if (Math.hypot(t.x - m.x, t.y - m.y) < Math.hypot(q.x - m.x, q.y - m.y)) { put(id); return; } } }
+        s.sfx('ui_tap'); choose(!picked);
+      });
+      const light = id => { if (over === id) return; if (over && U().spot(over)) U().spot(over).userData.set('idle', 120); over = id; if (id) U().spot(id).userData.set('hover', 120); };
+      { // the gem hangs from the finger in an upright plane in front of everything
+        const ray = new s.T.Raycaster(), cv = new s.T.Vector2(), pl = new s.T.Plane(new V(0, 0, 1), -2.3), v = new V(); let from = null;
+        kit.onDrag(G, {
+          raw: 1, start: () => { from = null; held = false; },
+          move: (_, e) => {
+            if (!e) return; if (!s.live || s.busy) { from = null; held = false; return; } const m = xy(e); if (!from) { from = m; return; }
+            if (!held) { if (Math.hypot(m.x - from.x, m.y - from.y) < 9) return; held = true; choose(false); g.set('hover', 120); s.sfx('ui_tap'); }
+            ray.setFromCamera(cv.set(m.x / m.w * 2 - 1, 1 - m.y / m.h * 2), kit.camera); if (!ray.ray.intersectPlane(pl, v)) return; kit.stage.worldToLocal(v); kit.tween(G, { 'position.x': clamp(v.x, -5, 5), 'position.y': clamp(v.y - .5, 0, 6), 'position.z': 2.3 }, 0); G.updateMatrixWorld(true); light(U().near(G.getWorldPosition(new V())));
+          },
+          end: () => { if (!held) return; held = false; if (S !== s || !s.live || s.busy) return; G.updateMatrixWorld(true); const id = U().near(G.getWorldPosition(new V())); light(null); if (id) put(id); else { g.set('idle', 120); s.w(g.goHome(380)); } },
+        });
+      }
+      function stand(r, wait) { // the scene of this round comes up, with its four places
+        for (const n in s.at) if (/^spot:/.test(n)) delete s.at[n];
+        const a = A[r.scene], fresh = a !== cur; cur = a; left = r.spots.slice(); a.visible = true; U().show(left); U().ids.forEach(id => { const m = U().spot(id); m.userData.take(false); m.userData.set('idle', 0); s.center('spot:' + id, m, .5 * k); }); a.position.y = 0; if (fresh) s.rise(a, wait, -4, 1200);
+      }
+      stand(p.rounds[0], 100);
+      async function put(id) {
+        s.busy = true; s.hush(); choose(false); const r = s.r(), m = U().spot(id).userData, ok = id === r.a; m.set('hover', 100); await s.w(g.moveTo(local(id), 420));
+        if (ok) {
+          m.take(true); s.sfx('gem_place', { pitch: s.row * 2 }); m.set('ok', 160); s.w(g.land(600)); left.forEach(q => { if (q !== id) U().spot(q).userData.set('dim', 300); }); s.burst(m.world().add(new V(0, .6, 0)), s.pal.glow, 50, { speed: 2 }); s.sfx('rune_right', { pitch: s.row * 3 }); solved(s, door, '放對位置了。'); await s.wait(2300);
+          if (s.row === 2) { s.solve(); return; }
+          s.w(g.goHome(500)); m.take(false); s.row++; s.told = false; const q = s.r(), old = cur; if (A[q.scene] !== old) { s.sfx('stone_slide', { vol: .5 }); await s.w(kit.tween(old, { 'position.y': -4.4 }, 650, 'in')); old.visible = false; } stand(q, 0); s.tip(''); s.draw(); s.reframe(500); await s.wait(1250); s.busy = false; s.recite(false); return;
+        }
+        m.set('bad', 100); s.sfx('gem_wrong'); await s.w(g.land(500, 'bad')); await s.wait(150); left = left.filter(q => q !== id); m.set('idle', 0); U().show(left); s.w(g.goHome(480)); await s.slip('不是那裡。再聽一次，看看寶石該放哪個位置。');
+      }
+      const top = port ? 3.05 : 3.2;
+      return {
+        view: { dir: [0, port ? .42 : .36, 1], look: [0, 1.2, 0], fov: 38, pts: [...box(-2.75 * k, 2.75 * k, .1, .9, zA + .05), ...box(-1.3, 1.3, 1, top * k, zA - .9), ...box(-.6, .6, 0, 1, HOME.z + .3)] },
+        est: { dir: [.55, .3, 1], look: [0, 1, zA], fov: 38, pts: box(-2.8, 2.8, .2, 2.6, zA) },
+        state: () => ({ want: s.r().a, spots: left.slice(), scene: s.r().scene, picked, gem: G.position.toArray().map(q => +q.toFixed(2)) }),
+        async finale(ok) {
+          if (!ok) { const r = s.r(), m = U().spot(r.a).userData; await s.wait(400); await s.w(g.moveTo(local(r.a), 700)); m.take(true); m.set('ok', 200); s.sfx('gem_place'); await s.w(g.land(600)); await s.wait(900); }
+          for (let i = 0; i < 3; i++) door.userData.gem(i, 1); g.glow(2.4, 300); s.burst(G.getWorldPosition(new V()).add(new V(0, .6, 0)), s.pal.gold, 90, { speed: 2.4, up: 2, life: 1.6 }); await s.wait(800);
+          for (const n in A) A[n].userData.show([]); await clearAway(s, door, 6); await openDoor(s, door);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 回聲之谷
+    echoes(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, yC = port ? 1.35 : .5, zC = port ? -2.5 : -2.3, k = port ? 1.02 : 1.08, C = kit.prop.cliff({ text: p.rounds[0].s, w: port ? 4.9 : 6.2, h: port ? 2.2 : 2.1 }), u = C.userData, w = port ? 2.22 : 2.7, gap = port ? 2.55 : 3.5, door = gemDoor(s, -4.6, 3);
+      plinth(s, port ? 6.4 : 7.8, 1.9, yC, zC); s.add(C, 0, yC, zC); C.scale.setScalar(k); s.rise(C, 120, -7, 1500); if (!port) fires(s, 5.2, -1.8, 1); legible(s, u, '232,208,150', .72); s.center('cliff', C, 1.95 * k);
+      const D = deck(s, { name: 'stone', make: t => kit.prop.echoStone({ text: t, w }), place: i => [(i - 1) * gap, 0, 1.3 + Math.abs(i - 1) * .15], box: [w + .1, 1.7, 1], dy: .92, tap }); D.lay(p.rounds[0].says, 550);
+      async function tap(i, v) {
+        s.busy = true; s.hush(); const r = s.r(); s.sfx('echo_ring', { pitch: i * 2 }); s.w(v.u.ring(900)); await s.wait(380);
+        if (v.t === r.a) {
+          v.u.set('ok', 200); D.only(i); s.sfx('echo_ok', { pitch: s.row * 2 }); s.w(u.ring(1200)); await s.w(u.carve(r.a, 700)); u.set('ok', 250); solved(s, door, r.why); await hear(s, r.full, 2800); await onward(s, D, m => m.says, m => { u.set('idle', 250); u.setText(m.s); }); return;
+        }
+        v.out = true; v.u.set('bad', 120); s.sfx('echo_wrong'); v.u.shake(); await s.wait(500); kit.offPick(v.o); s.w(v.u.sink(800)); await s.slip(`「${v.t}?」接不上前面那句話。`);
+      }
+      const hw = gap + w / 2 + .1, cw = (port ? 3 : 3.7) * k;
+      return {
+        view: { dir: [0, port ? .14 : .08, 1], look: [0, 2, 0], fov: 38, pts: [...box(-hw, hw, 0, 1.6, 1.7), ...box(-cw, cw, yC, yC + 3.5 * k, zC)] },
+        est: { dir: [-.45, .05, 1], look: [0, yC + 2 * k, zC], fov: 38, pts: box(-cw, cw, yC + .5, yC + 3.6 * k, zC) },
+        state: () => ({ want: s.r().says.indexOf(s.r().a), out: D.outs() }),
+        async finale(ok) {
+          if (!ok) { const r = s.r(), v = D.all().find(q => q.t === r.a); v.u.set('ok', 200); s.sfx('echo_ring'); s.w(v.u.ring(900)); await s.w(u.carve(r.a, 700)); u.set('ok', 250); await s.wait(1200); }
+          for (let i = 0; i < 3; i++) door.userData.gem(i, 1); s.w(u.ring(1300)); s.sfx('echo_ok'); kit.shake(.25); s.burst([0, yC + 2, zC + 1], s.pal.glow, 100, { speed: 2.6, spread: 2, life: 1.6 }); await s.wait(900);
+          await clearAway(s, door, 8); await openDoor(s, door);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 重音之鼓
+    drums(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, n = p.rounds[0].says.length, yG = port ? 2.7 : 3, zG = port ? -2.6 : -2.6, k = port ? 1 : 1.05, wOf = m => (port ? Math.min(2.1, 7.5 / m - .12) : 2.2), gapOf = m => wOf(m) + (port ? (m > 3 ? .1 : .3) : .55), G = kit.prop.gong({}), u = G.userData, door = gemDoor(s, -4.8, 3); let beat = 0;
+      plinth(s, 4.6, 1.8, yG, zG); s.add(G, 0, yG, zG); G.scale.setScalar(k); s.rise(G, 120, -6.5, 1400); fires(s, port ? 2.8 : 4.3, -2, port ? .7 : 1);
+      hover(G, 1.6); s.center('gong', G, 1.57 * k); kit.onPick(G, () => { if (s.live && !s.busy) s.recite(false); });
+      s.onVoice = voice => { if (voice === 'guide') { s.sfx('gong_strike', { vol: .35 }); s.w(u.strike(1200)); } };
+      const D = deck(s, { name: 'drum', make: t => kit.prop.drum({ text: t, w: wOf(n) }), place: (i, m) => [(i - (m - 1) / 2) * gapOf(m), 0, 1.1 + Math.abs(i - (m - 1) / 2) * .12], box: [wOf(n), 2.5 * wOf(n) / 1.8, 1.1], dy: 1.3, tap }); D.lay(p.rounds[0].says, 500);
+      // the hint lets the drums play the rhythm of the word, twice, without a sound
+      async function pulse(times) { const id = ++beat, row = s.row, same = () => S === s && id === beat && s.row === row && !s.busy; for (let q = 0; q < times; q++) { const L = D.all(); for (let i = 0; i < L.length; i++) { if (!same()) return; s.w(L[i].u.beat(i === s.r().a)); await s.wait(i === s.r().a ? 620 : 380); } await s.wait(700); } }
+      s.hintStone = () => pulse(2);
+      async function tap(i, v) {
+        beat++; s.busy = true; s.hush(); const r = s.r();
+        if (i === r.a) {
+          s.sfx('drum_strong', { pitch: s.row }); s.w(v.u.beat(true)); v.u.set('ok', 200); D.only(i); s.sfx('rune_right', { pitch: s.row * 3 }); solved(s, door, `重音在「${r.says[i]}」。再聽一次。`); await s.wait(650); await hear(s, r.w, 1900); await onward(s, D, m => m.says); if (S === s && !s.over && s.zhOn) pulse(1); return;
+        }
+        v.out = true; s.sfx('drum_hit'); s.w(v.u.beat(false)); v.u.set('bad', 120); v.u.shake(); await s.wait(600); calm(s, v.o, 400); kit.offPick(v.o); s.offs.push(kit.later(450, () => { if (S === s && v.out && !s.over) v.u.glow(.25, 300); })); await s.slip(`「${r.says[i]}」這個音節唸得比較輕。點大鑼再聽一次。`);
+      }
+      const hw = (n - 1) / 2 * gapOf(n) + wOf(n) / 2, dh = 2.6 * wOf(n) / 1.8;
+      return {
+        view: { dir: [0, port ? .14 : .1, 1], look: [0, 2.2, 0], fov: 38, pts: [...box(-Math.max(hw, 2.6), Math.max(hw, 2.6), 0, dh, 1.4), ...box(-2, 2, yG, yG + 3.4 * k, zG)] },
+        est: { dir: [.45, .08, 1], look: [0, yG + 1.6, zG], fov: 38, pts: box(-2.1, 2.1, yG, yG + 3.4, zG) },
+        state: () => ({ want: s.r().a, out: D.outs() }),
+        async finale(ok) {
+          beat++; if (!ok) { const v = D.all()[s.r().a]; s.sfx('drum_strong'); s.w(v.u.beat(true)); v.u.set('ok', 200); await s.wait(1300); }
+          for (let i = 0; i < 3; i++) door.userData.gem(i, 1); s.sfx('gong_strike'); s.w(u.strike(1600)); s.burst([0, yG + 1.6, zG + .8], s.pal.gold, 100, { speed: 2.8, up: 1, life: 1.6 }); await s.wait(1000);
+          await clearAway(s, door, 8); await openDoor(s, door);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 律令石柱
+    decrees(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, yP = port ? 1.7 : .75, zP = port ? -2 : -2.2, N = kit.prop.parchment({ text: p.rounds[0].s, w: port ? 4.1 : 5.2, h: port ? 1.85 : 1.75 }), u = N.userData, w = port ? 2.4 : 2.8, gap = port ? 2.52 : 3.6, door = gemDoor(s, -4.4, 3);
+      plinth(s, port ? 5.2 : 6.6, 1.8, yP, zP); s.add(N, port ? -.12 : 0, yP, zP); legible(s, u, '232,208,150', .72); s.rise(N, 120, -6, 1400); fires(s, port ? 2.95 : 4.9, -2.3, port ? .7 : 1);
+      const D = deck(s, { name: 'pillar', make: t => kit.prop.pillar({ text: t, w }), place: i => [(i - 1) * gap, 0, 1.6 + Math.abs(i - 1) * .12], box: [w, 2.4, 1], dy: 1.02, tap }); D.lay(p.rounds[0].says, 550); s.offs.push(kit.later(600, () => s.sfx('pillar_rise', { vol: .6 })));
+      async function tap(i, v) {
+        s.busy = true; s.hush(); const r = s.r(); v.u.glow(2, 120); s.sfx('ui_tap'); await s.wait(160);
+        if (v.t === r.a) { v.u.set('ok', 200); v.u.glow(2.4, 300); D.only(i); s.sfx('pillar_rise', { pitch: s.row * 2 }); s.sfx('rune_right', { pitch: s.row * 3 }); u.stamp(r.a); u.set('ok', 260); s.burst([v.o.position.x, 2.3, v.o.position.z], s.pal.glow, 50, { speed: 2, up: 1.4 }); solved(s, door, r.why); await hear(s, r.full, 3000); await onward(s, D, m => m.says, m => { u.set('idle', 250); s.sfx('page_turn'); u.setText(m.s); s.sfx('pillar_rise', { vol: .5 }); }); return; }
+        v.out = true; kit.offPick(v.o); u.stamp(v.t); u.set('bad', 120); s.sfx('pillar_crack'); await s.w(v.u.crack(700)); await s.wait(250); u.stamp(''); calm(s, N, 400); s.w(v.u.sink(700)); await s.slip(`用「${v.t}」和這個情況不合。`);
+      }
+      const hw = gap + w / 2 + (port ? 0 : .3);
+      return {
+        view: { dir: [0, port ? .22 : .16, 1], look: [0, 1.9, 0], fov: 38, pts: [...box(-hw, hw, 0, 2.2, 1.9), ...box(port ? -2.5 : -3.1, port ? 2.75 : 3.2, yP + 1, yP + 2.9, zP)] },
+        est: { dir: [.45, .16, 1], look: [0, yP + 1.9, zP], fov: 38, pts: box(-2.7, 2.7, yP + .7, yP + 2.9, zP) },
+        state: () => ({ want: s.r().says.indexOf(s.r().a), out: D.outs() }),
+        async finale(ok) {
+          if (!ok) { const r = s.r(), v = D.all().find(q => q.t === r.a); v.u.set('ok', 200); v.u.glow(2.4, 300); u.stamp(r.a); u.set('ok', 260); s.sfx('pillar_rise'); await s.wait(1700); }
+          for (let i = 0; i < 3; i++) door.userData.gem(i, 1); u.glow(2.2, 300); kit.shake(.25); s.burst([0, yP + 2, zP + .8], s.pal.gold, 90, { speed: 2.4, up: 1.8, life: 1.6 }); await s.wait(900);
+          await clearAway(s, door, 8); await openDoor(s, door);
+        },
+      };
+    },
+
+    // ------------------------------------------------------------ 雙生之井
+    twins(s) {
+      sessionVerbs(s);
+      const { kit, plan: p, port } = s, yP = port ? 3 : 1.9, zP = port ? -2.4 : -2.6, N = kit.prop.parchment({ text: p.rounds[0].s, w: port ? 4.1 : 5, h: 1.8 }), u = N.userData, W = kit.prop.well({}), zW = m => (m > 2 ? (port ? -.3 : -.4) : .5), w = port ? 2.2 : 2.4, door = gemDoor(s, -4.6, 3);
+      plinth(s, port ? 5.2 : 6.4, 1.8, yP, zP); s.add(N, port ? -.12 : 0, yP, zP); legible(s, u, '232,208,150', .72); s.rise(N, 120, -6.5, 1400); { const t = kit.prop.tile({ w: 3.7, d: 2.9, h: .75 }); t.position.y = -.75; W.add(t); s.add(W, 0, .75, zW(p.rounds[0].says.length)); s.rise(W, 220, -3.4, 1200); } if (!port) fires(s, 4.8, -2.2, 1);
+      hover(W, 1.5); s.center('well', W, 1.1); kit.onPick(W, () => { if (s.live && !s.busy) s.recite(false); });
+      const D = deck(s, { name: 'bucket', make: t => kit.prop.bucket({ text: t, w }), place: (i, m) => (m > 2 ? [(i - 1) * (port ? 2.45 : 3.1), 0, 2 + Math.abs(i - 1) * (port ? 0 : -.2)] : [(i - .5) * (port ? 4.9 : 6), 0, port ? 1.7 : 1.3]), box: [w, 1.9, 1.2], dy: .66, tap }); D.lay(p.rounds[0].says, 550);
+      s.onVoice = voice => { if (voice === 'guide' && !s.told) s.w(W.userData.splash('ok', 1100)); };
+      async function tap(i, v) {
+        s.busy = true; s.hush(); const r = s.r(); v.u.glow(1.9, 120);
+        if (v.t === r.a) { D.only(i); s.told = true; u.stamp(r.a); u.set('ok', 260); s.sfx('well_drop'); await s.w(v.u.lower(W, 1500)); s.sfx('well_ok', { pitch: s.row * 2 }); s.burst([0, 2.1, W.position.z], s.pal.glow, 50, { speed: 1.8, up: 2 }); await s.w(v.u.raise(1100)); v.u.set('ok', 200); solved(s, door, '拼對了，聽聽整句話。'); await hear(s, r.full, 2600); await onward(s, D, m => m.says, m => { u.set('idle', 250); s.sfx('page_turn'); u.setText(m.s); s.w(kit.tween(W, { 'position.z': zW(m.says.length) }, 600, 'inOut')); }); return; }
+        v.out = true; kit.offPick(v.o); u.stamp(v.t); u.set('bad', 120); s.sfx('well_wrong'); await s.w(v.u.spill(1000)); u.stamp(''); calm(s, N, 400); D.drop(v); await s.slip(`聲音一樣，但「${v.t}」不是這句話要的意思。`);
+      }
+      const hw = port ? 3.6 : 4.3;
+      return {
+        view: { dir: [0, port ? .24 : .18, 1], look: [0, 1.9, 0], fov: 38, pts: [...box(-hw, hw, 0, 1.8, 2.1), ...box(port ? -2.5 : -3, port ? 2.75 : 3.1, yP + 1, yP + 2.9, zP)] },
+        est: { dir: [-.45, .3, 1], look: [0, 1.2, 0], fov: 38, pts: box(-2.3, 2.3, 0, 2.4, 0) },
+        state: () => ({ want: s.r().says.indexOf(s.r().a), out: D.outs() }),
+        async finale(ok) {
+          if (!ok) { const r = s.r(), v = D.all().find(q => q.t === r.a); u.stamp(r.a); u.set('ok', 260); s.sfx('well_drop'); await s.w(v.u.lower(W, 1300)); s.sfx('well_ok'); await s.w(v.u.raise(1000)); v.u.set('ok', 200); await s.wait(900); }
+          for (let i = 0; i < 3; i++) door.userData.gem(i, 1); s.w(W.userData.splash('ok', 1200)); s.burst([0, 2.1, W.position.z], s.pal.glow, 110, { speed: 2.2, up: 3, life: 1.7 }); await s.wait(900);
+          await clearAway(s, door, 8); await openDoor(s, door);
         },
       };
     },
