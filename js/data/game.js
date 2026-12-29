@@ -105,6 +105,7 @@ const ACHIEVEMENTS = [
   { id: 'relic_clear9', name: '九境之主', desc: '在秘境遠征擊敗全部九位守護者', icon: '👑', pts: 80, condition: s => (s.relicRegions || 0) >= 9 },
   { id: 'relic_clear12', name: '十二境傳說', desc: '在秘境遠征擊敗全部十二位守護者', icon: '🦁', pts: 100, condition: s => (s.relicRegions || 0) >= 12 },
   { id: 'relic_clear15', name: '十五境神話', desc: '在秘境遠征擊敗全部十五位守護者', icon: '🔱', pts: 120, condition: s => (s.relicRegions || 0) >= 15 },
+  { id: 'relic_clear18', name: '星穹傳說', desc: '在秘境遠征擊敗全部十八位守護者', icon: '🌌', pts: 150, condition: s => (s.relicRegions || 0) >= 18 },
   { id: 'relic_heat3', name: '深層遠征', desc: '在秘境遠征通過試煉等級 3', icon: '🔥', pts: 40, condition: s => (s.relicHeat || 0) >= 3 },
   { id: 'relic_master30', name: '爐火純青', desc: '在秘境遠征精通 30 張搭配詞卡', icon: '🌟', pts: 30, condition: s => (s.relicMastered || 0) >= 30 },
   // 生活服務 world — its own counters, so 餐飲 badges keep meaning what they say
