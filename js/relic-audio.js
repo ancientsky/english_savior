@@ -21,8 +21,10 @@ const RelicAudio = (() => {
     'page_turn letter_place letter_wrong word_done gate_open gate_rattle forge_pour forge_hammer forge_fail ' +
     'slab_slide slab_lock sign_swing sign_ok sign_wrong ' +
     'horn_call horn_ok thread_tie thread_snap loom_done seal_press seal_wrong bust_sink bust_wrong ' +
-    'shell_ring rhyme_ok rhyme_wrong board_flip board_ok board_wrong').split(' ');
-  const REGIONS = ['dunes', 'jungle', 'bazaar', 'peaks', 'aegean', 'fjord', 'kyoto', 'andes', 'raj', 'venice', 'rapa', 'savanna', 'steppe', 'celtic', 'abyss'];
+    'shell_ring rhyme_ok rhyme_wrong board_flip board_ok board_wrong ' +
+    'mirror_ok mirror_wrong shard_break gem_place gem_wrong echo_ring echo_ok echo_wrong drum_hit drum_strong ' +
+    'gong_strike pillar_rise pillar_crack well_drop well_ok well_wrong').split(' ');
+  const REGIONS = ['dunes', 'jungle', 'bazaar', 'peaks', 'aegean', 'fjord', 'kyoto', 'andes', 'raj', 'venice', 'rapa', 'savanna', 'steppe', 'celtic', 'abyss', 'delta', 'canyon', 'astral'];
   const VOICES = {
     guide: { pitch: 1.0, rate: 0.92 },
     keeper: { pitch: 0.82, rate: 0.86 },
@@ -626,6 +628,42 @@ const RelicAudio = (() => {
     tone(g, t, { f, f2: f * 2.1, len: 0.09, a: 0.012, peak, rev: 0.4, pan });
   }
 
+  // bronze metallophone key: two beating partials and a hard mallet
+  function gamelan(g, t, m, peak, pan = 0) {
+    const f = hz(m);
+    [[1, 1], [1.006, 0.7], [2.76, 0.35], [5.4, 0.1]].forEach(([r, p], i) => tone(g, t, { f: f * r, len: i > 1 ? 0.35 : 1.1, a: 0.002, peak: peak * p, rev: 0.45, pan }));
+    noise(g, t, { filter: 'bandpass', ff: f * 3, q: 4, len: 0.02, peak: peak * 1.2, pan });
+  }
+
+  // steel string bent up into the note
+  function twang(g, t, m, peak, len = 1.2, pan = 0) {
+    const f = hz(m);
+    tone(g, t, { type: 'sawtooth', f: f * 0.92, f2: f, glide: 0.1, len, peak, filter: 'lowpass', ff: 4600, ff2: 600, q: 4, rev: 0.45, pan });
+    tone(g, t, { type: 'square', f: f * 0.92, f2: f, glide: 0.1, detune: 9, len: len * 0.6, peak: peak * 0.35, filter: 'bandpass', ff: 1500, q: 2, rev: 0.4, pan });
+    noise(g, t, { filter: 'bandpass', ff: 3000, q: 2, len: 0.015, peak: peak, pan });
+  }
+
+  function rattleShake(g, t, peak, pan = 0) {
+    for (let i = 0; i < 5; i++) noise(g, t + i * 0.032, { filter: 'bandpass', ff: 3800 + (i % 2) * 900, q: 3, len: 0.03, peak: peak * (1 - i * 0.14), pan });
+  }
+
+  // glass / celesta note
+  function celesta(g, t, m, peak, len = 1.6, pan = 0) {
+    const f = hz(m);
+    tone(g, t, { f, len, a: 0.003, peak, rev: 0.7, pan });
+    tone(g, t, { f: f * 1.003, len: len * 0.8, a: 0.02, peak: peak * 0.4, rev: 0.7, pan: -pan });
+    tone(g, t, { f: f * 4, len: 0.25, a: 0.002, peak: peak * 0.16, rev: 0.5, pan });
+  }
+
+  // a call thrown back by the rock, quieter each time
+  function echoed(g, t, f, peak, pan = 0, gap = 0.24, n = 4) {
+    for (let i = 0; i < n; i++) {
+      const p = peak * Math.pow(0.52, i), side = i ? (i % 2 ? 0.6 : -0.6) : pan;
+      tone(g, t + i * gap, { type: 'triangle', f, f2: f * 0.985, len: 0.2, a: 0.02, peak: p, rev: 0.6, pan: side });
+      tone(g, t + i * gap, { f: f * 2, len: 0.14, a: 0.02, peak: p * 0.25, rev: 0.6, pan: side });
+    }
+  }
+
   // ---------- SFX ----------
   const SFX_FN = {
     ui_tap(g, t) {
@@ -1210,6 +1248,85 @@ const RelicAudio = (() => {
     board_wrong(g, t) {
       [0, 0.24].forEach(d => [196, 208].forEach(f => tone(g, t + d, { type: 'square', f, len: 0.18, hold: 0.12, peak: 0.18, filter: 'bandpass', ff: 750, q: 0.7, rev: 0.2 })));
     },
+    mirror_ok(g, t) {
+      [76, 81, 85, 88].forEach((m, i) => celesta(g, t + i * 0.08, m, 0.22, 1.3, (i - 1.5) * 0.3));
+      noise(g, t, { filter: 'highpass', ff: 5000, len: 0.7, a: 0.3, peak: 0.08, rev: 0.6 });
+    },
+    mirror_wrong(g, t) {
+      knock(g, t, 480, 0.45, 0.4);
+      [466, 494].forEach(f => tone(g, t + 0.04, { type: 'triangle', f, f2: f * 0.8, len: 0.7, peak: 0.24, rev: 0.45 }));
+    },
+    shard_break(g, t) {
+      noise(g, t, { filter: 'highpass', ff: 2600, len: 0.14, peak: 0.6, rev: 0.4 });
+      noise(g, t, { filter: 'bandpass', ff: 1700, q: 1.2, len: 0.09, peak: 0.6, rev: 0.4 });
+      for (let i = 0; i < 12; i++) fm(g, t + 0.03 + i * 0.035 + Math.random() * 0.03, { f: 1500 + Math.random() * 2600, ratio: 2.76, index: 1.2, len: 0.18 + Math.random() * 0.25, peak: 0.13 - i * 0.007, rev: 0.55, pan: Math.random() * 1.4 - 0.7 });
+    },
+    gem_place(g, t) {
+      knock(g, t, 620, 0.35, 0.3);
+      celesta(g, t + 0.05, 83, 0.24, 1.1, -0.2);
+      celesta(g, t + 0.13, 90, 0.14, 0.9, 0.3);
+    },
+    gem_wrong(g, t) {
+      knock(g, t, 300, 0.45, 0.25);
+      knock(g, t + 0.12, 250, 0.3, 0.25);
+      tone(g, t + 0.1, { type: 'sawtooth', f: 370, f2: 220, len: 0.45, peak: 0.24, filter: 'bandpass', ff: 700, q: 1.2, rev: 0.3 });
+    },
+    echo_ring(g, t) {
+      echoed(g, t, 587.33, 0.36, 0);
+    },
+    echo_ok(g, t) {
+      echoed(g, t, 659.25, 0.38, -0.3, 0.3, 3);
+      echoed(g, t + 0.15, 987.77, 0.33, 0.3, 0.3, 3);
+    },
+    echo_wrong(g, t) {
+      echoed(g, t, 392, 0.42, -0.2, 0.28, 3);
+      echoed(g, t + 0.03, 277.18, 0.36, 0.2, 0.28, 3);
+    },
+    // unstressed syllable: a small, dry fingertip tap
+    drum_hit(g, t) {
+      tone(g, t, { f: 420, f2: 330, glide: 0.03, len: 0.11, a: 0.002, peak: 0.3, rev: 0.1 });
+      noise(g, t, { filter: 'bandpass', ff: 1400, q: 2, len: 0.03, peak: 0.35, rev: 0.1 });
+    },
+    // stressed syllable: the whole hand, deep, long and ringing
+    drum_strong(g, t) {
+      tone(g, t, { f: 200, f2: 105, glide: 0.09, len: 0.7, a: 0.002, peak: 0.42, rev: 0.4 });
+      tone(g, t, { type: 'triangle', f: 520, f2: 330, glide: 0.08, len: 0.6, a: 0.002, peak: 0.5, rev: 0.4 });
+      tone(g, t, { f: 840, f2: 560, glide: 0.07, len: 0.3, a: 0.002, peak: 0.2, rev: 0.35 });
+      noise(g, t, { filter: 'bandpass', ff: 700, q: 0.8, len: 0.22, peak: 1, rev: 0.45 });
+      noise(g, t, { filter: 'bandpass', ff: 2200, q: 1.2, len: 0.07, peak: 0.65, rev: 0.3 });
+      thump(g, t, 75, 0.22, 0.45);
+    },
+    // short, so the word spoken 300 ms later stays clear
+    gong_strike(g, t) {
+      noise(g, t, { filter: 'bandpass', ff: 900, q: 0.8, len: 0.07, peak: 0.55, rev: 0.05 });
+      [[196, 0.27, 0.85], [198.6, 0.17, 0.8], [474, 0.26, 0.6], [523, 0.18, 0.55], [765, 0.15, 0.45], [1180, 0.09, 0.28]]
+        .forEach(([f, p, len]) => tone(g, t, { f, f2: f * 0.99, len, a: 0.006, peak: p, rev: 0.06 }));
+    },
+    pillar_rise(g, t) {
+      grind(g, t, 1.0, 0.38);
+      noise(g, t, { filter: 'bandpass', ff: 420, ff2: 1100, q: 1.3, len: 1.0, a: 0.15, hold: 0.55, peak: 0.6, rev: 0.3 });
+      knock(g, t + 1.0, 330, 0.5, 0.45);
+      tone(g, t + 1.02, { f: 659.25, len: 0.7, a: 0.03, peak: 0.12, rev: 0.6 });
+    },
+    pillar_crack(g, t) {
+      noise(g, t, { filter: 'bandpass', ff: 1900, q: 0.6, len: 0.2, peak: 1.1, rev: 0.4 });
+      knock(g, t + 0.05, 420, 0.4, 0.4);
+      for (let i = 0; i < 9; i++) noise(g, t + 0.1 + i * 0.055 + Math.random() * 0.03, { filter: 'bandpass', ff: 700 + Math.random() * 1700, q: 2.5, len: 0.09, peak: 0.8 - i * 0.06, rev: 0.35, pan: Math.random() - 0.5 });
+    },
+    well_drop(g, t) {
+      tone(g, t, { f: 1250, f2: 430, len: 0.55, a: 0.04, peak: 0.2, rev: 0.6 });
+      splash(g, t + 0.55, 0.42);
+      tone(g, t + 0.6, { f: 260, f2: 520, len: 0.16, peak: 0.24, rev: 0.7 });
+    },
+    well_ok(g, t) {
+      splash(g, t, 0.18);
+      [72, 76, 79, 84].forEach((m, i) => celesta(g, t + 0.12 + i * 0.1, m, 0.2, 1.1, (i - 1.5) * 0.3));
+    },
+    well_wrong(g, t) {
+      knock(g, t, 280, 0.42, 0.6);
+      tone(g, t + 0.14, { f: 480, f2: 170, len: 0.4, a: 0.02, peak: 0.32, rev: 0.6 });
+      noise(g, t + 0.14, { filter: 'bandpass', ff: 600, ff2: 250, q: 2, len: 0.45, a: 0.05, peak: 0.3, rev: 0.6 });
+    },
   };
 
   let lastSfx = {};
@@ -1238,7 +1355,7 @@ const RelicAudio = (() => {
     lastSfx[name] = now;
     try {
       const g = makeGroup(r, opts.vol == null ? 1 : Math.max(0, Math.min(1, +opts.vol || 0)), +opts.pan || 0, +opts.pitch || 0);
-      if (name.startsWith('bell_')) {
+      if (name.startsWith('bell_') || name === 'gong_strike') {
         g.k = Math.pow(2, (+opts.pitch || 0) / 12); // tuned: no random detune
         bells.add({ g, at: now });
       }
@@ -1586,6 +1703,67 @@ const RelicAudio = (() => {
       .forEach(([b, ch]) => at(t0 + b * beat, (g, x) => brassHit(g, x, ch, beat * 2.4, 0.03)));
   }
 
+  function regionDelta(at, t0, len) {
+    at(t0, (g, x) => {
+      choir(g, x, [48, 55, 62], len, 0.024, 1.8);
+      subSwell(g, x, len, 32.7, 0.2, 1.4);
+      noise(g, x, { filter: 'bandpass', ff: 500, ff2: 1100, q: 0.8, len, a: len * 0.3, hold: len * 0.4, peak: 0.1, rev: 0.4 });   // river
+    });
+    const beat = len / 16;
+    const keys = [72, 77, 79, 77, 74, 79, 82, 79];
+    for (let i = 0; i < 16; i++) {
+      at(t0 + i * beat, (g, x) => {
+        gamelan(g, x, keys[i % 8], 0.11, -0.3);
+        gamelan(g, x + beat / 2, keys[(i + 3) % 8] + (i >= 8 ? 12 : 0), 0.07, 0.35);
+        if (i % 4 === 0) bronze(g, x, 130.8, 0.07, 2.6, 1);
+        if (i % 2) noise(g, x, { filter: 'bandpass', ff: 700, q: 2.5, len: 0.3, a: 0.1, peak: 0.14, pan: i % 4 === 1 ? -0.5 : 0.5, rev: 0.3 });
+      });
+    }
+    [[0, 72, 2], [2, 74, 1], [3, 77, 3], [6, 79, 2], [8, 82, 3], [11, 79, 1], [12, 77, 2], [14, 84, 2.5]]
+      .forEach(([b, m, d]) => at(t0 + b * beat, (g, x) => fiddle(g, x, m, d * beat + 0.2, 0.075, 0.15)));
+  }
+
+  function regionCanyon(at, t0, len) {
+    at(t0, (g, x) => {
+      choir(g, x, [52, 59, 64], len, 0.022, 1.8);
+      subSwell(g, x, len, 41.2, 0.22, 1.4);
+      noise(g, x, { filter: 'bandpass', ff: 750, ff2: 1500, q: 1.8, len, a: len * 0.45, peak: 0.11, rev: 0.4 });   // dry wind
+    });
+    const beat = len / 16;
+    for (let i = 0; i < 16; i++) {
+      at(t0 + i * beat, (g, x) => {
+        twang(g, x, i % 4 < 2 ? 52 : 59, 0.15, 0.8, -0.3);
+        if (i % 2) twang(g, x + beat / 2, 64, 0.08, 0.5, 0.3);
+        if (i % 2 === 0) taiko(g, x, i % 8 ? 0.26 : 0.42, 70, 0.8);
+        if (i >= 8) [0, 0.5, 0.75].forEach((d, j) => knock(g, x + d * beat, j ? 480 : 370, j ? 0.09 : 0.16, 0.2, j ? 0.4 : -0.1));
+        if (i % 4 === 3) rattleShake(g, x, 0.18, 0.45);
+      });
+    }
+    [[0, 71, 1.5], [1.5, 74, 0.5], [2, 76, 3], [5, 74, 1], [6, 71, 2], [8, 76, 1.5], [9.5, 79, 0.5], [10, 83, 3], [13, 81, 1], [14, 76, 2.5]]
+      .forEach(([b, m, d]) => at(t0 + b * beat, (g, x) => flute(g, x, m, d * beat + 0.2, 0.14, 0.15, 0.9)));
+    at(t0 + len * 0.66, (g, x) => noise(g, x, { brown: true, filter: 'lowpass', ff: 700, ff2: 150, len: 2.4, a: 0.05, peak: 0.3, rev: 0.7 }));   // thunder
+  }
+
+  function regionAstral(at, t0, len) {
+    at(t0, (g, x) => {
+      choir(g, x, [53, 60, 69, 71], len, 0.028, 1.8);
+      choir(g, x + len * 0.5, [65, 72, 76, 83], len * 0.5, 0.026, 1.4);
+      subSwell(g, x, len, 43.65, 0.28, 1.4);
+    });
+    const beat = len / 16;
+    const arp = [65, 72, 76, 81, 83, 81, 76, 72];
+    for (let i = 0; i < 32; i++) {
+      at(t0 + i * beat / 2, (g, x) => celesta(g, x, arp[i % 8] + (i >= 16 ? 2 : 0), 0.05 + i * 0.0014, 0.9, i % 2 ? 0.6 : -0.6));
+    }
+    [[0, 81, 3], [3, 83, 1], [4, 84, 3], [8, 88, 3], [11, 90, 1], [12, 91, 4]].forEach(([b, m, d]) => at(t0 + b * beat, (g, x) => {
+      horn(g, x, m - 24, d * beat + 0.3, 0.05, -0.2);
+      bell(g, x, hz(m), 0.1, 2.4, 0.7, 0.3);
+    }));
+    for (let i = 8; i < 16; i++) at(t0 + i * beat, (g, x) => taiko(g, x, 0.18 + (i - 8) * 0.04, i % 4 === 3 ? 73 : 55, 0.8));
+    [[12, [67, 71, 74]], [14, [69, 73, 76]]].forEach(([b, ch]) => at(t0 + b * beat, (g, x) => brassHit(g, x, ch, beat * 2.4, 0.034)));
+    [5, 10.5].forEach((b, i) => at(t0 + b * beat, (g, x) => noise(g, x, { filter: 'bandpass', ff: 6000, ff2: 900, q: 6, len: 1.1, a: 0.1, peak: 0.2, rev: 0.7, pan: i ? 0.6 : -0.6 })));
+  }
+
   const CUES = {
     cue_opening: { len: 30, beats: { needle: 1.0, dunes: 3, jungle: 10.5, bazaar: 18, riser: 24.4, title: 26 }, build(at) {
       at(0, (g, x) => { subSwell(g, x, 3.1, 36.7, 0.55, 2.4); noise(g, x, { brown: true, filter: 'lowpass', ff: 200, ff2: 700, len: 3, a: 2.5, peak: 0.4, rev: 0.4 }); });
@@ -1625,6 +1803,9 @@ const RelicAudio = (() => {
     cue_region_steppe: { len: 14, beats: { name: 3.5, line1: 5, impact: 11 }, build(at) { regionCue(at, regionSteppe, [52, 59, 64, 71], 40); } },
     cue_region_celtic: { len: 14, beats: { name: 3.5, line1: 5, impact: 11 }, build(at) { regionCue(at, regionCeltic, [50, 57, 62, 69], 38); } },
     cue_region_abyss: { len: 14, beats: { name: 3.5, line1: 5, impact: 11 }, build(at) { regionCue(at, regionAbyss, [48, 55, 64, 66], 36); } },
+    cue_region_delta: { len: 14, beats: { name: 3.5, line1: 5, impact: 11 }, build(at) { regionCue(at, regionDelta, [48, 55, 62, 65], 36); } },
+    cue_region_canyon: { len: 14, beats: { name: 3.5, line1: 5, impact: 11 }, build(at) { regionCue(at, regionCanyon, [52, 59, 64, 71], 40); } },
+    cue_region_astral: { len: 14, beats: { name: 3.5, line1: 5, impact: 11 }, build(at) { regionCue(at, regionAstral, [53, 60, 69, 71], 41); } },
     cue_travel: { len: 1.6, short: true, beats: { impact: 0.75 }, build(at) {
       at(0, (g, x) => { whoosh(g, x, 1.3, 180, 3200, 0.55); whoosh(g, x + 0.1, 1.1, 700, 6000, 0.18, 0.5); subSwell(g, x, 1.4, 49, 0.4, 0.6); });
       at(0.75, (g, x) => { taiko(g, x, 0.55, 55, 0.8); noise(g, x, { filter: 'highpass', ff: 2500, len: 0.7, a: 0.1, peak: 0.12, rev: 0.5 }); });
@@ -2142,6 +2323,75 @@ const RelicAudio = (() => {
           knock(g, t, rnd(220, 340), 0.05, 0.9, rnd(-0.6, 0.6));
         } },
         { gap: [18, 32], play(g, t) { [1568, 1975.5].forEach((f, i) => tone(g, t + i * 0.4, { f, len: 2, a: 0.5, peak: 0.012, rev: 0.9, pan: i - 0.5 })); } },   // jellyfish light
+      ],
+    },
+  });
+
+  Object.assign(AMBIENCE, {
+    delta: {
+      beds(g, t) {
+        bed(g, t, { filter: 'bandpass', ff: 750, q: 1.4, gain: 0.2, am: [0.23, 0.75], sweep: [0.17, 300], rev: 0.25, pan: -0.3 });    // water on hulls
+        bed(g, t, { filter: 'bandpass', ff: 520, q: 3, gain: 0.12, am: [0.37, 0.65], sweep: [0.21, 140], rev: 0.5, pan: 0.45 });       // the market far off
+        bed(g, t, { brown: true, filter: 'lowpass', ff: 300, gain: 0.05, am: [0.08, 0.4] });
+      },
+      events: [
+        { gap: [0.5, 1.8], play(g, t) {   // lapping
+          noise(g, t, { filter: 'bandpass', ff: rnd(500, 1300), q: 2.5, len: rnd(0.2, 0.45), a: 0.09, peak: rnd(0.05, 0.12), rev: 0.3, pan: rnd(-0.6, 0.6) });
+        } },
+        { gap: [5, 10], play(g, t) {      // an oar
+          const pan = rnd(-0.7, 0.7);
+          knock(g, t, 360, 0.045, 0.4, pan);
+          noise(g, t + 0.1, { filter: 'bandpass', ff: 1500, ff2: 500, q: 1.2, len: 0.75, a: 0.25, peak: 0.11, rev: 0.35, pan });
+        } },
+        { gap: [3, 8], play(g, t) {       // birds at dawn
+          const pan = rnd(-0.8, 0.8), f = rnd(1900, 2900), n = 2 + Math.floor(Math.random() * 3);
+          for (let i = 0; i < n; i++) tone(g, t + i * 0.13, { f, f2: f * rnd(1.15, 1.45), len: 0.09, a: 0.015, peak: 0.035, rev: 0.6, pan });
+        } },
+        { gap: [14, 28], play(g, t) { [0, 0.45, 0.7].forEach((d, i) => gamelan(g, t + d, [79, 82, 77][i], 0.018, 0.5)); } },   // a vendor's chimes
+      ],
+    },
+    canyon: {
+      beds(g, t) {
+        bed(g, t, { filter: 'bandpass', ff: 620, q: 2.4, gain: 0.2, am: [0.09, 0.8], sweep: [0.07, 250], rev: 0.4, pan: -0.3 });      // wind through rock
+        bed(g, t, { filter: 'bandpass', ff: 1300, q: 5, gain: 0.07, am: [0.14, 0.9], sweep: [0.11, 420], rev: 0.4, pan: 0.35 });
+        bed(g, t, { filter: 'bandpass', ff: 3300, q: 7, gain: 0.02, am: [27, 0.95], pan: 0.6 });                                          // cicadas
+        bed(g, t, { brown: true, filter: 'lowpass', ff: 280, gain: 0.06, am: [0.06, 0.5] });
+      },
+      events: [
+        { gap: [6, 13], play(g, t) { rattleShake(g, t, rnd(0.03, 0.06), rnd(-0.7, 0.7)); rattleShake(g, t + 0.2, 0.04, 0.3); } },
+        { gap: [12, 24], play(g, t) {     // thunder far away
+          const pan = rnd(-0.6, 0.6);
+          noise(g, t, { brown: true, filter: 'lowpass', ff: 650, ff2: 170, len: 3.2, a: 0.3, peak: 0.13, rev: 0.7, pan });
+          noise(g, t, { filter: 'bandpass', ff: 420, q: 0.8, len: 1.4, a: 0.15, peak: 0.07, rev: 0.7, pan });
+        } },
+        { gap: [10, 21], play(g, t) {     // a hawk
+          tone(g, t, { type: 'sawtooth', f: 2500, f2: 1500, len: 1.0, a: 0.08, hold: 0.3, peak: 0.028, filter: 'bandpass', ff: 2200, q: 2, vib: 0.03, vibRate: 30, rev: 0.8, pan: rnd(-0.8, 0.8) });
+        } },
+        { gap: [7, 16], play(g, t) {      // a stone rattles down
+          const pan = rnd(-0.7, 0.7);
+          [0, 0.16, 0.28, 0.36].forEach((d, i) => knock(g, t + d, 620 + i * 90, 0.05 - i * 0.01, 0.6, pan));
+        } },
+      ],
+    },
+    astral: {
+      beds(g, t) {
+        bed(g, t, { filter: 'bandpass', ff: 2400, q: 2, gain: 0.07, am: [0.11, 0.7], sweep: [0.06, 700], rev: 0.7, pan: 0.4 });    // shimmer
+        bed(g, t, { filter: 'bandpass', ff: 620, q: 3, gain: 0.24, am: [0.07, 0.7], sweep: [0.045, 170], rev: 0.7, pan: -0.4 });
+        bed(g, t, { osc: 'sine', f: 65.41, gain: 0.018, am: [0.09, 0.4] });                                                                  // hum of the spheres
+        bed(g, t, { osc: 'sine', f: 98.1, gain: 0.012, am: [0.067, 0.6] });
+        bed(g, t, { osc: 'sine', f: 392.4, gain: 0.022, am: [0.13, 0.9], rev: 0.6, pan: -0.5 });
+        bed(g, t, { osc: 'sine', f: 523.9, gain: 0.016, am: [0.097, 0.9], rev: 0.6, pan: 0.5 });
+      },
+      events: [
+        { gap: [2.5, 7], play(g, t) {     // faint chimes
+          celesta(g, t, [77, 81, 83, 84, 88, 89][Math.floor(Math.random() * 6)], rnd(0.018, 0.035), 2.4, rnd(-0.8, 0.8));
+        } },
+        { gap: [9, 18], play(g, t) {      // shooting star
+          noise(g, t, { filter: 'bandpass', ff: 5000, ff2: 1100, q: 7, len: 1.3, a: 0.2, peak: 0.09, rev: 0.8, pan: rnd(-0.8, 0.8) });
+        } },
+        { gap: [14, 26], play(g, t) {     // the armillary turns
+          [0, 0.3, 0.6, 0.9].forEach((d, i) => fm(g, t + d, { f: 1150 + (i % 2) * 180, ratio: 1.41, index: 1.5, len: 0.12, peak: 0.02, rev: 0.6, pan: 0.45 }));
+        } },
       ],
     },
   });
